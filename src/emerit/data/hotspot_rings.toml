@@ -1,0 +1,106 @@
+# Fichier généré par tools/measure_hotspot_rings.py : ne pas éditer à la main, relancer l'outil.
+# Sur quelle classe d'anneau le jeu place le hotspot d'une marchandise, mesuré sur les relevés PAR ANNEAU
+# (scans DSS de tes journaux et d'EDDN) croisés avec la classe de chaque anneau. Sert à pondérer un
+# hotspot que Spansh ne relève qu'au niveau du corps : le platine tombe plus souvent sur l'anneau riche en
+# métaux, où le laser ne le prend pas, que sur le métallique, où il le prend.
+# `anywhere` : tous les relevés. `mixed` : les corps dont les anneaux n'ont pas tous la même classe, seul
+# cas où la question se pose ; c'est celui que le moteur utilise. Au moins 50 relevés par
+# marchandise, sinon la marchandise est absente et l'attribution reste sans pondération.
+
+measured = "2026-09-20"
+rings = 1475
+min_samples = 50
+
+[anywhere.alexandrite]
+rocky = 266
+icy = 243
+
+[anywhere.benitoite]
+rocky = 288
+
+[anywhere.bromellite]
+icy = 262
+
+[anywhere.grandidierite]
+icy = 240
+
+[anywhere.lowtemperaturediamond]
+icy = 259
+
+[anywhere.monazite]
+rocky = 296
+metal_rich = 234
+metallic = 124
+
+[anywhere.musgravite]
+rocky = 285
+
+[anywhere.opal]
+icy = 257
+
+[anywhere.painite]
+metal_rich = 223
+metallic = 121
+
+[anywhere.platinum]
+metal_rich = 223
+metallic = 144
+
+[anywhere.rhodplumsite]
+metal_rich = 227
+metallic = 109
+
+[anywhere.serendibite]
+rocky = 277
+metal_rich = 235
+metallic = 123
+
+[anywhere.tritium]
+icy = 246
+
+[mixed.alexandrite]
+rocky = 156
+icy = 142
+
+[mixed.benitoite]
+rocky = 165
+
+[mixed.bromellite]
+icy = 154
+
+[mixed.grandidierite]
+icy = 139
+
+[mixed.lowtemperaturediamond]
+icy = 152
+
+[mixed.monazite]
+rocky = 165
+metal_rich = 132
+metallic = 113
+
+[mixed.musgravite]
+rocky = 168
+
+[mixed.opal]
+icy = 151
+
+[mixed.painite]
+metal_rich = 120
+metallic = 108
+
+[mixed.platinum]
+metal_rich = 118
+metallic = 127
+
+[mixed.rhodplumsite]
+metal_rich = 123
+metallic = 99
+
+[mixed.serendibite]
+rocky = 152
+metal_rich = 127
+metallic = 111
+
+[mixed.tritium]
+icy = 139

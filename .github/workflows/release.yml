@@ -1,0 +1,141 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.sources.outputs.version }}
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Package and extract the audited source
+        id: sources
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_NAME -cnotmatch '^v([0-9]+\.[0-9]+\.[0-9]+)$') { throw "Invalid release tag" }
+          $version = $Matches[1]
+          python tools/release.py --check-source-history
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bundle = New-Item -ItemType Directory -Path release-files
+          $archive = Join-Path $bundle.FullName "Emerit-$version-source.zip"
+          git archive --format=zip --prefix="emerit-$version/" -o $archive HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $unpacked = Join-Path $env:RUNNER_TEMP 'emerit-release-source'
+          Expand-Archive -LiteralPath $archive -DestinationPath $unpacked
+          $source = Join-Path $unpacked "emerit-$version"
+          if (Test-Path -LiteralPath (Join-Path $source 'work')) { throw "Private working files in source package" }
+          "version=$version" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "root=$source" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "VERSION=$version" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Install from the extracted sources
+        working-directory: ${{ steps.sources.outputs.root }}
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.venv\Scripts\python.exe -m pip install -e '.[dev,build]'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = & .\.venv\Scripts\python.exe -c "import emerit; print(emerit.__version__)"
+          if ($LASTEXITCODE -ne 0 -or $version -cne $env:VERSION) { throw "Source version differs from tag" }
+          (Resolve-Path .\.venv\Scripts).Path | Out-File $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Test the extracted sources
+        working-directory: ${{ steps.sources.outputs.root }}
+        run: python tools/run_tests.py --show-failures
+      - name: Build the executable and installer
+        working-directory: ${{ steps.sources.outputs.root }}
+        shell: pwsh
+        run: |
+          . .\tools\quiet.ps1
+          .\build_exe.ps1
+          iscc /DAppVersion=$env:VERSION installer\emerit.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package and check the portable build
+        working-directory: ${{ steps.sources.outputs.root }}
+        shell: pwsh
+        env:
+          EMERIT_OFFLINE_MODE: "true"
+          EMERIT_JOBS_ENABLED: "false"
+          EMERIT_UPDATE_CHECK: "false"
+        run: |
+          . .\tools\quiet.ps1
+          $bundle = Join-Path $env:GITHUB_WORKSPACE 'release-files'
+          $prefix = "Emerit-$env:VERSION"
+          $portable = Join-Path $bundle "$prefix-win64.zip"
+          Compress-Archive -Path dist\Emerit\* -DestinationPath $portable
+          $smoke = Join-Path $env:RUNNER_TEMP 'emerit-release-smoke'
+          Expand-Archive -LiteralPath $portable -DestinationPath $smoke
+          $notices = @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'DATA_SOURCES.md')
+          $notices += @(Get-ChildItem -LiteralPath licenses -File | ForEach-Object { Join-Path 'licenses' $_.Name })
+          foreach ($name in $notices) {
+            $packed = if ($name.StartsWith('licenses\')) { Join-Path $smoke "_internal\$name" } else { Join-Path $smoke $name }
+            $expected = (Get-FileHash -Algorithm SHA256 -LiteralPath $name).Hash
+            if ($expected -ne (Get-FileHash -Algorithm SHA256 -LiteralPath $packed).Hash) { throw "Portable notice differs from source: $name" }
+          }
+          $exe = Join-Path $smoke 'Emerit.exe'
+          New-Item -ItemType Directory -Path (Join-Path $smoke 'data'), (Join-Path $smoke 'journal') | Out-Null
+          $run = Start-Process -FilePath $exe -WorkingDirectory $smoke -WindowStyle Hidden -Wait -PassThru -ArgumentList '--no-env-file --data-dir data --journal-dir journal --no-eddn --no-journal --smoke 4'
+          if ($run.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $smoke 'data\emerit.sqlite3'))) { throw "Portable smoke failed" }
+          $setup = Join-Path $bundle "$prefix-setup.exe"
+          Copy-Item -LiteralPath "installer\Output\$prefix-setup.exe" -Destination $setup
+          $assets = @($portable, $setup, (Join-Path $bundle "$prefix-source.zip"))
+          Get-FileHash -LiteralPath $assets -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLowerInvariant())  $(Split-Path -Leaf $_.Path)" } | Out-File (Join-Path $bundle 'SHA256SUMS') -Encoding ascii
+          $notes = python tools/release.py --notes $env:GITHUB_REF_NAME
+          if ($LASTEXITCODE -ne 0 -or -not ($notes -join '').Trim()) { throw "Missing release notes" }
+          $notes | Out-File (Join-Path $bundle 'notes.md') -Encoding utf8
+          python tools/release.py --latest $setup
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -LiteralPath latest.json -Destination $bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: |
+            release-files/Emerit-${{ steps.sources.outputs.version }}-win64.zip
+            release-files/Emerit-${{ steps.sources.outputs.version }}-setup.exe
+            release-files/Emerit-${{ steps.sources.outputs.version }}-source.zip
+            release-files/SHA256SUMS
+            release-files/latest.json
+            release-files/notes.md
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: release-files
+      - name: Verify the transferred files
+        working-directory: release-files
+        run: sha256sum --check --strict SHA256SUMS && test -s notes.md && test -s latest.json
+      - uses: softprops/action-gh-release@v2
+        with:
+          body_path: release-files/notes.md
+          fail_on_unmatched_files: true
+          files: |
+            release-files/Emerit-${{ needs.build.outputs.version }}-win64.zip
+            release-files/Emerit-${{ needs.build.outputs.version }}-setup.exe
+            release-files/Emerit-${{ needs.build.outputs.version }}-source.zip
+            release-files/SHA256SUMS
+            release-files/latest.json

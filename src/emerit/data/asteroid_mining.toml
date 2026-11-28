@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: CC-BY-SA-3.0
+# Adapted from Miner by Elite Dangerous Wiki contributors (revision 167592).
+# The generated rows record the wiki's hotspot, core and grouped non-core columns.
+# Attribution, page history and licence: DATA_SOURCES.md and licenses/CC-BY-SA-3.0.txt.
+# Regenerate with tools/import_mining_sheet.py.
+source = "https://elite-dangerous.fandom.com/wiki/Miner?oldid=167592"
+revision = 167592
+
+[commodities.alexandrite]
+hotspot = true
+core_rings = ["rocky", "metal_rich", "icy"]
+
+[commodities.bauxite]
+hotspot = false
+surface_or_subsurface_rings = ["rocky"]
+
+[commodities.benitoite]
+hotspot = true
+core_rings = ["rocky"]
+
+[commodities.bertrandite]
+hotspot = false
+surface_or_subsurface_rings = ["metal_rich", "metallic"]
+
+[commodities.bromellite]
+hotspot = true
+core_rings = ["icy"]
+surface_or_subsurface_rings = ["icy"]
+
+[commodities.cobalt]
+hotspot = false
+surface_or_subsurface_rings = ["rocky"]
+
+[commodities.coltan]
+hotspot = false
+surface_or_subsurface_rings = ["rocky", "metal_rich"]
+
+[commodities.gallite]
+hotspot = false
+surface_or_subsurface_rings = ["rocky", "metal_rich", "metallic"]
+
+[commodities.gold]
+hotspot = false
+surface_or_subsurface_rings = ["metal_rich", "metallic"]
+
+[commodities.grandidierite]
+hotspot = true
+core_rings = ["icy"]
+
+[commodities.hydrogenperoxide]
+hotspot = false
+surface_or_subsurface_rings = ["icy"]
+
+[commodities.indite]
+hotspot = false
+surface_or_subsurface_rings = ["rocky", "metal_rich", "metallic"]
+
+[commodities.lepidolite]
+hotspot = false
+surface_or_subsurface_rings = ["rocky", "metal_rich"]
+
+[commodities.liquidoxygen]
+hotspot = false
+surface_or_subsurface_rings = ["icy"]
+
+[commodities.lithiumhydroxide]
+hotspot = false
+surface_or_subsurface_rings = ["icy"]
+
+[commodities.lowtemperaturediamond]
+hotspot = true
+core_rings = ["icy"]
+surface_or_subsurface_rings = ["icy"]
+
+[commodities.methaneclathrate]
+hotspot = false
+surface_or_subsurface_rings = ["icy"]
+
+[commodities.methanolmonohydratecrystals]
+hotspot = false
+surface_or_subsurface_rings = ["icy"]
+
+[commodities.monazite]
+hotspot = true
+core_rings = ["rocky", "metal_rich", "metallic"]
+
+[commodities.musgravite]
+hotspot = true
+core_rings = ["rocky"]
+
+[commodities.opal]
+hotspot = true
+core_rings = ["icy"]
+
+[commodities.osmium]
+hotspot = false
+surface_or_subsurface_rings = ["metal_rich", "metallic"]
+
+[commodities.painite]
+hotspot = true
+core_rings = ["metal_rich", "metallic"]
+surface_or_subsurface_rings = ["metallic"]
+
+[commodities.palladium]
+hotspot = false
+surface_or_subsurface_rings = ["metallic"]
+
+[commodities.platinum]
+hotspot = true
+core_rings = ["metal_rich", "metallic"]
+surface_or_subsurface_rings = ["metallic"]
+
+[commodities.praseodymium]
+hotspot = false
+surface_or_subsurface_rings = ["metal_rich", "metallic"]
+
+[commodities.rhodplumsite]
+hotspot = true
+core_rings = ["rocky", "metal_rich", "metallic"]
+
+[commodities.rutile]
+hotspot = false
+surface_or_subsurface_rings = ["rocky"]
+
+[commodities.samarium]
+hotspot = false
+surface_or_subsurface_rings = ["rocky", "metal_rich", "metallic"]
+
+[commodities.serendibite]
+hotspot = true
+core_rings = ["rocky", "metal_rich", "metallic"]
+
+[commodities.silver]
+hotspot = false
+surface_or_subsurface_rings = ["metal_rich", "metallic"]
+
+[commodities.tritium]
+hotspot = true
+surface_or_subsurface_rings = ["icy"]
+
+[commodities.uraninite]
+hotspot = false
+surface_or_subsurface_rings = ["rocky", "metal_rich"]
+
+[commodities.water]
+hotspot = false
+surface_or_subsurface_rings = ["icy"]

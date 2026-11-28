@@ -1,0 +1,15 @@
+# Line endings: LF in the repository and in working copies, binaries untouched.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.mo binary
+*.gz binary
+*.sqlite3 binary
+
+# Local files are excluded from release archives.
+/AGENTS.md export-ignore
+/work export-ignore
+/work/** export-ignore
+/CLAUDE.md export-ignore
+/tools/export_journals.py export-ignore
+/tests/test_export_journals.py export-ignore

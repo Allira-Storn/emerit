@@ -1,0 +1,29 @@
+# Fichier généré par tools/measure_price_decay.py : ne pas éditer à la main, relancer l'outil.
+# Ce que vaut un prix relevé, N heures plus tard : rapport prix d'alors / prix relevé, médiane sur les
+# relevés de marché de la base, que le prix ait bougé ou non. Un prix « dopé » (au moins 2 fois le prix
+# moyen galactique) vient d'un état BGS qui finit : il s'use. Un prix ordinaire ne bouge presque pas.
+# « collapsed » : moins de 0.5 fois la moyenne (Infrastructure Failure), qui finit par remonter.
+
+measured = "2026-09-20"
+observations = 241902
+min_samples = 200
+boosted_level = 2
+collapsed_level = 0.5
+
+[boosted]
+h6 = { median = 1.000, p10 = 1.000, n = 17101 }
+h24 = { median = 1.000, p10 = 1.000, n = 14968 }
+h72 = { median = 1.000, p10 = 0.348, n = 8609 }
+h168 = { median = 0.625, p10 = 0.332, n = 540 }
+
+[ordinary]
+h6 = { median = 1.000, p10 = 1.000, n = 85654 }
+h24 = { median = 1.000, p10 = 1.000, n = 65607 }
+h72 = { median = 1.000, p10 = 0.995, n = 37901 }
+h168 = { median = 1.000, p10 = 0.940, n = 4512 }
+h336 = { median = 1.000, p10 = 1.000, n = 847 }
+
+[collapsed]
+h6 = { median = 1.000, p10 = 1.000, n = 2432 }
+h24 = { median = 1.000, p10 = 1.000, n = 2115 }
+h72 = { median = 1.000, p10 = 0.730, n = 1308 }

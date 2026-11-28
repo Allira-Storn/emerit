@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "language": "fr",
+  "game_terms_language": "fr",
+  "packet_sha256": "ee750e0bab951f0a44d0af25fbe402b8ff4865474cb7e6a3bed3184423d97349",
+  "projection": {
+    "identity": [
+      1,
+      10,
+      2,
+      11,
+      "syntheticrare",
+      1,
+      2
+    ],
+    "groups": [
+      "Proposition conditionnelle · bénéfice commercial : 1 200 Cr, non net · lot prévu : 3 t Syntheticrare.",
+      "B → A → B · base B : Sale port · Target · achat A : Origin port · Origin · trajet initial vers B exclu.",
+      "240,0 AL géométriques · minimum géométrique : 6 sauts · durée inconnue.",
+      "Charge conservée : 17 t · plafond : place libre · stock daté, non garanti.",
+      "Vaisseau du résultat : Synthetic ship · session · Chargement relevé · accès à confirmer."
+    ],
+    "details": [
+      "Vaisseau du résultat : Synthetic ship · équipement du 14/09/2026 18:00:00 UTC · choix de session. Chargement relevé le 14/09/2026 18:00:00 UTC.",
+      "Rejoindre la base depuis ailleurs n'est pas inclus.",
+      "Stock daté : allocation, disponibilité et répétition non garanties.",
+      "Portée chargée, trajet, carburant et durée complète inconnus.",
+      "Ce n'est pas un bénéfice net ; mérites et mérites/h inconnus.",
+      "Bénéfice commercial conditionnel : 1 200 Cr · prix à confirmer.",
+      "Aller B → A : Sale port · Target → Origin port · Origin · charge : 17 t · distance géométrique : 120,0 AL · minimum géométrique : 3 sauts.",
+      "Retour A → B : Origin port · Origin → Sale port · Target · charge : 20 t · distance géométrique : 120,0 AL · minimum géométrique : 3 sauts.",
+      "Après vente, charge conservée : 17 t.",
+      "Soute totale : 20 t · place libre : 3 t · stock : 30 t · demande : 100 t (hors plafond).",
+      "Portée maximale native : 40,0 AL · équipement du 14/09/2026 18:00:00 UTC. Ce minimum n'est pas une route chargée.",
+      "Coût d'achat : 300 Cr · recette : 1 500 Cr · autres coûts inconnus.",
+      "Achat A : Origin port · Origin · approche : 30,0 s.l. · station du 14/09/2026 18:00:00 UTC (synthetic).",
+      "Prix 100 Cr/t · quantité relevée 30 t · relevé du 14/09/2026 18:00:00 UTC (synthetic).",
+      "Achat A : aire maximale L · accès inconnu · légalité inconnu · fermé non · état daté du date inconnue.",
+      "Vente B : Sale port · Target · approche : 800,0 s.l. · station du 14/09/2026 18:00:00 UTC (synthetic).",
+      "Prix 500 Cr/t · quantité relevée 100 t · relevé du 14/09/2026 18:00:00 UTC (synthetic).",
+      "Vente B : aire maximale L · accès inconnu · légalité inconnu · fermé non · état daté du date inconnue.",
+      "Aire requise : M · source : inconnue.",
+      "Rareté relevée le 14/09/2026 18:00:00 UTC · 1 source.",
+      "Référence de rareté : 3.",
+      "Empreinte de source de rareté : synthetic-sha",
+      "L'accès aux deux ports reste à confirmer.",
+      "La légalité de la marchandise reste à confirmer."
+    ],
+    "ports": [
+      {
+        "side": "buy",
+        "address": 2,
+        "market_id": 11,
+        "system_name": "Origin",
+        "station_name": "Origin port"
+      },
+      {
+        "side": "sale",
+        "address": 1,
+        "market_id": 10,
+        "system_name": "Target",
+        "station_name": "Sale port"
+      }
+    ]
+  }
+}

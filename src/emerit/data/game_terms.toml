@@ -1,0 +1,3762 @@
+# French and English game-client labels for native journal keys stored in Emerit.
+# Each family has one entry per key, read by emerit.terms. Entries record the source and date of the label.
+#
+# Champs d'une entrée :
+#   fr, en              le terme de chaque client ;
+#   fr_short, en_short  facultatifs : les abréviations d'Emerit pour les colonnes étroites, déclarées comme telles ;
+#   fr_status, en_status
+#     client   prouvé par le jeu : champs *_Localised des journaux (client français), valeurs brutes des
+#              journaux ou du dump Spansh (client anglais) ;
+#     panel    relevé sur un panneau du jeu ;
+#     source   pris d'une source citée ;
+#     emerit   libellé d'Emerit, à confirmer en jeu : jamais présenté comme celui du client, l'infobulle le dit ;
+#     missing  pas de terme : celui de l'autre client s'affiche, et l'infobulle le dit ;
+#   source, read_on     la preuve et sa date (une famille donne les siennes à toutes ses entrées, une entrée peut les
+#                       remplacer) : obligatoires dès qu'un statut est client, panel ou source ;
+#   aliases             les écritures brutes qui reviennent à la clé (« $government_Corporate; », « Prison Colony »,
+#                       « Terrorism ») ; la clé elle-même, ses termes et ses formes courtes en sont toujours.
+#
+# Evidence reviewed on 1 October 2026 covered 219 French-client journals, localised fields and raw identifiers,
+# 128 market snapshots, and the Spansh populated-system dump of 15 September. The Powerplay and squadron panels
+# supplied further French labels on 21 and 27 September and 5 October. Ian Doncaster's activities reference card
+# (heatmap.sotl.org.uk/powers/refcard) and the Frontier forums' Powerplay 2.0 Activities thread supplied
+# activity and effect names. Synthesis materials and limpet types were checked on 4 October. Client terms keep
+# their spelling and earlier Emerit terms remain searchable aliases.
+# Hors de ce fichier : les méthodes de minage (vocabulaire d'Emerit, traduit avec l'interface) et les noms propres
+# (puissances, systèmes, factions, stations, vaisseaux).
+
+schema_version = 1
+reference_date = "2026-10-05"
+
+# --- états Powerplay ---------------------------------------------------------------------------------------------
+# Le jeu écrit PowerplayState en anglais dans tous les journaux, sans forme localisée. Le client français se lit sur
+# le panneau Powerplay de la carte de la galaxie (captures F10 du 5 octobre 2026) : « Inoccupé », « Exploité »,
+# « Consolidé » (en-tête « ▼ CONSOLIDÉ », barre et description) et « Défendu » (en-tête et barre ; « Forteresse »
+# ne se lit que dans la description, « Les systèmes Forteresses… »). Une phrase française ne dit jamais « un
+# Fortified » (powerplay.py).
+[pp_state]
+source = "FR — Panneau Powerplay de la carte de la galaxie. EN — Champ PowerplayState des journaux (1 305 observations) et états Powerplay du catalogue Spansh."
+read_on = "2026-10-05"
+
+[pp_state.Unoccupied]
+fr = "Inoccupé"
+fr_status = "panel"
+en = "Unoccupied"
+en_status = "client"
+
+[pp_state.Exploited]
+fr = "Exploité"
+fr_status = "panel"
+en = "Exploited"
+en_status = "client"
+
+[pp_state.Fortified]
+fr = "Consolidé"
+fr_status = "panel"
+en = "Fortified"
+en_status = "client"
+aliases = ["Fortifié"]
+
+[pp_state.Stronghold]
+fr = "Défendu"
+fr_status = "panel"
+en = "Stronghold"
+en_status = "client"
+aliases = ["Bastion", "Forteresse"]
+
+# --- états BGS des factions --------------------------------------------------------------------------------------
+# Emerit range la forme du journal, sans espace (bgs.bgs_state) ; le client anglais (dump Spansh) l'écrit en mots
+# séparés. Le français n'est relevé que pour « None » ($FactionState_None;) et « Boom » (« Essor économique », capture
+# F10 du 5 octobre 2026) : les descriptions « _desc » des journaux ne sont que des indices, et l'anglais du jeu
+# s'affiche en attendant (question 1), War, Civil War et Election compris.
+# Le type d'un conflit (« guerre contre Pirates ») est une autre famille, `war_type`, plus bas.
+[bgs_state]
+source = "EN — États de faction du catalogue Spansh, avec séparation des mots, et valeurs brutes des journaux."
+read_on = "2026-10-01"
+
+[bgs_state.None]
+fr = "Aucun"
+fr_status = "client"
+en = "None"
+en_status = "client"
+source = "FR — Clé $FactionState_None; dans 102 observations des journaux. EN — Catalogue Spansh."
+aliases = ["$FactionState_None;"]
+
+[bgs_state.Blight]
+fr_status = "missing"
+en = "Blight"
+en_status = "client"
+
+[bgs_state.Boom]
+fr = "Essor économique"
+fr_status = "panel"
+en = "Boom"
+en_status = "client"
+source = "FR — Informations système de la carte de la galaxie, rubrique « Situation ». EN — États de faction du catalogue Spansh."
+read_on = "2026-10-05"
+
+[bgs_state.Bust]
+fr_status = "missing"
+en = "Bust"
+en_status = "client"
+
+[bgs_state.CivilLiberty]
+fr_status = "missing"
+en = "Civil Liberty"
+en_status = "client"
+
+[bgs_state.CivilUnrest]
+fr_status = "missing"
+en = "Civil Unrest"
+en_status = "client"
+
+[bgs_state.CivilWar]
+fr_status = "missing"
+en = "Civil War"
+en_status = "client"
+
+[bgs_state.ColdWar]
+fr_status = "missing"
+en = "Cold War"
+en_status = "emerit"
+
+[bgs_state.Drought]
+fr_status = "missing"
+en = "Drought"
+en_status = "client"
+
+[bgs_state.Election]
+fr_status = "missing"
+en = "Election"
+en_status = "client"
+
+[bgs_state.Expansion]
+fr_status = "missing"
+en = "Expansion"
+en_status = "client"
+
+[bgs_state.Famine]
+fr_status = "missing"
+en = "Famine"
+en_status = "client"
+
+[bgs_state.InfrastructureFailure]
+fr_status = "missing"
+en = "Infrastructure Failure"
+en_status = "client"
+
+[bgs_state.Investment]
+fr_status = "missing"
+en = "Investment"
+en_status = "client"
+
+[bgs_state.Lockdown]
+fr_status = "missing"
+en = "Lockdown"
+en_status = "client"
+
+[bgs_state.NaturalDisaster]
+fr_status = "missing"
+en = "Natural Disaster"
+en_status = "client"
+
+[bgs_state.Outbreak]
+fr_status = "missing"
+en = "Outbreak"
+en_status = "client"
+
+[bgs_state.PirateAttack]
+fr_status = "missing"
+en = "Pirate Attack"
+en_status = "client"
+
+[bgs_state.PublicHoliday]
+fr_status = "missing"
+en = "Public Holiday"
+en_status = "client"
+
+[bgs_state.Retreat]
+fr_status = "missing"
+en = "Retreat"
+en_status = "client"
+
+# le même état : « Terrorism » dans les journaux, « Terrorist Attack » chez Spansh
+[bgs_state.TerroristAttack]
+fr_status = "missing"
+en = "Terrorist Attack"
+en_status = "client"
+aliases = ["Terrorism"]
+
+[bgs_state.War]
+fr_status = "missing"
+en = "War"
+en_status = "client"
+
+# --- types de conflit ----------------------------------------------------------------------------------------------
+# Le champ WarType des conflits du journal (« war », « civilwar », « election ») : la nature d'un conflit entre deux
+# factions, que les phrases d'Emerit nomment (« guerre contre Pirates », « un conflit serait une élection »). Aucun
+# des deux clients n'est relevé ; les mots d'Emerit, en minuscules comme au milieu d'une phrase. L'état de faction qui
+# porte le conflit (War, CivilWar, Election) se ramène à la même clé.
+[war_type.war]
+fr = "guerre"
+fr_status = "emerit"
+en = "war"
+en_status = "emerit"
+
+[war_type.civilwar]
+fr = "guerre civile"
+fr_status = "emerit"
+en = "civil war"
+en_status = "emerit"
+
+[war_type.election]
+fr = "élection"
+fr_status = "emerit"
+en = "election"
+en_status = "emerit"
+
+# --- allégeances -------------------------------------------------------------------------------------------------
+# Le jeu écrit l'allégeance sans forme localisée : le français reste celui d'Emerit (indice : le client français
+# écrit « Thargoid » et « Guardian » dans les types de signaux), sauf « Indépendants », relevé sur une capture F10
+# du 5 octobre 2026. Formes courtes : le tableau d'influence de Discord.
+[allegiance]
+source = "en : allégeances du dump Spansh (Independent, Empire, Federation, Alliance, Pilots Federation)"
+read_on = "2026-10-01"
+
+[allegiance.Empire]
+fr = "Empire"
+fr_status = "emerit"
+fr_short = "Emp."
+en = "Empire"
+en_status = "client"
+en_short = "Emp."
+
+[allegiance.Federation]
+fr = "Fédération"
+fr_status = "emerit"
+fr_short = "Féd."
+en = "Federation"
+en_status = "client"
+en_short = "Fed."
+
+[allegiance.Alliance]
+fr = "Alliance"
+fr_status = "emerit"
+fr_short = "All."
+en = "Alliance"
+en_status = "client"
+en_short = "All."
+
+[allegiance.Independent]
+fr = "Indépendants"
+fr_status = "panel"
+fr_short = "Ind."
+en = "Independent"
+en_status = "client"
+en_short = "Ind."
+source = "FR — Informations système de la carte de la galaxie, rubrique « Allégeance ». EN — Allégeances du catalogue Spansh."
+read_on = "2026-10-05"
+aliases = ["Indépendante"]
+
+[allegiance.PilotsFederation]
+fr = "Pilots' Federation"
+fr_status = "emerit"
+fr_short = "PF"
+en = "Pilots Federation"
+en_status = "client"
+en_short = "PF"
+source = "en : allégeances du dump Spansh (« Pilots Federation »)"
+aliases = ["Pilots' Federation"]
+
+[allegiance.Thargoid]
+fr = "Thargoïde"
+fr_status = "emerit"
+fr_short = "Tha."
+en = "Thargoid"
+en_status = "emerit"
+en_short = "Tha."
+
+# « Guardian » est la valeur brute de SystemAllegiance (4 relevés des journaux), un symbole et non le mot affiché
+# (« PilotsFederation » s'affiche « Pilots Federation ») ; le dump Spansh n'en a aucune : à confirmer, comme Thargoid
+[allegiance.Guardian]
+fr = "Gardiens"
+fr_status = "emerit"
+fr_short = "Gar."
+en = "Guardian"
+en_status = "emerit"
+en_short = "Gua."
+
+# --- gouvernements -----------------------------------------------------------------------------------------------
+# Le français des 16 gouvernements est relevé dans les journaux ($government_*;, champs SystemGovernment et
+# StationGovernment) ; l'anglais de 14 dans le dump Spansh. « Prison » et « None » n'y sont pas : la clé brute en
+# attendant.
+[government]
+source = "FR — Champs *_Localised des clés $government_*; dans les journaux. EN — Gouvernements du catalogue Spansh."
+read_on = "2026-10-01"
+
+[government.Anarchy]
+fr = "Anarchie"
+fr_status = "client"
+en = "Anarchy"
+en_status = "client"
+aliases = ["$government_Anarchy;"]
+
+[government.Carrier]
+fr = "Propriétaire privé"
+fr_status = "client"
+en = "Private Ownership"
+en_status = "client"
+aliases = ["$government_Carrier;"]
+
+[government.Communism]
+fr = "Communiste"
+fr_status = "client"
+en = "Communism"
+en_status = "client"
+aliases = ["$government_Communism;"]
+
+[government.Confederacy]
+fr = "Confédération"
+fr_status = "client"
+en = "Confederacy"
+en_status = "client"
+aliases = ["$government_Confederacy;"]
+
+[government.Cooperative]
+fr = "Coopérative"
+fr_status = "client"
+en = "Cooperative"
+en_status = "client"
+aliases = ["$government_Cooperative;"]
+
+[government.Corporate]
+fr = "Corporation"
+fr_status = "client"
+en = "Corporate"
+en_status = "client"
+aliases = ["$government_Corporate;"]
+
+[government.Democracy]
+fr = "Démocratie"
+fr_status = "client"
+en = "Democracy"
+en_status = "client"
+aliases = ["$government_Democracy;"]
+
+[government.Dictatorship]
+fr = "Dictature"
+fr_status = "client"
+en = "Dictatorship"
+en_status = "client"
+aliases = ["$government_Dictatorship;"]
+
+[government.Engineer]
+fr = "Atelier"
+fr_status = "client"
+en = "Engineer"
+en_status = "client"
+aliases = ["$government_Engineer;"]
+
+[government.Feudal]
+fr = "Société féodale"
+fr_status = "client"
+en = "Feudal"
+en_status = "client"
+aliases = ["$government_Feudal;"]
+
+[government.Megaconstruction]
+fr = "Mégaconstruction"
+fr_status = "client"
+en = "Megaconstruction"
+en_status = "client"
+aliases = ["$government_Megaconstruction;"]
+
+[government.None]
+fr = "Aucune"
+fr_status = "client"
+en = "None"
+en_status = "emerit"
+aliases = ["$government_None;"]
+
+[government.Patronage]
+fr = "Société clientéliste"
+fr_status = "client"
+en = "Patronage"
+en_status = "client"
+aliases = ["$government_Patronage;"]
+
+[government.Prison]
+fr = "Centre de détention"
+fr_status = "client"
+en = "Prison"
+en_status = "emerit"
+aliases = ["$government_Prison;"]
+
+[government.PrisonColony]
+fr = "Colonie pénitentiaire"
+fr_status = "client"
+en = "Prison Colony"
+en_status = "client"
+aliases = ["$government_PrisonColony;"]
+
+[government.Theocracy]
+fr = "Théocratie"
+fr_status = "client"
+en = "Theocracy"
+en_status = "client"
+aliases = ["$government_Theocracy;"]
+
+# --- économies ---------------------------------------------------------------------------------------------------
+# Le français des 13 économies est relevé dans les journaux ($economy_*;) ; l'anglais de 12 dans le dump Spansh.
+# La base garde les deux écritures (« $economy_Agri; » et « Agriculture ») : les alias les ramènent à une clé.
+[economy]
+source = "FR — Champs *_Localised des clés $economy_*; dans les journaux. EN — Économies du catalogue Spansh."
+read_on = "2026-10-01"
+
+[economy.Agri]
+fr = "Agriculture"
+fr_status = "client"
+en = "Agriculture"
+en_status = "client"
+aliases = ["$economy_Agri;"]
+
+[economy.Carrier]
+fr = "Entreprise privée"
+fr_status = "client"
+en = "Private Enterprise"
+en_status = "client"
+aliases = ["$economy_Carrier;"]
+
+[economy.Colony]
+fr = "Colonie"
+fr_status = "client"
+en = "Colony"
+en_status = "client"
+aliases = ["$economy_Colony;"]
+
+[economy.Extraction]
+fr = "Exploitation minière"
+fr_status = "client"
+en = "Extraction"
+en_status = "client"
+aliases = ["$economy_Extraction;"]
+
+[economy.HighTech]
+fr = "Haute Technologie"
+fr_status = "client"
+en = "High Tech"
+en_status = "client"
+aliases = ["$economy_HighTech;"]
+
+[economy.Industrial]
+fr = "Industrie"
+fr_status = "client"
+en = "Industrial"
+en_status = "client"
+aliases = ["$economy_Industrial;"]
+
+[economy.Military]
+fr = "Militaire"
+fr_status = "client"
+en = "Military"
+en_status = "client"
+aliases = ["$economy_Military;"]
+
+[economy.None]
+fr = "Aucune"
+fr_status = "client"
+en = "None"
+en_status = "client"
+aliases = ["$economy_None;"]
+
+[economy.Prison]
+fr = "Pénitentiaire"
+fr_status = "client"
+en = "Prison"
+en_status = "emerit"
+aliases = ["$economy_Prison;"]
+
+[economy.Refinery]
+fr = "Raffinage"
+fr_status = "client"
+en = "Refinery"
+en_status = "client"
+aliases = ["$economy_Refinery;"]
+
+[economy.Service]
+fr = "Services"
+fr_status = "client"
+en = "Service"
+en_status = "client"
+aliases = ["$economy_Service;"]
+
+[economy.Terraforming]
+fr = "Terraformation"
+fr_status = "client"
+en = "Terraforming"
+en_status = "client"
+aliases = ["$economy_Terraforming;"]
+
+[economy.Tourism]
+fr = "Tourisme"
+fr_status = "client"
+en = "Tourism"
+en_status = "client"
+aliases = ["$economy_Tourism;"]
+
+# --- économies des stations touchées ------------------------------------------------------------------------------
+# Rangées à part des 13 économies : l'économie qu'une station endommagée, en réparation ou de sauvetage porte à la
+# place de la sienne. Ni le français ni l'anglais de « Damaged » et « Repair » ne sont relevés.
+[station_economy]
+source = "en : économie « Rescue » du dump Spansh"
+read_on = "2026-10-01"
+
+[station_economy.Damaged]
+fr = "Endommagée"
+fr_status = "emerit"
+en = "Damaged"
+en_status = "emerit"
+aliases = ["$economy_Damaged;"]
+
+[station_economy.Repair]
+fr = "En réparation"
+fr_status = "emerit"
+en = "Repair"
+en_status = "emerit"
+aliases = ["$economy_Repair;"]
+
+[station_economy.Rescue]
+fr = "Sauvetage"
+fr_status = "emerit"
+en = "Rescue"
+en_status = "client"
+aliases = ["$economy_Rescue;"]
+
+# --- sécurité ----------------------------------------------------------------------------------------------------
+# Une bizarrerie du client français, reprise telle quelle : « Medium » s'y dit « Haute sécurité », « High » « Très
+# haute sécurité ».
+[security]
+source = "FR — Champs *_Localised des clés $SYSTEM_SECURITY_*; et $GAlAXY_MAP_INFO_state_anarchy; dans les journaux. EN — Niveaux de sécurité du catalogue Spansh."
+read_on = "2026-10-01"
+
+[security.low]
+fr = "Basse sécurité"
+fr_status = "client"
+en = "Low"
+en_status = "client"
+aliases = ["$SYSTEM_SECURITY_low;"]
+
+[security.medium]
+fr = "Haute sécurité"
+fr_status = "client"
+en = "Medium"
+en_status = "client"
+aliases = ["$SYSTEM_SECURITY_medium;"]
+
+[security.high]
+fr = "Très haute sécurité"
+fr_status = "client"
+en = "High"
+en_status = "client"
+aliases = ["$SYSTEM_SECURITY_high;"]
+
+# la base range « $GAlAXY_MAP_INFO_state_anarchy », sans son « ; » (`observations.symbolic_name`) : `terms`
+# ramène toute écriture « $prefixe_mot », avec ou sans « ; », à son dernier mot
+[security.anarchy]
+fr = "Anarchie"
+fr_status = "client"
+en = "Anarchy"
+en_status = "client"
+aliases = ["$GAlAXY_MAP_INFO_state_anarchy;"]
+
+# --- niveaux de pénalité de déstabilisation (SSP, BFP) ------------------------------------------------------------
+# The French client displayed the four penalty levels on the Powerplay panel on 27 September and 5 October 2026.
+# The English labels come from community lists and await in-game confirmation. S, M, H and VH are Emerit column
+# abbreviations.
+[penalty_level]
+source = "FR — Niveaux de pénalité affichés dans le panneau Powerplay de la carte de la galaxie."
+read_on = "2026-09-27"
+
+[penalty_level.standard]
+fr = "standard"
+fr_status = "panel"
+fr_short = "S"
+en = "Standard"
+en_status = "emerit"
+en_short = "S"
+aliases = ["S"]
+
+[penalty_level.moderate]
+fr = "modérée"
+fr_status = "panel"
+fr_short = "M"
+en = "Moderate"
+en_status = "emerit"
+en_short = "M"
+aliases = ["M"]
+source = "FR — Ligne « Pénalité au-delà de la ligne de front » du panneau Powerplay de la carte de la galaxie."
+read_on = "2026-10-05"
+
+[penalty_level.high]
+fr = "élevée"
+fr_status = "panel"
+fr_short = "H"
+en = "High"
+en_status = "emerit"
+en_short = "H"
+aliases = ["H"]
+source = "FR — Ligne « Pénalité de force du système » du panneau Powerplay de la carte de la galaxie."
+read_on = "2026-10-05"
+
+[penalty_level.very_high]
+fr = "très élevée"
+fr_status = "panel"
+fr_short = "VH"
+en = "Very High"
+en_status = "emerit"
+en_short = "VH"
+aliases = ["VH", "very-high", "veryhigh"]
+
+# --- noms des pénalités ------------------------------------------------------------------------------------------
+# Le client français se lit sur le panneau Powerplay (captures F10 du 5 octobre 2026) : « Pénalité de force du
+# système » et « Pénalité au-delà de la ligne de front », en capitales sur le panneau, en minuscules ici comme au
+# milieu d'une phrase. L'anglais (« System Strength » et « Beyond Frontline ») reste à vérifier sur un client
+# anglais ; les sigles SSP et BFP sont ceux d'Emerit, dans les deux langues.
+[penalty_name]
+source = "FR — Noms des pénalités affichés dans le panneau Powerplay de la carte de la galaxie."
+read_on = "2026-10-05"
+
+[penalty_name.ssp]
+fr = "pénalité de force du système"
+fr_status = "panel"
+fr_short = "SSP"
+en = "System Strength Penalty"
+en_status = "emerit"
+en_short = "SSP"
+aliases = ["résistance du système"]
+
+[penalty_name.bfp]
+fr = "pénalité au-delà de la ligne de front"
+fr_status = "panel"
+fr_short = "BFP"
+en = "Beyond Frontline Penalty"
+en_status = "emerit"
+en_short = "BFP"
+aliases = ["profondeur derrière le front"]
+
+# --- rangs de combat ---------------------------------------------------------------------------------------------
+# Le journal écrit le rang d'un pilote ciblé (PilotRank) en anglais, sans forme localisée ; le français est celui
+# d'Emerit, à relever sur le panneau de statut.
+[combat_rank]
+source = "EN — Valeurs brutes du champ PilotRank dans 6 208 observations des journaux."
+read_on = "2026-10-01"
+
+[combat_rank.Harmless]
+fr = "Inoffensif"
+fr_status = "emerit"
+en = "Harmless"
+en_status = "client"
+
+[combat_rank."Mostly Harmless"]
+fr = "Presque inoffensif"
+fr_status = "emerit"
+en = "Mostly Harmless"
+en_status = "client"
+
+[combat_rank.Novice]
+fr = "Novice"
+fr_status = "emerit"
+en = "Novice"
+en_status = "client"
+
+[combat_rank.Competent]
+fr = "Compétent"
+fr_status = "emerit"
+en = "Competent"
+en_status = "client"
+
+[combat_rank.Expert]
+fr = "Expert"
+fr_status = "emerit"
+en = "Expert"
+en_status = "client"
+
+[combat_rank.Master]
+fr = "Maître"
+fr_status = "emerit"
+en = "Master"
+en_status = "client"
+
+[combat_rank.Dangerous]
+fr = "Dangereux"
+fr_status = "emerit"
+en = "Dangerous"
+en_status = "client"
+
+[combat_rank.Deadly]
+fr = "Mortel"
+fr_status = "emerit"
+en = "Deadly"
+en_status = "client"
+
+[combat_rank.Elite]
+fr = "Élite"
+fr_status = "emerit"
+en = "Elite"
+en_status = "client"
+
+# === marchandises, minage, activités ==========================================================
+
+# --- marchandises ------------------------------------------------------------------------------------------------
+# Les 61 marchandises minables (`catalog.MINEABLE_COMMODITIES`), les biens peu chers du marché inondé, le carburant
+# et le béryllium. La clé est le symbole d'EDDN et des journaux (« platinum »). Le français est le Name_Localised des
+# relevés Market.json du client français conservés en base ; l'anglais, le nom du dump Spansh. Les formes du client
+# sont reprises telles quelles, bizarreries comprises (« Cartouche(s) alimentaire(s) », « Bastanäsite », « Carbure de
+# silicium » pour la moissanite, « Hélium 3 » avec son espace insécable) : la règle « jamais (s) » vaut pour les
+# phrases d'Emerit, pas pour un nom du jeu. Formes courtes : les abréviations d'Emerit des colonnes étroites ; alias :
+# les noms qu'Emerit affichait avant (un filtre mémorisé les retrouve).
+[commodity]
+source = "FR — Champ Name_Localised de 128 relevés Market.json du client français. EN — Noms des marchandises du catalogue Spansh."
+read_on = "2026-10-01"
+
+[commodity.platinum]
+fr = "Platine"
+fr_status = "client"
+en = "Platinum"
+en_status = "client"
+
+[commodity.painite]
+fr = "Painite"
+fr_status = "client"
+en = "Painite"
+en_status = "client"
+
+[commodity.osmium]
+fr = "Osmium"
+fr_status = "client"
+en = "Osmium"
+en_status = "client"
+
+[commodity.palladium]
+fr = "Palladium"
+fr_status = "client"
+en = "Palladium"
+en_status = "client"
+
+[commodity.gold]
+fr = "Or"
+fr_status = "client"
+en = "Gold"
+en_status = "client"
+
+[commodity.silver]
+fr = "Argent"
+fr_status = "client"
+en = "Silver"
+en_status = "client"
+
+[commodity.praseodymium]
+fr = "Praséodyme"
+fr_status = "client"
+en = "Praseodymium"
+en_status = "client"
+
+[commodity.samarium]
+fr = "Samarium"
+fr_status = "client"
+en = "Samarium"
+en_status = "client"
+
+[commodity.bertrandite]
+fr = "Bertrandite"
+fr_status = "client"
+en = "Bertrandite"
+en_status = "client"
+
+[commodity.indite]
+fr = "Indite"
+fr_status = "client"
+en = "Indite"
+en_status = "client"
+
+[commodity.gallite]
+fr = "Gallite"
+fr_status = "client"
+en = "Gallite"
+en_status = "client"
+
+[commodity.lepidolite]
+fr = "Lépidolite"
+fr_status = "client"
+en = "Lepidolite"
+en_status = "client"
+
+[commodity.rutile]
+fr = "Rutile"
+fr_status = "client"
+en = "Rutile"
+en_status = "client"
+
+[commodity.bauxite]
+fr = "Bauxite"
+fr_status = "client"
+en = "Bauxite"
+en_status = "client"
+
+[commodity.uraninite]
+fr = "Uraninite"
+fr_status = "client"
+en = "Uraninite"
+en_status = "client"
+
+[commodity.coltan]
+fr = "Coltan"
+fr_status = "client"
+en = "Coltan"
+en_status = "client"
+
+[commodity.cobalt]
+fr = "Cobalt"
+fr_status = "client"
+en = "Cobalt"
+en_status = "client"
+
+[commodity.lithiumhydroxide]
+fr = "Hydroxyde de lithium"
+fr_status = "client"
+fr_short = "Hydrox. Li"
+en = "Lithium Hydroxide"
+en_status = "client"
+en_short = "Li hydrox."
+
+[commodity.methanolmonohydratecrystals]
+fr = "Cristaux de méthanol monohydraté"
+fr_status = "client"
+fr_short = "Méthanol"
+en = "Methanol Monohydrate Crystals"
+en_status = "client"
+en_short = "Methanol"
+aliases = ["Cristaux de monohydrate de méthanol", "Methanol Monohydrate", "Methanol Crystals"]
+
+[commodity.methaneclathrate]
+fr = "Hydrate de méthane"
+fr_status = "client"
+fr_short = "Clathrate"
+en = "Methane Clathrate"
+en_status = "client"
+en_short = "Clathrate"
+aliases = ["Clathrate de méthane"]
+
+[commodity.hydrogenperoxide]
+fr = "Peroxyde d'hydrogène"
+fr_status = "client"
+fr_short = "Peroxyde"
+en = "Hydrogen Peroxide"
+en_status = "client"
+en_short = "Peroxide"
+
+[commodity.liquidoxygen]
+fr = "Oxygène liquide"
+fr_status = "client"
+fr_short = "Oxygène liq."
+en = "Liquid oxygen"
+en_status = "client"
+en_short = "Liq. oxygen"
+
+[commodity.water]
+fr = "Eau"
+fr_status = "client"
+en = "Water"
+en_status = "client"
+
+[commodity.jadeite]
+fr = "Jadéite"
+fr_status = "client"
+en = "Jadeite"
+en_status = "client"
+
+[commodity.moissanite]
+fr = "Carbure de silicium"
+fr_status = "client"
+en = "Moissanite"
+en_status = "client"
+
+[commodity.pyrophyllite]
+fr = "Pyrophyllite"
+fr_status = "client"
+en = "Pyrophyllite"
+en_status = "client"
+
+[commodity.goslarite]
+fr = "Goslarite"
+fr_status = "client"
+en = "Goslarite"
+en_status = "client"
+
+[commodity.cryolite]
+fr = "Cryolite"
+fr_status = "client"
+en = "Cryolite"
+en_status = "client"
+aliases = ["Cryolithe"]
+
+[commodity.taaffeite]
+fr = "Taafféite"
+fr_status = "client"
+en = "Taaffeite"
+en_status = "client"
+
+[commodity.bismuth]
+fr = "Bismuth"
+fr_status = "client"
+en = "Bismuth"
+en_status = "client"
+
+[commodity.haematite]
+fr = "Hématite"
+fr_status = "client"
+en = "Haematite"
+en_status = "client"
+aliases = ["Hematite"]
+
+[commodity.bastnasite]
+fr = "Bastanäsite"
+fr_status = "client"
+en = "Bastnasite"
+en_status = "client"
+aliases = ["Bastnäsite"]
+
+[commodity.deuterium]
+fr = "Deutérium"
+fr_status = "client"
+en = "Deuterium"
+en_status = "client"
+
+[commodity.helium3]
+fr = "Hélium\u00A03"  # l'espace insécable du client
+fr_status = "client"
+en = "Helium-3"
+en_status = "client"
+aliases = ["Hélium-3", "Helium 3"]
+
+[commodity.helium]
+fr = "Hélium"
+fr_status = "client"
+en = "Helium"
+en_status = "client"
+
+[commodity.iridium]
+fr = "Iridium"
+fr_status = "client"
+en = "Iridium"
+en_status = "client"
+
+[commodity.ruby]
+fr = "Rubis"
+fr_status = "client"
+en = "Ruby"
+en_status = "client"
+
+[commodity.sapphire]
+fr = "Saphir"
+fr_status = "client"
+en = "Sapphire"
+en_status = "client"
+
+[commodity.thortveitite]
+fr = "Thortveitite"
+fr_status = "client"
+en = "Thortveitite"
+en_status = "client"
+aliases = ["Thortvéitite"]
+
+[commodity.periclasedunite]
+fr = "Dunite de périclase"
+fr_status = "client"
+fr_short = "Périclase"
+en = "Periclase Dunite"
+en_status = "client"
+en_short = "Periclase"
+aliases = ["Périclase-dunite"]
+
+[commodity.quartzpyroxenite]
+fr = "Pyroxénite de quartz"
+fr_status = "client"
+fr_short = "Pyroxénite"
+en = "Quartz Pyroxenite"
+en_status = "client"
+en_short = "Pyroxenite"
+aliases = ["Quartz-pyroxénite", "Quartz pyrox."]
+
+[commodity.magnesite]
+fr = "Magnésite"
+fr_status = "client"
+en = "Magnesite"
+en_status = "client"
+
+[commodity.olivine]
+fr = "Olivine"
+fr_status = "client"
+en = "Olivine"
+en_status = "client"
+
+[commodity.diamond]
+fr = "Diamant"
+fr_status = "client"
+en = "Diamond"
+en_status = "client"
+
+[commodity.tantalum]
+fr = "Tantale"
+fr_status = "client"
+en = "Tantalum"
+en_status = "client"
+
+[commodity.thorium]
+fr = "Thorium"
+fr_status = "client"
+en = "Thorium"
+en_status = "client"
+
+[commodity.uranium]
+fr = "Uranium"
+fr_status = "client"
+en = "Uranium"
+en_status = "client"
+
+[commodity.titanium]
+fr = "Titane"
+fr_status = "client"
+en = "Titanium"
+en_status = "client"
+
+[commodity.lithium]
+fr = "Lithium"
+fr_status = "client"
+en = "Lithium"
+en_status = "client"
+
+[commodity.copper]
+fr = "Cuivre"
+fr_status = "client"
+en = "Copper"
+en_status = "client"
+
+[commodity.bromellite]
+fr = "Bromellite"
+fr_status = "client"
+en = "Bromellite"
+en_status = "client"
+
+[commodity.lowtemperaturediamond]
+fr = "Diamants basse température"
+fr_status = "client"
+fr_short = "LTD"
+en = "Low Temperature Diamonds"
+en_status = "client"
+en_short = "LTD"
+aliases = ["Low Temperature Diamond", "Diamants à basse température", "Low Temp Diamonds"]
+
+[commodity.opal]
+fr = "Opale du vide"
+fr_status = "client"
+en = "Void Opal"
+en_status = "client"
+aliases = ["Void Opals", "Opales du vide", "Opal"]
+
+[commodity.tritium]
+fr = "Tritium"
+fr_status = "client"
+en = "Tritium"
+en_status = "client"
+
+[commodity.alexandrite]
+fr = "Alexandrite"
+fr_status = "client"
+en = "Alexandrite"
+en_status = "client"
+
+[commodity.benitoite]
+fr = "Bénitoïte"
+fr_status = "client"
+en = "Benitoite"
+en_status = "client"
+
+[commodity.grandidierite]
+fr = "Grandidiérite"
+fr_status = "client"
+en = "Grandidierite"
+en_status = "client"
+
+[commodity.monazite]
+fr = "Monazite"
+fr_status = "client"
+en = "Monazite"
+en_status = "client"
+
+[commodity.musgravite]
+fr = "Musgravite"
+fr_status = "client"
+en = "Musgravite"
+en_status = "client"
+
+[commodity.rhodplumsite]
+fr = "Rhodplumsite"
+fr_status = "client"
+en = "Rhodplumsite"
+en_status = "client"
+
+[commodity.serendibite]
+fr = "Serendibite"
+fr_status = "client"
+en = "Serendibite"
+en_status = "client"
+aliases = ["Sérendibite"]
+
+[commodity.biowaste]
+fr = "Biodéchets"
+fr_status = "client"
+en = "Biowaste"
+en_status = "client"
+
+[commodity.foodcartridges]
+fr = "Cartouche(s) alimentaire(s)"
+fr_status = "client"
+en = "Food Cartridges"
+en_status = "client"
+aliases = ["Cartouches alimentaires"]
+
+[commodity.mineraloil]
+fr = "Huile(s) minérale(s)"
+fr_status = "client"
+en = "Mineral Oil"
+en_status = "client"
+aliases = ["Huile minérale"]
+
+[commodity.fruitandvegetables]
+fr = "Fruits et légumes"
+fr_status = "client"
+en = "Fruit and Vegetables"
+en_status = "client"
+
+[commodity.grain]
+fr = "Céréales"
+fr_status = "client"
+en = "Grain"
+en_status = "client"
+
+[commodity.scrap]
+fr = "Ferraille"
+fr_status = "client"
+en = "Scrap"
+en_status = "client"
+
+[commodity.algae]
+fr = "Algue(s)"
+fr_status = "client"
+en = "Algae"
+en_status = "client"
+aliases = ["Algues"]
+
+[commodity.hydrogenfuel]
+fr = "Carburant à base d'hydrogène"
+fr_status = "client"
+en = "Hydrogen Fuel"
+en_status = "client"
+
+[commodity.beryllium]
+fr = "Béryllium"
+fr_status = "client"
+en = "Beryllium"
+en_status = "client"
+
+# For the remaining commodities on the Markets tab, the French names from 128 Market.json snapshots
+# were checked against 152 snapshots. The English names come from the same Spansh catalogue. Les formes du client telles quelles, bizarreries comprises (« Sys. enrichissement sols », « Proto-calamar
+# de HIP », « Leestian Evil Juice » en français, l'espace insécable de « HIP 10175 »).
+[commodity.advancedcatalysers]
+fr = "Catalyseurs complexes"
+fr_status = "client"
+en = "Advanced Catalysers"
+en_status = "client"
+
+[commodity.advancedmedicines]
+fr = "Médicaments complexes"
+fr_status = "client"
+en = "Advanced Medicines"
+en_status = "client"
+
+[commodity.advert1]
+fr = "Prototypes de processeurs ultra-compacts"
+fr_status = "client"
+en = "Ultra-Compact Processor Prototypes"
+en_status = "client"
+
+[commodity.aerialedenapple]
+fr = "Pommes d'eden d'Aerial"
+fr_status = "client"
+en = "Eden Apples of Aerial"
+en_status = "client"
+
+[commodity.aganipperush]
+fr = "Rush d'Aganippe"
+fr_status = "client"
+en = "Aganippe Rush"
+en_status = "client"
+
+[commodity.agriculturalmedicines]
+fr = "Agri-médicament(s)"
+fr_status = "client"
+en = "Agri-Medicines"
+en_status = "client"
+
+[commodity.agronomictreatment]
+fr = "Traitement agronomique"
+fr_status = "client"
+en = "Agronomic Treatment"
+en_status = "client"
+
+[commodity.alacarakmoskinart]
+fr = "Art épidermique d'Alacarakmo"
+fr_status = "client"
+en = "Alacarakmo Skin Art"
+en_status = "client"
+
+[commodity.albinoquechuamammoth]
+fr = "Viande de mammouth albino quechuan"
+fr_status = "client"
+en = "Albino Quechua Mammoth Meat"
+en_status = "client"
+
+[commodity.alieneggs]
+fr = "Œufs antiques"
+fr_status = "client"
+en = "Leathery Eggs"
+en_status = "client"
+
+[commodity.altairianskin]
+fr = "Peau d'Altaïr"
+fr_status = "client"
+en = "Altairian Skin"
+en_status = "client"
+
+[commodity.aluminium]
+fr = "Aluminium"
+fr_status = "client"
+en = "Aluminium"
+en_status = "client"
+
+[commodity.alyabodilysoap]
+fr = "Savon corporel d'Alya"
+fr_status = "client"
+en = "Alya Body Soap"
+en_status = "client"
+
+[commodity.ancientcasket]
+fr = "Coffret des Guardians"
+fr_status = "client"
+en = "Guardian Casket"
+en_status = "client"
+
+[commodity.ancientkey]
+fr = "Clé antique"
+fr_status = "client"
+en = "Ancient Key"
+en_status = "client"
+
+[commodity.ancientorb]
+fr = "Orbe des Guardians"
+fr_status = "client"
+en = "Guardian Orb"
+en_status = "client"
+
+[commodity.ancientrelic]
+fr = "Relique des Guardians"
+fr_status = "client"
+en = "Guardian Relic"
+en_status = "client"
+
+[commodity.ancientrelictg]
+fr = "Relique non classée"
+fr_status = "client"
+en = "Unclassified Relic"
+en_status = "client"
+
+[commodity.ancienttablet]
+fr = "Tablette des Guardians"
+fr_status = "client"
+en = "Guardian Tablet"
+en_status = "client"
+
+[commodity.ancienttotem]
+fr = "Totem des Guardians"
+fr_status = "client"
+en = "Guardian Totem"
+en_status = "client"
+
+[commodity.ancienturn]
+fr = "Urne des Guardians"
+fr_status = "client"
+en = "Guardian Urn"
+en_status = "client"
+
+[commodity.anduligafireworks]
+fr = "Feux d'artifice d'Anduliga"
+fr_status = "client"
+en = "Anduliga Fire Works"
+en_status = "client"
+
+[commodity.animaleffigies]
+fr = "Fesh argenté de Crom"
+fr_status = "client"
+en = "Crom Silver Fesh"
+en_status = "client"
+
+[commodity.animalmeat]
+fr = "Viande"
+fr_status = "client"
+en = "Animal Meat"
+en_status = "client"
+
+[commodity.animalmonitors]
+fr = "Sys. surveillance animale"
+fr_status = "client"
+en = "Animal Monitors"
+en_status = "client"
+
+[commodity.antiquejewellery]
+fr = "Bijoux antiques"
+fr_status = "client"
+en = "Antique Jewellery"
+en_status = "client"
+
+[commodity.anynacoffee]
+fr = "Café Any Na"
+fr_status = "client"
+en = "Any Na Coffee"
+en_status = "client"
+
+[commodity.apavietii]
+fr = "Apa Vietii"
+fr_status = "client"
+en = "Apa Vietii"
+en_status = "client"
+
+[commodity.aquaponicsystems]
+fr = "Systèmes aquaponiques"
+fr_status = "client"
+en = "Aquaponic Systems"
+en_status = "client"
+
+[commodity.aroucaconventualsweets]
+fr = "Bonbons monastiques d'Arouca"
+fr_status = "client"
+en = "Arouca Conventual Sweets"
+en_status = "client"
+
+[commodity.articulationmotors]
+fr = "Moteurs à articulation"
+fr_status = "client"
+en = "Articulation Motors"
+en_status = "client"
+
+[commodity.assaultplans]
+fr = "Plans d'assaut"
+fr_status = "client"
+en = "Assault Plans"
+en_status = "client"
+
+[commodity.atmosphericextractors]
+fr = "Processeurs atmosphériques"
+fr_status = "client"
+en = "Atmospheric Processors"
+en_status = "client"
+
+[commodity.autofabricators]
+fr = "Dispositifs d'autofabrication"
+fr_status = "client"
+en = "Auto-Fabricators"
+en_status = "client"
+
+[commodity.azcancriformula42]
+fr = "Formule 42 d'AZ Cancri"
+fr_status = "client"
+en = "Az Cancri Formula 42"
+en_status = "client"
+
+[commodity.bakedgreebles]
+fr = "Greebles cuites"
+fr_status = "client"
+en = "Baked Greebles"
+en_status = "client"
+
+[commodity.baltahsinevacuumkrill]
+fr = "Crevettes stellaires de Baltah'sine"
+fr_status = "client"
+en = "Baltah'sine Vacuum Krill"
+en_status = "client"
+
+[commodity.bankiamphibiousleather]
+fr = "Cuir d'amphibien de Banki"
+fr_status = "client"
+en = "Banki Amphibious Leather"
+en_status = "client"
+
+[commodity.basicmedicines]
+fr = "Médicament(s) simple(s)"
+fr_status = "client"
+en = "Basic Medicines"
+en_status = "client"
+
+[commodity.basicnarcotics]
+fr = "Narcotique(s)"
+fr_status = "client"
+en = "Narcotics"
+en_status = "client"
+
+[commodity.bastsnakegin]
+fr = "Gin de serpent Bast"
+fr_status = "client"
+en = "Bast Snake Gin"
+en_status = "client"
+
+[commodity.battleweapons]
+fr = "Armes militaires"
+fr_status = "client"
+en = "Battle Weapons"
+en_status = "client"
+
+[commodity.beer]
+fr = "Bière"
+fr_status = "client"
+en = "Beer"
+en_status = "client"
+
+[commodity.belalansrayleather]
+fr = "Cuir de raie de Belalans"
+fr_status = "client"
+en = "Belalans Ray Leather"
+en_status = "client"
+
+[commodity.bioreducinglichen]
+fr = "Lichen bioréducteur"
+fr_status = "client"
+en = "Bioreducing Lichen"
+en_status = "client"
+
+[commodity.bluemilk]
+fr = "Lait d'Azure"
+fr_status = "client"
+en = "Azure Milk"
+en_status = "client"
+
+[commodity.bootlegliquor]
+fr = "Liqueur de contrebande"
+fr_status = "client"
+en = "Bootleg Liquor"
+en_status = "client"
+
+[commodity.borasetanipathogenetics]
+fr = "Fléau de Borasetani"
+fr_status = "client"
+en = "Borasetani Pathogenetics"
+en_status = "client"
+
+[commodity.buckyballbeermats]
+fr = "Sous-bocks Buckyball"
+fr_status = "client"
+en = "Buckyball Beer Mats"
+en_status = "client"
+
+[commodity.buildingfabricators]
+fr = "Auto-bâtisseurs"
+fr_status = "client"
+en = "Building Fabricators"
+en_status = "client"
+
+[commodity.burnhambiledistillate]
+fr = "Distillé bileux de Burnham"
+fr_status = "client"
+en = "Burnham Bile Distillate"
+en_status = "client"
+
+[commodity.cd75catcoffee]
+fr = "Café Kitten CD-75"
+fr_status = "client"
+en = "CD-75 Kitten Brand Coffee"
+en_status = "client"
+
+[commodity.centaurimegagin]
+fr = "Gin Centauri Mega"
+fr_status = "client"
+en = "Centauri Mega Gin"
+en_status = "client"
+
+[commodity.ceramiccomposites]
+fr = "Composés en céramique"
+fr_status = "client"
+en = "Ceramic Composites"
+en_status = "client"
+
+[commodity.ceremonialheiketea]
+fr = "Thé de cérémonie de Heike"
+fr_status = "client"
+en = "Ceremonial Heike Tea"
+en_status = "client"
+
+[commodity.cetiaepyornisegg]
+fr = "Œuf d'Aepyornis"
+fr_status = "client"
+en = "Aepyornis Egg"
+en_status = "client"
+
+[commodity.cetirabbits]
+fr = "Lapins de Ceti"
+fr_status = "client"
+en = "Ceti Rabbits"
+en_status = "client"
+
+[commodity.chameleoncloth]
+fr = "Tissu caméléon"
+fr_status = "client"
+en = "Chameleon Cloth"
+en_status = "client"
+
+[commodity.chateaudeaegaeon]
+fr = "Château Aegaeon"
+fr_status = "client"
+en = "Chateau De Aegaeon"
+en_status = "client"
+
+[commodity.chemicalwaste]
+fr = "Déchets chimiques"
+fr_status = "client"
+en = "Chemical Waste"
+en_status = "client"
+
+[commodity.cherbonesbloodcrystals]
+fr = "Cristaux de sang de Cherbones"
+fr_status = "client"
+en = "Cherbones Blood Crystals"
+en_status = "client"
+
+[commodity.chieridanimarinepaste]
+fr = "Pâte marine de Chi Eridani"
+fr_status = "client"
+en = "Chi Eridani Marine Paste"
+en_status = "client"
+
+[commodity.classifiedexperimentalequipment]
+fr = "Équipement expérimental top secret"
+fr_status = "client"
+en = "Classified Experimental Equipment"
+en_status = "client"
+
+[commodity.clothing]
+fr = "Vêtements"
+fr_status = "client"
+en = "Clothing"
+en_status = "client"
+
+[commodity.cmmcomposite]
+fr = "Composite MMC"
+fr_status = "client"
+en = "CMM Composite"
+en_status = "client"
+
+[commodity.coffee]
+fr = "Café(s)"
+fr_status = "client"
+en = "Coffee"
+en_status = "client"
+
+[commodity.combatstabilisers]
+fr = "Stabilisateurs de combat"
+fr_status = "client"
+en = "Combat Stabilisers"
+en_status = "client"
+
+[commodity.comercialsamples]
+fr = "Échantillons commerciaux"
+fr_status = "client"
+en = "Commercial Samples"
+en_status = "client"
+
+[commodity.computercomponents]
+fr = "Composants d'ordinateur"
+fr_status = "client"
+en = "Computer Components"
+en_status = "client"
+
+[commodity.conductivefabrics]
+fr = "Tissus conducteurs"
+fr_status = "client"
+en = "Conductive Fabrics"
+en_status = "client"
+
+[commodity.consumertechnology]
+fr = "Électronique grand public"
+fr_status = "client"
+en = "Consumer Technology"
+en_status = "client"
+
+[commodity.coolinghoses]
+fr = "Tuyaux de refroidissement"
+fr_status = "client"
+en = "Micro-weave Cooling Hoses"
+en_status = "client"
+
+[commodity.coquimspongiformvictuals]
+fr = "Rations spongiformes de Coquim"
+fr_status = "client"
+en = "Coquim Spongiform Victuals"
+en_status = "client"
+
+[commodity.coralsap]
+fr = "Sève corallienne"
+fr_status = "client"
+en = "Coral Sap"
+en_status = "client"
+
+[commodity.cropharvesters]
+fr = "Moissonneuses"
+fr_status = "client"
+en = "Crop Harvesters"
+en_status = "client"
+
+[commodity.crystallinespheres]
+fr = "Sphères cristallines"
+fr_status = "client"
+en = "Crystalline Spheres"
+en_status = "client"
+
+[commodity.curatedcommodity]
+fr = "Sélection de marchandises"
+fr_status = "client"
+en = "Curated Commodity Package"
+en_status = "client"
+
+[commodity.damnacarapaces]
+fr = "Carapaces de Damna"
+fr_status = "client"
+en = "Damna Carapaces"
+en_status = "client"
+
+[commodity.datacore]
+fr = "Centre de données"
+fr_status = "client"
+en = "Data Core"
+en_status = "client"
+
+[commodity.deltaphoenicispalms]
+fr = "Palmiers de Delta Phoenicis"
+fr_status = "client"
+en = "Delta Phoenicis Palms"
+en_status = "client"
+
+[commodity.deuringastruffles]
+fr = "Truffes de Deuringas"
+fr_status = "client"
+en = "Deuringas Truffles"
+en_status = "client"
+
+[commodity.diagnosticsensor]
+fr = "Capteur diagnostic d'équipement"
+fr_status = "client"
+en = "Hardware Diagnostic Sensor"
+en_status = "client"
+
+[commodity.diplomaticbag]
+fr = "Mallette(s) diplomatique(s)"
+fr_status = "client"
+en = "Diplomatic Bag"
+en_status = "client"
+
+[commodity.disomacorn]
+fr = "Ma Corn de Diso"
+fr_status = "client"
+en = "Diso Ma Corn"
+en_status = "client"
+
+[commodity.domesticappliances]
+fr = "Équipement ménager"
+fr_status = "client"
+en = "Domestic Appliances"
+en_status = "client"
+
+[commodity.duradrives]
+fr = "Duradrives"
+fr_status = "client"
+en = "Duradrives"
+en_status = "client"
+
+[commodity.earthrelics]
+fr = "Reliques de la Terre"
+fr_status = "client"
+en = "Earth Relics"
+en_status = "client"
+
+[commodity.eleuthermals]
+fr = "Sous-vêtements thermiques d'Eleu"
+fr_status = "client"
+en = "Eleu Thermals"
+en_status = "client"
+
+[commodity.emergencypowercells]
+fr = "Cellules d'énergie de secours"
+fr_status = "client"
+en = "Emergency Power Cells"
+en_status = "client"
+
+[commodity.encripteddatastorage]
+fr = "Périphérique de stockage crypté"
+fr_status = "client"
+en = "Encrypted Data Storage"
+en_status = "client"
+
+[commodity.encryptedcorrespondence]
+fr = "Correspondance cryptée"
+fr_status = "client"
+en = "Encrypted Correspondence"
+en_status = "client"
+
+[commodity.eraninpearlwhisky]
+fr = "Whisky Eranin Pearl"
+fr_status = "client"
+en = "Eranin Pearl Whisky"
+en_status = "client"
+
+[commodity.eshuumbrellas]
+fr = "Ombrelles eshu"
+fr_status = "client"
+en = "Eshu Umbrellas"
+en_status = "client"
+
+[commodity.esusekucaviar]
+fr = "Caviar d'Esuseku"
+fr_status = "client"
+en = "Esuseku Caviar"
+en_status = "client"
+
+[commodity.ethgrezeteabuds]
+fr = "Bourgeons de thé d'Ethgreze"
+fr_status = "client"
+en = "Ethgreze Tea Buds"
+en_status = "client"
+
+[commodity.evacuationshelter]
+fr = "Abri d'urgence"
+fr_status = "client"
+en = "Evacuation Shelter"
+en_status = "client"
+
+[commodity.exhaustmanifold]
+fr = "Collecteur d'échappement"
+fr_status = "client"
+en = "Exhaust Manifold"
+en_status = "client"
+
+[commodity.explosives]
+fr = "Explosif(s)"
+fr_status = "client"
+en = "Explosives"
+en_status = "client"
+
+[commodity.fish]
+fr = "Poisson(s)"
+fr_status = "client"
+en = "Fish"
+en_status = "client"
+
+[commodity.fossilremnants]
+fr = "Fossiles"
+fr_status = "client"
+en = "Fossil Remnants"
+en_status = "client"
+
+[commodity.fujintea]
+fr = "Thé de Fujin"
+fr_status = "client"
+en = "Fujin Tea"
+en_status = "client"
+
+[commodity.galactictravelguide]
+fr = "Guide de voyage galactique"
+fr_status = "client"
+en = "Galactic Travel Guide"
+en_status = "client"
+
+[commodity.gallium]
+fr = "Gallium"
+fr_status = "client"
+en = "Gallium"
+en_status = "client"
+
+[commodity.geawendancedust]
+fr = "Poussière de danse Geawen"
+fr_status = "client"
+en = "Geawen Dance Dust"
+en_status = "client"
+
+[commodity.genebank]
+fr = "Banque de gènes"
+fr_status = "client"
+en = "Gene Bank"
+en_status = "client"
+
+[commodity.geologicalequipment]
+fr = "Équipement géologique"
+fr_status = "client"
+en = "Geological Equipment"
+en_status = "client"
+
+[commodity.geologicalsamples]
+fr = "Échantillons géologiques"
+fr_status = "client"
+en = "Geological Samples"
+en_status = "client"
+
+[commodity.gerasiangueuzebeer]
+fr = "Gueuze gerasianne"
+fr_status = "client"
+en = "Gerasian Gueuze Beer"
+en_status = "client"
+
+[commodity.giantirukamasnails]
+fr = "Escargots géants d'Irukama"
+fr_status = "client"
+en = "Giant Irukama Snails"
+en_status = "client"
+
+[commodity.giantverrix]
+fr = "Verrix géant"
+fr_status = "client"
+en = "Giant Verrix"
+en_status = "client"
+
+[commodity.gilyasignatureweapons]
+fr = "Armes personnalisées Gilyanes"
+fr_status = "client"
+en = "Gilya Signature Weapons"
+en_status = "client"
+
+[commodity.gomanyauponcoffee]
+fr = "Café Goman Yaupon"
+fr_status = "client"
+en = "Goman Yaupon Coffee"
+en_status = "client"
+
+[commodity.haidneblackbrew]
+fr = "Tisane noire de Haiden"
+fr_status = "client"
+en = "Haiden Black Brew"
+en_status = "client"
+
+[commodity.harmasilversearum]
+fr = "Rhum marin Harma Silver"
+fr_status = "client"
+en = "Harma Silver Sea Rum"
+en_status = "client"
+
+[commodity.havasupaidreamcatcher]
+fr = "Attrape-rêves Havasupai"
+fr_status = "client"
+en = "Havasupai Dream Catcher"
+en_status = "client"
+
+[commodity.hazardousenvironmentsuits]
+fr = "Combinaisons de protection"
+fr_status = "client"
+en = "H.E. Suits"
+en_status = "client"
+
+[commodity.heatsinkinterlink]
+fr = "Interconnexion dissipateur therm."
+fr_status = "client"
+en = "Heatsink Interlink"
+en_status = "client"
+
+[commodity.heliostaticfurnaces]
+fr = "Hauts fourneaux microbiens"
+fr_status = "client"
+en = "Microbial Furnaces"
+en_status = "client"
+
+[commodity.helvetitjpearls]
+fr = "Perles de Helvetitj"
+fr_status = "client"
+en = "Helvetitj Pearls"
+en_status = "client"
+
+[commodity.hip10175bushmeat]
+fr = "Viande de gibier de HIP 10175"
+fr_status = "client"
+en = "HIP 10175 Bush Meat"
+en_status = "client"
+
+[commodity.hip118311swarm]
+fr = "Essaim de HIP 118311"
+fr_status = "client"
+en = "HIP 118311 Swarm"
+en_status = "client"
+
+[commodity.hip41181squid]
+fr = "Proto-calamar de HIP"
+fr_status = "client"
+en = "HIP Proto-Squid"
+en_status = "client"
+
+[commodity.hiporganophosphates]
+fr = "Organophosphates de Hip"
+fr_status = "client"
+en = "HIP Organophosphates"
+en_status = "client"
+
+[commodity.hnshockmount]
+fr = "Protection antichocs HP"
+fr_status = "client"
+en = "HN Shock Mount"
+en_status = "client"
+
+[commodity.holvaduellingblades]
+fr = "Lame de duel de Holva"
+fr_status = "client"
+en = "Holva Duelling Blades"
+en_status = "client"
+
+[commodity.honestypills]
+fr = "Pilules d'honnêteté"
+fr_status = "client"
+en = "Honesty Pills"
+en_status = "client"
+
+[commodity.hr7221wheat]
+fr = "Blé de HR 7221"
+fr_status = "client"
+en = "HR 7221 Wheat"
+en_status = "client"
+
+[commodity.imperialslaves]
+fr = "Esclaves impériaux"
+fr_status = "client"
+en = "Imperial Slaves"
+en_status = "client"
+
+[commodity.indibourbon]
+fr = "Bourbon Indi"
+fr_status = "client"
+en = "Indi Bourbon"
+en_status = "client"
+
+[commodity.indium]
+fr = "Indium"
+fr_status = "client"
+en = "Indium"
+en_status = "client"
+
+[commodity.insulatingmembrane]
+fr = "Membrane isolante"
+fr_status = "client"
+en = "Insulating Membrane"
+en_status = "client"
+
+[commodity.iondistributor]
+fr = "Distributeurs d'ions"
+fr_status = "client"
+en = "Ion Distributor"
+en_status = "client"
+
+[commodity.jaquesquinentianstill]
+fr = "Brûlerie quinentienne de Jaques"
+fr_status = "client"
+en = "Jaques Quinentian Still"
+en_status = "client"
+
+[commodity.jaradharrepuzzlebox]
+fr = "Boîte de jeux de Jaradharre"
+fr_status = "client"
+en = "Jaradharre Puzzle Box"
+en_status = "client"
+
+[commodity.jarouarice]
+fr = "Riz jarouan"
+fr_status = "client"
+en = "Jaroua Rice"
+en_status = "client"
+
+[commodity.jotunmookah]
+fr = "Mookah de Jotun"
+fr_status = "client"
+en = "Jotun Mookah"
+en_status = "client"
+
+[commodity.kachiriginleaches]
+fr = "Sangsues de Kachirigin"
+fr_status = "client"
+en = "Kachirigin Filter Leeches"
+en_status = "client"
+
+[commodity.kamitracigars]
+fr = "Cigares de Kamitra"
+fr_status = "client"
+en = "Kamitra Cigars"
+en_status = "client"
+
+[commodity.kamorinhistoricweapons]
+fr = "Armes historiques de Kamorin"
+fr_status = "client"
+en = "Kamorin Historic Weapons"
+en_status = "client"
+
+[commodity.karetiicouture]
+fr = "Haute couture karetii"
+fr_status = "client"
+en = "Karetii Couture"
+en_status = "client"
+
+[commodity.karsukilocusts]
+fr = "Sauterelles de Karsuki"
+fr_status = "client"
+en = "Karsuki Locusts"
+en_status = "client"
+
+[commodity.kinagoinstruments]
+fr = "Violons de Kinago"
+fr_status = "client"
+en = "Kinago Violins"
+en_status = "client"
+
+[commodity.konggaale]
+fr = "Bière de Kongga"
+fr_status = "client"
+en = "Kongga Ale"
+en_status = "client"
+
+[commodity.korrokungpellets]
+fr = "Boulettes Korro Kung"
+fr_status = "client"
+en = "Koro Kung Pellets"
+en_status = "client"
+
+[commodity.landmines]
+fr = "Mines terrestres"
+fr_status = "client"
+en = "Landmines"
+en_status = "client"
+
+[commodity.lanthanum]
+fr = "Lanthane"
+fr_status = "client"
+en = "Lanthanum"
+en_status = "client"
+
+[commodity.largeexplorationdatacash]
+fr = "Important lot de données d'explorations"
+fr_status = "client"
+en = "Large Survey Data Cache"
+en_status = "client"
+
+[commodity.lavianbrandy]
+fr = "Brandy lavien"
+fr_status = "client"
+en = "Lavian Brandy"
+en_status = "client"
+
+[commodity.leather]
+fr = "Cuir"
+fr_status = "client"
+en = "Leather"
+en_status = "client"
+
+[commodity.leestianeviljuice]
+fr = "Leestian Evil Juice"
+fr_status = "client"
+en = "Leestian Evil Juice"
+en_status = "client"
+
+[commodity.lftvoidextractcoffee]
+fr = "Café du néant"
+fr_status = "client"
+en = "Void Extract Coffee"
+en_status = "client"
+
+[commodity.liquor]
+fr = "Spiritueux"
+fr_status = "client"
+en = "Liquor"
+en_status = "client"
+
+[commodity.livehecateseaworms]
+fr = "Vers marins vivants d'Hecate"
+fr_status = "client"
+en = "Live Hecate Sea Worms"
+en_status = "client"
+
+[commodity.ltthypersweet]
+fr = "Hyper sucre LTT"
+fr_status = "client"
+en = "LTT Hyper Sweet"
+en_status = "client"
+
+[commodity.lyraeweed]
+fr = "Herbe lyrane"
+fr_status = "client"
+en = "Lyrae Weed"
+en_status = "client"
+
+[commodity.m3_tissuesample_membrane]
+fr = "Membrane de mollusque"
+fr_status = "client"
+en = "Mollusc Membrane"
+en_status = "client"
+
+[commodity.m3_tissuesample_mycelium]
+fr = "Mycélium de mollusque"
+fr_status = "client"
+en = "Mollusc Mycelium"
+en_status = "client"
+
+[commodity.m3_tissuesample_spores]
+fr = "Spores de mollusque"
+fr_status = "client"
+en = "Mollusc Spores"
+en_status = "client"
+
+[commodity.m_tissuesample_fluid]
+fr = "Fluides de mollusque"
+fr_status = "client"
+en = "Mollusc Fluid"
+en_status = "client"
+
+[commodity.m_tissuesample_nerves]
+fr = "Matière cérébrale de mollusque"
+fr_status = "client"
+en = "Mollusc Brain Tissue"
+en_status = "client"
+
+[commodity.m_tissuesample_soft]
+fr = "Tissu mou de mollusque"
+fr_status = "client"
+en = "Mollusc Soft Tissue"
+en_status = "client"
+
+[commodity.magneticemittercoil]
+fr = "Bobine d'émission magnétique"
+fr_status = "client"
+en = "Magnetic Emitter Coil"
+en_status = "client"
+
+[commodity.marinesupplies]
+fr = "Équipement aquamarin"
+fr_status = "client"
+en = "Marine Equipment"
+en_status = "client"
+
+[commodity.masterchefs]
+fr = "Spartan-chefs"
+fr_status = "client"
+en = "Master Chefs"
+en_status = "client"
+
+[commodity.mechucoshightea]
+fr = "Haut thé de Mechucos"
+fr_status = "client"
+en = "Mechucos High Tea"
+en_status = "client"
+
+[commodity.medbstarlube]
+fr = "Lubrifiant stellaire Medb"
+fr_status = "client"
+en = "Medb Starlube"
+en_status = "client"
+
+[commodity.medicaldiagnosticequipment]
+fr = "Équipement de diagnostic médical"
+fr_status = "client"
+en = "Medical Diagnostic Equipment"
+en_status = "client"
+
+[commodity.metaalloys]
+fr = "Méta-alliages"
+fr_status = "client"
+en = "Meta-Alloys"
+en_status = "client"
+
+[commodity.microcontrollers]
+fr = "Microcontrôleurs"
+fr_status = "client"
+en = "Micro Controllers"
+en_status = "client"
+
+[commodity.militarygradefabrics]
+fr = "Tissus militaires"
+fr_status = "client"
+en = "Military Grade Fabrics"
+en_status = "client"
+
+[commodity.mineralextractors]
+fr = "Extracteurs de minerai"
+fr_status = "client"
+en = "Mineral Extractors"
+en_status = "client"
+
+[commodity.modularterminals]
+fr = "Terminaux modulaires"
+fr_status = "client"
+en = "Modular Terminals"
+en_status = "client"
+
+[commodity.mokojingbeastfeast]
+fr = "Céréanimales de Mokojing"
+fr_status = "client"
+en = "Mokojing Beast Feast"
+en_status = "client"
+
+[commodity.momusbogspaniel]
+fr = "Épagneul fangeux de Momus"
+fr_status = "client"
+en = "Momus Bog Spaniel"
+en_status = "client"
+
+[commodity.motronaexperiencejelly]
+fr = "Gelée d'expérience de Motrona"
+fr_status = "client"
+en = "Motrona Experience Jelly"
+en_status = "client"
+
+[commodity.mukusubiichitinos]
+fr = "Os chitineux de Mukusubii"
+fr_status = "client"
+en = "Mukusubii Chitin-os"
+en_status = "client"
+
+[commodity.mulachigiantfungus]
+fr = "Champignons géants de Mulachi"
+fr_status = "client"
+en = "Mulachi Giant Fungus"
+en_status = "client"
+
+[commodity.mutomimager]
+fr = "Dispositif d'imagerie muonique"
+fr_status = "client"
+en = "Muon Imager"
+en_status = "client"
+
+[commodity.mysteriousidol]
+fr = "Idole mystérieuse"
+fr_status = "client"
+en = "Mysterious Idol"
+en_status = "client"
+
+[commodity.nanobreakers]
+fr = "Nanodestructeurs"
+fr_status = "client"
+en = "Nanobreakers"
+en_status = "client"
+
+[commodity.nanomedicines]
+fr = "Nanomédicaments"
+fr_status = "client"
+en = "Nanomedicines"
+en_status = "client"
+
+[commodity.naturalfabrics]
+fr = "Fibre(s) textile(s) naturelle(s)"
+fr_status = "client"
+en = "Natural Fabrics"
+en_status = "client"
+
+[commodity.neofabricinsulation]
+fr = "Isolant en néotextile"
+fr_status = "client"
+en = "Neofabric Insulation"
+en_status = "client"
+
+[commodity.neritusberries]
+fr = "Baies de Neritus"
+fr_status = "client"
+en = "Neritus Berries"
+en_status = "client"
+
+[commodity.nerveagents]
+fr = "Agents neurotoxiques"
+fr_status = "client"
+en = "Nerve Agents"
+en_status = "client"
+
+[commodity.ngadandarifireopals]
+fr = "Opales de feu de Ngadandari"
+fr_status = "client"
+en = "Ngadandari Fire Opals"
+en_status = "client"
+
+[commodity.ngunamodernantiques]
+fr = "Antiquités modernes de Nguna"
+fr_status = "client"
+en = "Nguna Modern Antiques"
+en_status = "client"
+
+[commodity.njangarisaddles]
+fr = "Selles de Njangari"
+fr_status = "client"
+en = "Njangari Saddles"
+en_status = "client"
+
+[commodity.noneuclidianexotanks]
+fr = "Vivariums non euclidiens"
+fr_status = "client"
+en = "Non Euclidian Exotanks"
+en_status = "client"
+
+[commodity.nonlethalweapons]
+fr = "Armes incapacitantes"
+fr_status = "client"
+en = "Non-Lethal Weapons"
+en_status = "client"
+
+[commodity.ochoengchillies]
+fr = "Piments d'Ochoeng"
+fr_status = "client"
+en = "Ochoeng Chillies"
+en_status = "client"
+
+[commodity.onionhead]
+fr = "Tête d'oignon"
+fr_status = "client"
+en = "Onionhead"
+en_status = "client"
+
+[commodity.onionheada]
+fr = "Variété alpha de tête d'oignon"
+fr_status = "client"
+en = "Onionhead Alpha Strain"
+en_status = "client"
+
+[commodity.onionheadb]
+fr = "Variété bêta de tête d'oignon"
+fr_status = "client"
+en = "Onionhead Beta Strain"
+en_status = "client"
+
+[commodity.onionheadc]
+fr = "Variété gamma de tête d'oignon"
+fr_status = "client"
+en = "Onionhead Gamma Strain"
+en_status = "client"
+
+[commodity.ophiuchiexinoartefacts]
+fr = "Artefacts Ophiuch Exino"
+fr_status = "client"
+en = "Ophiuch Exino Artefacts"
+en_status = "client"
+
+[commodity.orrerianviciousbrew]
+fr = "Vicieuse d'Orrere"
+fr_status = "client"
+en = "Orrerian Vicious Brew"
+en_status = "client"
+
+[commodity.p_particulatesample]
+fr = "Particules d'anomalie"
+fr_status = "client"
+en = "Anomaly Particles"
+en_status = "client"
+
+[commodity.pantaaprayersticks]
+fr = "Bâtonnets d'encens de Panta"
+fr_status = "client"
+en = "Pantaa Prayer Sticks"
+en_status = "client"
+
+[commodity.pavoniseargrubs]
+fr = "Larves Oreilles de Pavonis"
+fr_status = "client"
+en = "Pavonis Ear Grubs"
+en_status = "client"
+
+[commodity.performanceenhancers]
+fr = "Produit(s) dopant(s)"
+fr_status = "client"
+en = "Performance Enhancers"
+en_status = "client"
+
+[commodity.personalgifts]
+fr = "Cadeaux festifs"
+fr_status = "client"
+en = "Personal Gifts"
+en_status = "client"
+
+[commodity.personalweapons]
+fr = "Armes de poing"
+fr_status = "client"
+en = "Personal Weapons"
+en_status = "client"
+
+[commodity.pesticides]
+fr = "Pesticide(s)"
+fr_status = "client"
+en = "Pesticides"
+en_status = "client"
+
+[commodity.platinumaloy]
+fr = "Alliage de platine"
+fr_status = "client"
+en = "Platinum Alloy"
+en_status = "client"
+
+[commodity.polymers]
+fr = "Polymère(s)"
+fr_status = "client"
+en = "Polymers"
+en_status = "client"
+
+[commodity.powerconverter]
+fr = "Convertisseur d'énergie"
+fr_status = "client"
+en = "Power Converter"
+en_status = "client"
+
+[commodity.powergenerators]
+fr = "Générateurs"
+fr_status = "client"
+en = "Power Generators"
+en_status = "client"
+
+[commodity.powergridassembly]
+fr = "Système de réseau d'alimentation"
+fr_status = "client"
+en = "Energy Grid Assembly"
+en_status = "client"
+
+[commodity.powertransferconduits]
+fr = "Conduits de transfert d'énergie"
+fr_status = "client"
+en = "Power Transfer Bus"
+en_status = "client"
+
+[commodity.preciousgems]
+fr = "Pierres précieuses"
+fr_status = "client"
+en = "Precious Gems"
+en_status = "client"
+
+[commodity.progenitorcells]
+fr = "Cellules souches"
+fr_status = "client"
+en = "Progenitor Cells"
+en_status = "client"
+
+[commodity.radiationbaffle]
+fr = "Écran antiradiation"
+fr_status = "client"
+en = "Radiation Baffle"
+en_status = "client"
+
+[commodity.rajukrustoves]
+fr = "Réchaud universel de Rajukru"
+fr_status = "client"
+en = "Rajukru Multi-Stoves"
+en_status = "client"
+
+[commodity.rapabaosnakeskins]
+fr = "Peau de serpent Rapa Bao"
+fr_status = "client"
+en = "Rapa Bao Snake Skins"
+en_status = "client"
+
+[commodity.reactivearmour]
+fr = "Protection réactive"
+fr_status = "client"
+en = "Reactive Armour"
+en_status = "client"
+
+[commodity.reinforcedmountingplate]
+fr = "Plaque de montage renforcée"
+fr_status = "client"
+en = "Reinforced Mounting Plate"
+en_status = "client"
+
+[commodity.resonatingseparators]
+fr = "Séparateurs à résonance"
+fr_status = "client"
+en = "Resonating Separators"
+en_status = "client"
+
+[commodity.robotics]
+fr = "Robots"
+fr_status = "client"
+en = "Robotics"
+en_status = "client"
+
+[commodity.rockforthfertiliser]
+fr = "Engrais Rockforth"
+fr_status = "client"
+en = "Rockforth Fertiliser"
+en_status = "client"
+
+[commodity.rusanioldsmokey]
+fr = "Rusani Old Smokey"
+fr_status = "client"
+en = "Rusani Old Smokey"
+en_status = "client"
+
+[commodity.s6_tissuesample_cells]
+fr = "Tissu extérieur de cosse"
+fr_status = "client"
+en = "Pod Outer Tissue"
+en_status = "client"
+
+[commodity.s6_tissuesample_coenosarc]
+fr = "Tissu de coque de cosse"
+fr_status = "client"
+en = "Pod Shell Tissue"
+en_status = "client"
+
+[commodity.s6_tissuesample_mesoglea]
+fr = "Mésoglée de cosse"
+fr_status = "client"
+en = "Pod Mesoglea"
+en_status = "client"
+
+[commodity.s9_tissuesample_shell]
+fr = "Tissu de cosse"
+fr_status = "client"
+en = "Pod Tissue"
+en_status = "client"
+
+[commodity.s_tissuesample_cells]
+fr = "Tissu de noyau de cosse"
+fr_status = "client"
+en = "Pod Core Tissue"
+en_status = "client"
+
+[commodity.s_tissuesample_core]
+fr = "Tissu de surface de cosse"
+fr_status = "client"
+en = "Pod Surface Tissue"
+en_status = "client"
+
+[commodity.s_tissuesample_surface]
+fr = "Tissu mort de cosse"
+fr_status = "client"
+en = "Pod Dead Tissue"
+en_status = "client"
+
+[commodity.sanumameat]
+fr = "Viande ornementale de Sanuma"
+fr_status = "client"
+en = "Sanuma Decorative Meat"
+en_status = "client"
+
+[commodity.sap8corecontainer]
+fr = "Conteneur fusion SAP 8"
+fr_status = "client"
+en = "SAP 8 Core Container"
+en_status = "client"
+
+[commodity.saxonwine]
+fr = "Vin saxon"
+fr_status = "client"
+en = "Saxon Wine"
+en_status = "client"
+
+[commodity.scientificresearch]
+fr = "Recherches scientifiques"
+fr_status = "client"
+en = "Scientific Research"
+en_status = "client"
+
+[commodity.scientificsamples]
+fr = "Échantillons scientifiques"
+fr_status = "client"
+en = "Scientific Samples"
+en_status = "client"
+
+[commodity.semiconductors]
+fr = "Semi-conducteur(s)"
+fr_status = "client"
+en = "Semiconductors"
+en_status = "client"
+
+[commodity.shanscharisorchid]
+fr = "Orchidée Shan Charis"
+fr_status = "client"
+en = "Shan's Charis Orchid"
+en_status = "client"
+
+[commodity.skimercomponents]
+fr = "Composants de protecteurs"
+fr_status = "client"
+en = "Skimmer Components"
+en_status = "client"
+
+[commodity.slaves]
+fr = "Esclaves"
+fr_status = "client"
+en = "Slaves"
+en_status = "client"
+
+[commodity.smallexplorationdatacash]
+fr = "Petit lot de données d'explorations"
+fr_status = "client"
+en = "Small Survey Data Cache"
+en_status = "client"
+
+[commodity.soontillrelics]
+fr = "Reliques de Soontill"
+fr_status = "client"
+en = "Soontill Relics"
+en_status = "client"
+
+[commodity.sothiscrystallinegold]
+fr = "Or cristallin de Sothis"
+fr_status = "client"
+en = "Sothis Crystalline Gold"
+en_status = "client"
+
+[commodity.spacepioneerrelics]
+fr = "Reliques des pionniers de l'espace"
+fr_status = "client"
+en = "Space Pioneer Relics"
+en_status = "client"
+
+[commodity.steel]
+fr = "Acier"
+fr_status = "client"
+en = "Steel"
+en_status = "client"
+
+[commodity.structuralregulators]
+fr = "Régulateur(s) structurel(s)"
+fr_status = "client"
+en = "Structural Regulators"
+en_status = "client"
+
+[commodity.superconductors]
+fr = "Supraconducteur(s)"
+fr_status = "client"
+en = "Superconductors"
+en_status = "client"
+
+[commodity.surfacestabilisers]
+fr = "Stabilisateurs de surface"
+fr_status = "client"
+en = "Surface Stabilisers"
+en_status = "client"
+
+[commodity.survivalequipment]
+fr = "Équipement de survie"
+fr_status = "client"
+en = "Survival Equipment"
+en_status = "client"
+
+[commodity.syntheticfabrics]
+fr = "Tissu(s) synthétique(s)"
+fr_status = "client"
+en = "Synthetic Fabrics"
+en_status = "client"
+
+[commodity.syntheticmeat]
+fr = "Viande synthétique"
+fr_status = "client"
+en = "Synthetic Meat"
+en_status = "client"
+
+[commodity.syntheticreagents]
+fr = "Réactifs synthétiques"
+fr_status = "client"
+en = "Synthetic Reagents"
+en_status = "client"
+
+[commodity.tacticaldata]
+fr = "Données tactiques"
+fr_status = "client"
+en = "Tactical Data"
+en_status = "client"
+
+[commodity.tanmarktranquiltea]
+fr = "Thé de la tranquillité de Tanmark"
+fr_status = "client"
+en = "Tanmark Tranquil Tea"
+en_status = "client"
+
+[commodity.tarachtorspice]
+fr = "Épice de Tarash"
+fr_status = "client"
+en = "Tarach Spice"
+en_status = "client"
+
+[commodity.taurichimes]
+fr = "Carillons taurins"
+fr_status = "client"
+en = "Tauri Chimes"
+en_status = "client"
+
+[commodity.tea]
+fr = "Thé(s)"
+fr_status = "client"
+en = "Tea"
+en_status = "client"
+
+[commodity.telemetrysuite]
+fr = "Système de télémétrie"
+fr_status = "client"
+en = "Telemetry Suite"
+en_status = "client"
+
+[commodity.terrainenrichmentsystems]
+fr = "Sys. enrichissement sols"
+fr_status = "client"
+en = "Land Enrichment Systems"
+en_status = "client"
+
+[commodity.terramaterbloodbores]
+fr = "Plasma sanguin de Terra Mater"
+fr_status = "client"
+en = "Terra Mater Blood Bores"
+en_status = "client"
+
+[commodity.thallium]
+fr = "Thallium"
+fr_status = "client"
+en = "Thallium"
+en_status = "client"
+
+[commodity.thargoidbonefragments]
+fr = "Fragments d'os"
+fr_status = "client"
+en = "Bone Fragments"
+en_status = "client"
+
+[commodity.thargoidcystspecimen]
+fr = "Spécimen de kyste"
+fr_status = "client"
+en = "Cyst Specimen"
+en_status = "client"
+
+[commodity.thargoidgeneratortissuesample]
+fr = "Échantillon de tissu caustique"
+fr_status = "client"
+en = "Caustic Tissue Sample"
+en_status = "client"
+
+[commodity.thargoidheart]
+fr = "Cœur thargoid"
+fr_status = "client"
+en = "Thargoid Heart"
+en_status = "client"
+
+[commodity.thargoidorgansample]
+fr = "Échantillon d'organe"
+fr_status = "client"
+en = "Organ Sample"
+en_status = "client"
+
+[commodity.thargoidscouttissuesample]
+fr = "Échantillon de tissu d'un éclaireur thargoid"
+fr_status = "client"
+en = "Thargoid Scout Tissue Sample"
+en_status = "client"
+
+[commodity.thargoidtissuesampletype1]
+fr = "Échantillon de tissu d'un Cyclops thargoid"
+fr_status = "client"
+en = "Thargoid Cyclops Tissue Sample"
+en_status = "client"
+
+[commodity.thargoidtissuesampletype10a]
+fr = "Échantillon de tissu profond de gueule - Titan"
+fr_status = "client"
+en = "Titan Maw Deep Tissue Sample"
+en_status = "client"
+
+[commodity.thargoidtissuesampletype10b]
+fr = "Échantillon de tissu de gueule - Titan"
+fr_status = "client"
+en = "Titan Maw Tissue Sample"
+en_status = "client"
+
+[commodity.thargoidtissuesampletype10c]
+fr = "Échantillon de tissu de gueule partiel - Titan"
+fr_status = "client"
+en = "Titan Maw Partial Tissue Sample"
+en_status = "client"
+
+[commodity.thargoidtissuesampletype2]
+fr = "Échantillon de tissu d'un Basilisk thargoid"
+fr_status = "client"
+en = "Thargoid Basilisk Tissue Sample"
+en_status = "client"
+
+[commodity.thargoidtissuesampletype3]
+fr = "Échantillon de tissu d'un Medusa thargoid"
+fr_status = "client"
+en = "Thargoid Medusa Tissue Sample"
+en_status = "client"
+
+[commodity.thargoidtissuesampletype4]
+fr = "Échantillon de tissu d'un Hydra thargoid"
+fr_status = "client"
+en = "Thargoid Hydra Tissue Sample"
+en_status = "client"
+
+[commodity.thargoidtissuesampletype5]
+fr = "Échantillon de tissu d'un Orthrus thargoid"
+fr_status = "client"
+en = "Thargoid Orthrus Tissue Sample"
+en_status = "client"
+
+[commodity.thargoidtissuesampletype6]
+fr = "Échantillon de tissu thargoid - Glaive"
+fr_status = "client"
+en = "Thargoid Glaive Tissue Sample"
+en_status = "client"
+
+[commodity.thargoidtissuesampletype7]
+fr = "Échantillon de tissu thargoid - Scythe"
+fr_status = "client"
+en = "Thargoid Scythe Tissue Sample"
+en_status = "client"
+
+[commodity.thargoidtissuesampletype9a]
+fr = "Échantillon de tissu profond - Titan"
+fr_status = "client"
+en = "Titan Deep Tissue Sample"
+en_status = "client"
+
+[commodity.thargoidtissuesampletype9b]
+fr = "Échantillon de tissu - Titan"
+fr_status = "client"
+en = "Titan Tissue Sample"
+en_status = "client"
+
+[commodity.thargoidtissuesampletype9c]
+fr = "Échantillon de tissu partiel - Titan"
+fr_status = "client"
+en = "Titan Partial Tissue Sample"
+en_status = "client"
+
+[commodity.thargoidtitandrivecomponent]
+fr = "Composant de réacteur de Titan"
+fr_status = "client"
+en = "Titan Drive Component"
+en_status = "client"
+
+[commodity.thehuttonmug]
+fr = "La tasse Hutton"
+fr_status = "client"
+en = "The Hutton Mug"
+en_status = "client"
+
+[commodity.thermalcoolingunits]
+fr = "Unités de refroidissement"
+fr_status = "client"
+en = "Thermal Cooling Units"
+en_status = "client"
+
+[commodity.thrutiscream]
+fr = "Crème de Thrutis"
+fr_status = "client"
+en = "Thrutis Cream"
+en_status = "client"
+
+[commodity.tiegfriessynthsilk]
+fr = "Soie synthétique de Tiegfries"
+fr_status = "client"
+en = "Tiegfries Synth Silk"
+en_status = "client"
+
+[commodity.timecapsule]
+fr = "Capsule temporelle"
+fr_status = "client"
+en = "Time Capsule"
+en_status = "client"
+
+[commodity.tiolcewaste2pasteunits]
+fr = "Pâte 2 Déchets de Tiolce"
+fr_status = "client"
+en = "Tiolce Waste2Paste Units"
+en_status = "client"
+
+[commodity.tobacco]
+fr = "Tabac"
+fr_status = "client"
+en = "Tobacco"
+en_status = "client"
+
+[commodity.toxandjivirocide]
+fr = "Virocide Toxandji"
+fr_status = "client"
+en = "Toxandji Virocide"
+en_status = "client"
+
+[commodity.transgeniconionhead]
+fr = "Tête d'oignon lucane"
+fr_status = "client"
+en = "Lucan Onionhead"
+en_status = "client"
+
+[commodity.unknownartifact]
+fr = "Capteur thargoid"
+fr_status = "client"
+en = "Thargoid Sensor"
+en_status = "client"
+
+[commodity.unknownartifact2]
+fr = "Sonde thargoid"
+fr_status = "client"
+en = "Thargoid Probe"
+en_status = "client"
+
+[commodity.unknownartifact3]
+fr = "Liaison thargoid"
+fr_status = "client"
+en = "Thargoid Link"
+en_status = "client"
+
+[commodity.unknownbiologicalmatter]
+fr = "Matière biologique thargoid"
+fr_status = "client"
+en = "Thargoid Biological Matter"
+en_status = "client"
+
+[commodity.unknownmineral]
+fr = "Minerai de flèche impur"
+fr_status = "client"
+en = "Impure Spire Mineral"
+en_status = "client"
+
+[commodity.unknownrefinedmineral]
+fr = "Minerai de flèche à moitié raffiné"
+fr_status = "client"
+en = "Semi-Refined Spire Mineral"
+en_status = "client"
+
+[commodity.unknownresin]
+fr = "Résine thargoid"
+fr_status = "client"
+en = "Thargoid Resin"
+en_status = "client"
+
+[commodity.unknownsack]
+fr = "Morceau de membrane protectrice"
+fr_status = "client"
+en = "Protective Membrane Scrap"
+en_status = "client"
+
+[commodity.unknowntechnologysamples]
+fr = "Échantillons de technologie thargoid"
+fr_status = "client"
+en = "Thargoid Technology Samples"
+en_status = "client"
+
+[commodity.unocuppiedescapepod]
+fr = "Nacelle d'évacuation inoccupée"
+fr_status = "client"
+en = "Unoccupied Escape Pod"
+en_status = "client"
+
+[commodity.unstabledatacore]
+fr = "Centre de données instable"
+fr_status = "client"
+en = "Unstable Data Core"
+en_status = "client"
+
+[commodity.usscargorareartwork]
+fr = "Œuvre d'art"
+fr_status = "client"
+en = "Rare Artwork"
+en_status = "client"
+
+[commodity.uszaiantreegrub]
+fr = "Larve uszaienne"
+fr_status = "client"
+en = "Uszaian Tree Grub"
+en_status = "client"
+
+[commodity.utgaroarmillenialeggs]
+fr = "Œufs millénaires d'Utgaroar"
+fr_status = "client"
+en = "Utgaroar Millennial Eggs"
+en_status = "client"
+
+[commodity.uzumokulowgwings]
+fr = "Ailes à faible gravité Uzumoku"
+fr_status = "client"
+en = "Uzumoku Low-G Wings"
+en_status = "client"
+
+[commodity.vanayequirhinofur]
+fr = "Fourrure de cératomorphe de Vanayequi"
+fr_status = "client"
+en = "Vanayequi Ceratomorpha Fur"
+en_status = "client"
+
+[commodity.vegaslimweed]
+fr = "Algues amincissantes de Vega"
+fr_status = "client"
+en = "Vega Slimweed"
+en_status = "client"
+
+[commodity.vherculisbodyrub]
+fr = "Lotion de soin V Herculis"
+fr_status = "client"
+en = "V Herculis Body Rub"
+en_status = "client"
+
+[commodity.vidavantianlace]
+fr = "Dentelle vidavantienne"
+fr_status = "client"
+en = "Vidavantian Lace"
+en_status = "client"
+
+[commodity.volkhabbeedrones]
+fr = "Drones butineurs Volkhab"
+fr_status = "client"
+en = "Volkhab Bee Drones"
+en_status = "client"
+
+[commodity.waterpurifiers]
+fr = "Purificateurs d'eau"
+fr_status = "client"
+en = "Water Purifiers"
+en_status = "client"
+
+[commodity.watersofshintara]
+fr = "Eau de Shintara"
+fr_status = "client"
+en = "The Waters of Shintara"
+en_status = "client"
+
+[commodity.wheemetewheatcakes]
+fr = "Gâteaux de blé Wheemete"
+fr_status = "client"
+en = "Wheemete Wheat Cakes"
+en_status = "client"
+
+[commodity.wine]
+fr = "Vin"
+fr_status = "client"
+en = "Wine"
+en_status = "client"
+
+[commodity.witchhaulkobebeef]
+fr = "Bœuf de Kobe de Witchhaul"
+fr_status = "client"
+en = "Witchhaul Kobe Beef"
+en_status = "client"
+
+[commodity.wolf1301fesh]
+fr = "Wolf fesh"
+fr_status = "client"
+en = "Wolf Fesh"
+en_status = "client"
+
+[commodity.wulpahyperboresystems]
+fr = "Système hyperbore Wulpa"
+fr_status = "client"
+en = "Wulpa Hyperbore Systems"
+en_status = "client"
+
+[commodity.wuthielokufroth]
+fr = "Mousse de Wuthielo Ku"
+fr_status = "client"
+en = "Wuthielo Ku Froth"
+en_status = "client"
+
+[commodity.xihecompanions]
+fr = "Compagnons biomorphiques de Xihe"
+fr_status = "client"
+en = "Xihe Biomorphic Companions"
+en_status = "client"
+
+[commodity.yasokondileaf]
+fr = "Feuille de Yaso Kondi"
+fr_status = "client"
+en = "Yaso Kondi Leaf"
+en_status = "client"
+
+[commodity.zeesszeantglue]
+fr = "Colle de larve de fourmi de Zeessze"
+fr_status = "client"
+en = "Zeessze Ant Grub Glue"
+en_status = "client"
+# --- classes d'anneau --------------------------------------------------------------------------------------------
+# Le journal écrit la classe d'un anneau sans forme localisée (« eRingClass_MetalRich ») : le français reste celui
+# d'Emerit, sauf « glacé », relevé sur la carte du système (capture F10 du 5 octobre 2026). Formes courtes : la
+# colonne « Anneaux » des Destinations.
+[ring_class]
+source = "en : types d'anneau du dump Spansh (Rocky, Metal Rich, Metallic, Icy)"
+read_on = "2026-10-01"
+
+[ring_class.metallic]
+fr = "métallique"
+fr_status = "emerit"
+fr_short = "métal"
+en = "Metallic"
+en_status = "client"
+en_short = "metal"
+aliases = ["eRingClass_Metalic", "eRingClass_Metallic", "Metalic"]
+
+[ring_class.metal_rich]
+fr = "riche en métaux"
+fr_status = "emerit"
+fr_short = "riche"
+en = "Metal Rich"
+en_status = "client"
+en_short = "rich"
+aliases = ["eRingClass_MetalRich"]
+
+[ring_class.rocky]
+fr = "rocheux"
+fr_status = "emerit"
+fr_short = "roch"
+en = "Rocky"
+en_status = "client"
+en_short = "rock"
+aliases = ["eRingClass_Rocky"]
+
+[ring_class.icy]
+fr = "glacé"
+fr_status = "panel"
+fr_short = "glace"
+en = "Icy"
+en_status = "client"
+en_short = "ice"
+source = "FR — Rubrique « Type d'anneau » de la carte du système. EN — Types d'anneau du catalogue Spansh."
+read_on = "2026-10-05"
+aliases = ["eRingClass_Icy"]
+
+# --- réserves d'un anneau ----------------------------------------------------------------------------------------
+# Le journal écrit « PristineResources », sans forme localisée : le français reste celui d'Emerit, au pluriel
+# (« réserves intactes »).
+[reserve]
+source = "en : niveaux de réserve (reserveLevel) du dump Spansh"
+read_on = "2026-10-01"
+
+[reserve.pristine]
+fr = "intactes"
+fr_status = "emerit"
+en = "Pristine"
+en_status = "client"
+aliases = ["PristineResources"]
+
+[reserve.major]
+fr = "majeures"
+fr_status = "emerit"
+en = "Major"
+en_status = "client"
+aliases = ["MajorResources"]
+
+[reserve.common]
+fr = "communes"
+fr_status = "emerit"
+en = "Common"
+en_status = "client"
+aliases = ["CommonResources"]
+
+[reserve.low]
+fr = "faibles"
+fr_status = "emerit"
+en = "Low"
+en_status = "client"
+aliases = ["LowResources"]
+
+[reserve.depleted]
+fr = "épuisées"
+fr_status = "emerit"
+en = "Depleted"
+en_status = "client"
+aliases = ["DepletedResources"]
+
+# --- classes de corps posables (minage planétaire) ----------------------------------------------------------------
+# Le journal écrit `Scan.PlanetClass` en anglais (« High metal content body »), sans forme localisée : le français
+# reste celui d'Emerit, en adjectif (« corps rocheux »). L'anglais est celui du dump Spansh, qui nomme les corps comme
+# la carte du système ; les valeurs brutes du journal en sont les alias.
+[body_class]
+source = "en : sous-types de corps du dump Spansh"
+read_on = "2026-10-01"
+
+[body_class.hmc]
+fr = "à haute teneur en métaux"
+fr_status = "emerit"
+fr_short = "HMC"
+en = "High metal content world"
+en_status = "client"
+en_short = "HMC"
+aliases = ["High metal content body"]
+
+[body_class.metal_rich]
+fr = "riche en métaux"
+fr_status = "emerit"
+fr_short = "riche"
+en = "Metal-rich body"
+en_status = "client"
+en_short = "metal-rich"
+aliases = ["Metal rich body"]
+
+[body_class.rocky]
+fr = "rocheux"
+fr_status = "emerit"
+fr_short = "roch"
+en = "Rocky body"
+en_status = "client"
+en_short = "rocky"
+
+[body_class.rocky_ice]
+fr = "roche et glace"
+fr_status = "emerit"
+fr_short = "roche-glace"
+en = "Rocky Ice world"
+en_status = "client"
+en_short = "rocky ice"
+aliases = ["Rocky ice body"]
+
+[body_class.icy]
+fr = "glacé"
+fr_status = "emerit"
+fr_short = "glace"
+en = "Icy body"
+en_status = "client"
+en_short = "icy"
+
+# --- sites : les quatre niveaux de RES et la balise de navigation ---------------------------------------------------
+# Le client français nomme les signaux (SignalName_Localised des FSSSignalDiscovered) ; l'anglais est celui des
+# listes communautaires ([res_levels] de game_rules.toml), à confirmer en jeu. Formes courtes : le niveau seul, celui
+# de la colonne « RES » et des phrases d'Emerit (« RES [Danger] »).
+[site]
+source = "FR — Champ SignalName_Localised des clés $MULTIPLAYER_SCENARIO14/42/77/78/79_TITLE; dans les journaux (6 178 signaux FSS)."
+read_on = "2026-10-01"
+
+[site.PlanetaryMiningLocation]
+fr = "Emplacement d’extraction planétaire"
+fr_status = "client"
+fr_short = "emplacement"
+en = "Planetary Mining Location"
+en_status = "source"
+en_short = "location"
+aliases = ["$PlanetaryMiningLocation_Name;"]
+source = "FR — Champ Type_Localised de SAASignalsFound dans deux relevés du client français. EN — Frontier, Rhino update notes, 2026-09-02, https://store.steampowered.com/news/posts/?appids=359320"
+read_on = "2026-10-07"
+
+[site.res_hazardous]
+fr = "Site d'extraction de ressources [Danger]"
+fr_status = "client"
+fr_short = "[Danger]"
+en = "Resource Extraction Site [Hazardous]"
+en_status = "emerit"
+en_short = "HAZ"
+aliases = ["$MULTIPLAYER_SCENARIO79_TITLE;", "Hazardous", "HAZ"]
+
+[site.res_high]
+fr = "Site d'extraction de ressources [Riche]"
+fr_status = "client"
+fr_short = "[Riche]"
+en = "Resource Extraction Site [High]"
+en_status = "emerit"
+en_short = "High"
+aliases = ["$MULTIPLAYER_SCENARIO78_TITLE;"]
+
+[site.res]
+fr = "Site d'extraction de ressources"
+fr_status = "client"
+fr_short = "simple"
+en = "Resource Extraction Site"
+en_status = "emerit"
+en_short = "Normal"
+aliases = ["$MULTIPLAYER_SCENARIO14_TITLE;", "RES"]
+
+[site.res_low]
+fr = "Site d'extraction de ressources [Pauvre]"
+fr_status = "client"
+fr_short = "[Pauvre]"
+en = "Resource Extraction Site [Low]"
+en_status = "emerit"
+en_short = "Low"
+aliases = ["$MULTIPLAYER_SCENARIO77_TITLE;"]
+
+[site.nav_beacon]
+fr = "Balise de navigation"
+fr_status = "client"
+fr_short = "balise"
+en = "Nav Beacon"
+en_status = "emerit"
+en_short = "beacon"
+aliases = ["$MULTIPLAYER_SCENARIO42_TITLE;"]
+
+# --- outils de minage --------------------------------------------------------------------------------------------
+# La clé est la famille d'outil de la signature d'outillage (`catalog.MINING_TOOL_FAMILIES`). Le français est le nom
+# localisé du module dans les journaux, sauf les charges sismiques, jamais montées ; l'anglais, le nom du module du
+# dump Spansh. Formes courtes : les noms d'Emerit.
+[mining_tool]
+source = "FR — Noms localisés des modules dans les journaux, notamment BuyItem_Localised et les champs Name_Localised de StoredModules. EN — Noms des modules du catalogue Spansh."
+read_on = "2026-10-01"
+
+[mining_tool.miningtoolv2]
+fr = "Lanceur de salves de minage"
+fr_status = "client"
+fr_short = "salve"
+en = "Mining Volley Repeater"
+en_status = "client"
+en_short = "volley"
+
+[mining_tool.laser]
+fr = "Laser minier"
+fr_status = "client"
+fr_short = "laser minier"
+en = "Mining Laser"
+en_status = "client"
+en_short = "laser"
+
+[mining_tool.abrasion]
+fr = "Surfaceur abrasif"
+fr_status = "client"
+fr_short = "abraseur"
+en = "Abrasion Blaster"
+en_status = "client"
+en_short = "abrasion"
+
+[mining_tool.subsurface]
+fr = "Missile à charge pénétrante"
+fr_status = "client"
+fr_short = "missile sous-surface"
+en = "Sub-Surface Displacement Missile"
+en_status = "client"
+en_short = "sub-surface"
+
+[mining_tool.seismic]
+fr = "charges sismiques"
+fr_status = "emerit"
+en = "Seismic Charge Launcher"
+en_status = "client"
+en_short = "seismic"
+
+# --- effets Powerplay --------------------------------------------------------------------------------------------
+# Ce qu'une activité fait au système. Le client français se lit sur le panneau Powerplay (captures F10 du 5 octobre
+# 2026) : le duel « Déstabilisation contre Renforcement », « Contribuer à la déstabilisation du score de la
+# puissance… » ; en minuscules comme au milieu d'une phrase (le panneau écrit le duel en capitales). Ni
+# « acquisition » (le panneau d'un système inoccupé montre la course : « Contribuez au score de contrôle de votre
+# puissance… ») ni la ligne du bonus de la cible du jour ne s'y lisent encore : mots d'Emerit, à confirmer
+# (« déstabilisation ciblée »). Les mots d'Emerit d'avant D219 (« sape », « renfort ») restent des alias.
+[effect]
+source = "EN — Panneau Powerplay d'Arissa Lavigny-Duval et carte de référence des activités d'Ian Doncaster (heatmap.sotl.org.uk/powers/refcard, vérifiée le 1er octobre 2026)."
+read_on = "2026-10-01"
+
+[effect.undermining]
+fr = "déstabilisation"
+fr_status = "panel"
+en = "Undermining"
+en_status = "source"
+source = "FR — Panneau Powerplay de la carte de la galaxie, « Déstabilisation contre Renforcement ». EN — Panneau Powerplay d'Arissa Lavigny-Duval et carte de référence des activités d'Ian Doncaster (heatmap.sotl.org.uk/powers/refcard, vérifiée le 1er octobre 2026)."
+read_on = "2026-10-05"
+aliases = ["sape"]
+
+[effect.reinforcement]
+fr = "renforcement"
+fr_status = "panel"
+en = "Reinforcement"
+en_status = "source"
+source = "FR — Panneau Powerplay de la carte de la galaxie, « Déstabilisation contre Renforcement ». EN — Panneau Powerplay d'Arissa Lavigny-Duval et carte de référence des activités d'Ian Doncaster (heatmap.sotl.org.uk/powers/refcard, vérifiée le 1er octobre 2026)."
+read_on = "2026-10-05"
+aliases = ["renfort"]
+
+[effect.acquisition]
+fr = "acquisition"
+fr_status = "emerit"
+en = "Acquisition"
+en_status = "source"
+
+[effect.focused_undermining]
+fr = "déstabilisation ciblée"
+fr_status = "emerit"
+en = "Focused Undermining"
+en_status = "source"
+aliases = ["sape ciblée"]
+
+# --- activités Powerplay -----------------------------------------------------------------------------------------
+# Les 22 activités du catalogue (`[powerplay.activities]` de game_rules.toml, qui garde leur détail) et la boucle
+# combinée d'Emerit. L'anglais est celui de la carte de référence d'Ian Doncaster, sauf les trois transferts de
+# données (le fil de Nowski les distingue, la carte les réunit) et les agents hostiles (nommés par aucune des deux).
+# Le français est celui du client, lu dans les listes « Activités locales » du panneau Powerplay (captures F10 du 5
+# octobre 2026, une liste par effet) : 21 des 22 activités ; « Tuer des agents hostiles » n'est dans aucune des
+# trois et reste le mot d'Emerit, à confirmer. La mention « (Bonus de doctrine) » que le panneau ajoute à certaines
+# lignes n'est pas du nom. Formes courtes : les noms d'Emerit des cases et de la colonne « Activité » des
+# Destinations ; alias : les noms d'Emerit d'avant D219.
+[activity]
+source = "FR — Listes « Activités locales » du panneau Powerplay de la carte de la galaxie en acquisition, en renforcement et en déstabilisation. EN — Carte de référence des activités d'Ian Doncaster (heatmap.sotl.org.uk/powers/refcard, vérifiée le 1er octobre 2026)."
+read_on = "2026-10-05"
+
+[activity.bounty_hunting]
+fr = "Chasse aux primes"
+fr_status = "panel"
+fr_short = "primes"
+en = "Bounty Hunting"
+en_status = "source"
+en_short = "bounties"
+
+[activity.holoscreen_hacking]
+fr = "Piratage d'écrans holographiques"
+fr_status = "panel"
+fr_short = "holo-écrans"
+en = "Holoscreen Hacking"
+en_status = "source"
+en_short = "holoscreens"
+aliases = ["Piratage d'holo-écrans"]
+
+[activity.power_kills]
+fr = "Élimination de vaisseaux de puissance"
+fr_status = "panel"
+fr_short = "vaisseaux de puissance"
+en = "Power Kills"
+en_status = "source"
+en_short = "power ships"
+aliases = ["Tuer des vaisseaux de puissance"]
+
+[activity.powerplay_cz]
+fr = "Combat en zone Powerplay"
+fr_status = "emerit"
+en = "Powerplay conflict-zone combat"
+en_status = "emerit"
+source = "Emerit activity label; journal Type identifies the activity domain, not a verified client label. Frontier Journal Manual v37, SCDestinationDrop; read 2026-10-10."
+read_on = "2026-10-10"
+note = "Client labels and intensity remain unverified. No merit tariff is inferred."
+
+[activity.combat_operations]
+fr = "Opérations de combat"
+fr_status = "emerit"
+en = "Combat operations"
+en_status = "emerit"
+source = "Emerit activity label for the retained GameModeChange event and its observed Operation value; checked 2026-10-10. Neither the client label nor objective completion is certified."
+read_on = "2026-10-10"
+note = "Local observations only; no galactic destination or Powerplay multiplier is inferred."
+
+[activity.retrieve_specific_goods]
+fr = "Récupération de marchandises spécifiques"
+fr_status = "panel"
+en = "Retrieve Power Goods"
+en_status = "source"
+aliases = ["Récupérer des biens Powerplay"]
+
+[activity.scan_datalinks]
+fr = "Analyse de liaisons de données"
+fr_status = "panel"
+fr_short = "liaisons"
+en = "Scan Datalinks"
+en_status = "source"
+en_short = "datalinks"
+aliases = ["Scanner des liaisons de données"]
+
+[activity.sell_high_profit]
+fr = "Vente permettant de dégager d'importants bénéfices"
+fr_status = "panel"
+en = "Sell for large profits"
+en_status = "source"
+aliases = ["Vendre à forte marge"]
+
+[activity.sell_mined_resources]
+fr = "Vente de ressources minées"
+fr_status = "panel"
+fr_short = "minage"
+en = "Sell mined resources"
+en_status = "source"
+en_short = "mining"
+aliases = ["Vendre du minerai extrait"]
+
+[activity.sell_rare_goods]
+fr = "Vente de marchandises rares"
+fr_status = "panel"
+en = "Sell rare goods"
+en_status = "source"
+aliases = ["Vendre des marchandises rares"]
+
+[activity.transfer_classified_data]
+fr = "Transfert de données classifiées de puissance"
+fr_status = "panel"
+en = "Transfer Power classified data"
+en_status = "source"
+source = "FR — Listes « Activités locales » du panneau Powerplay de la carte de la galaxie. EN — Nowski, « Powerplay 2.0 Activities », forums Frontier, révision du 17 décembre 2025."
+read_on = "2026-10-05"
+aliases = ["Transférer des données classifiées"]
+
+[activity.transfer_association_political_data]
+fr = "Transfert de données d'association et de données politiques de puissance"
+fr_status = "panel"
+en = "Transfer Power association and political data"
+en_status = "source"
+source = "FR — Listes « Activités locales » du panneau Powerplay de la carte de la galaxie. EN — Nowski, « Powerplay 2.0 Activities », forums Frontier, révision du 17 décembre 2025."
+read_on = "2026-10-05"
+aliases = ["Transférer des données politiques"]
+
+[activity.transfer_research_industrial_data]
+fr = "Transfert de données de recherche et de données industrielles de puissance"
+fr_status = "panel"
+en = "Transfer Power research and industrial data"
+en_status = "source"
+source = "FR — Listes « Activités locales » du panneau Powerplay de la carte de la galaxie. EN — Nowski, « Powerplay 2.0 Activities », forums Frontier, révision du 17 décembre 2025."
+read_on = "2026-10-05"
+aliases = ["Transférer des données industrielles"]
+
+[activity.transport_power_commodities]
+fr = "Transportez des marchandises énergétiques"
+fr_status = "panel"
+fr_short = "transport"
+en = "Transport Power Commodity"
+en_status = "source"
+en_short = "transport"
+aliases = ["Transporter des marchandises Powerplay"]
+
+[activity.upload_malware]
+fr = "Envoi de programmes malveillants spécifiques aux luttes d'influence galactiques"
+fr_status = "panel"
+en = "Upload Power Malware"
+en_status = "source"
+aliases = ["Téléverser un logiciel malveillant"]
+
+[activity.aid_humanitarian_missions]
+fr = "Missions d'aide et humanitaires"
+fr_status = "panel"
+en = "Complete Support Missions"
+en_status = "source"
+aliases = ["Missions d'aide humanitaire"]
+
+[activity.flood_markets]
+fr = "Inonder les marchés avec des marchandises de faible valeur"
+fr_status = "panel"
+fr_short = "marché inondé"
+en = "Flood markets with low value goods"
+en_status = "source"
+en_short = "market flooding"
+aliases = ["Inonder le marché"]
+
+[activity.scan_ships_wakes]
+fr = "Analyse de vaisseaux et de sillages"
+fr_status = "panel"
+fr_short = "scans"
+en = "Scan ships and wakes"
+en_status = "source"
+en_short = "scans"
+aliases = ["Scanner vaisseaux et sillages"]
+
+[activity.collect_salvage]
+fr = "Remise des matériaux de récupération"
+fr_status = "panel"
+en = "Collect Salvage"
+en_status = "source"
+aliases = ["Rendre du sauvetage"]
+
+[activity.exobiology]
+fr = "Remise d'échantillons de recherche biologique"
+fr_status = "panel"
+en = "Exobiology"
+en_status = "source"
+aliases = ["Rendre des échantillons biologiques"]
+
+[activity.cartography]
+fr = "Remise de données de cartographie"
+fr_status = "panel"
+en = "Exploration Data"
+en_status = "source"
+aliases = ["Rendre des données cartographiques"]
+
+[activity.reboot_missions]
+fr = "Missions de redémarrage"
+fr_status = "panel"
+en = "Complete Restore/Reactivate Missions"
+en_status = "source"
+aliases = ["Missions de remise en service"]
+
+[activity.commit_crimes]
+fr = "Commettre des crimes"
+fr_status = "panel"
+fr_short = "crimes"
+en = "Commit Crimes"
+en_status = "source"
+en_short = "crimes"
+
+[activity.kill_hostile_agents]
+fr = "Tuer des agents hostiles"
+fr_status = "emerit"
+en = "Kill hostile agents"
+en_status = "emerit"
+
+# la boucle combinée n'est pas une activité du jeu : un nom d'Emerit dans les deux langues
+[activity.transport_flood_loop]
+fr = "Rapports + biens peu chers"
+fr_status = "emerit"
+fr_short = "rapports + biens"
+en = "Reports + cheap goods"
+en_status = "emerit"
+en_short = "reports + goods"
+
+# --- avantages d'escadron ----------------------------------------------------------------------------------------
+# Les 17 avantages de `[squadron.advantages]` (game_rules.toml garde leur effet et leur détail), tels que le panneau
+# d'escadron du client français les nomme. L'anglais n'est pas encore relevé (fil « Squadron Perks quick reference »
+# des forums Frontier) : libellés d'Emerit en attendant.
+[squadron_advantage]
+source = "FR — Libellés du panneau d'escadron du jeu."
+read_on = "2026-09-21"
+
+[squadron_advantage.mining]
+fr = "Fragments de minage supplémentaires"
+fr_status = "panel"
+en = "Additional mining fragments"
+en_status = "emerit"
+
+[squadron_advantage.powerplay_merits]
+fr = "Gains de distinction des luttes d'influence galactiques"
+fr_status = "panel"
+en = "Powerplay merit gains"
+en_status = "emerit"
+
+[squadron_advantage.cargo_insurance]
+fr = "Assurance Cargaison"
+fr_status = "panel"
+en = "Cargo insurance"
+en_status = "emerit"
+
+[squadron_advantage.mapping]
+fr = "Augmentation du maximum de sondes"
+fr_status = "panel"
+en = "Increased probe maximum"
+en_status = "emerit"
+
+[squadron_advantage.pilots_rank]
+fr = "Progression des rangs Cercle des Pilotes"
+fr_status = "panel"
+en = "Pilots' Federation rank progress"
+en_status = "emerit"
+
+[squadron_advantage.faction_influence]
+fr = "Gains d'influence de faction"
+fr_status = "panel"
+en = "Faction influence gains"
+en_status = "emerit"
+
+[squadron_advantage.mission_rewards]
+fr = "Récompenses de mission"
+fr_status = "panel"
+en = "Mission rewards"
+en_status = "emerit"
+
+[squadron_advantage.npc_crew]
+fr = "Progression des rangs des PNJ de l'équipage"
+fr_status = "panel"
+en = "NPC crew rank progress"
+en_status = "emerit"
+
+[squadron_advantage.wing_trade]
+fr = "Récompenses de commerce d'escadrille"
+fr_status = "panel"
+en = "Wing trade rewards"
+en_status = "emerit"
+
+[squadron_advantage.wing_combat]
+fr = "Récompenses de combat d'escadrille"
+fr_status = "panel"
+en = "Wing combat rewards"
+en_status = "emerit"
+
+[squadron_advantage.colonisation_claims]
+fr = "Réduction du coût des revendications de colonisation"
+fr_status = "panel"
+en = "Reduced colonisation claim cost"
+en_status = "emerit"
+
+[squadron_advantage.colonisation_deliveries]
+fr = "Bénéfices sur les livraisons de colonisation"
+fr_status = "panel"
+en = "Colonisation delivery profits"
+en_status = "emerit"
+
+[squadron_advantage.cqc_rank]
+fr = "Progression des rangs CQC"
+fr_status = "panel"
+en = "CQC rank progress"
+en_status = "emerit"
+
+[squadron_advantage.fsd_synthesis]
+fr = "Réduction des coûts de synthèse des survolteurs FSD"
+fr_status = "panel"
+en = "Reduced FSD injection synthesis cost"
+en_status = "emerit"
+
+[squadron_advantage.limpet_synthesis]
+fr = "Réduction des coûts de synthèse des drones"
+fr_status = "panel"
+en = "Reduced limpet synthesis cost"
+en_status = "emerit"
+
+[squadron_advantage.ammo_synthesis]
+fr = "Réduction des coûts de synthèse des munitions premium"
+fr_status = "panel"
+en = "Reduced premium ammunition synthesis cost"
+en_status = "emerit"
+
+[squadron_advantage.notoriety]
+fr = "Diminution de la notoriété"
+fr_status = "panel"
+en = "Notoriety reduction"
+en_status = "emerit"
+
+# --- objets ------------------------------------------------------------------------------------------------------
+# Deux objets du jeu que les écrans nomment : les drones de la soute et le porte-vaisseaux de forteresse d'une
+# puissance. Le nom de ce dernier est celui que le jeu donne au signal, dans la langue du client
+# (`catalog.STRONGHOLD_CARRIER_NAMES`, qui sert à le reconnaître).
+[item]
+source = "Journaux du jeu. FR — Champ Type_Localised de CollectCargo, EjectCargo et Cargo pour « Drone » (410 observations). FR et EN — Nom du signal FSS de StationMegaShip (52 observations en français et 22 en anglais)."
+read_on = "2026-10-01"
+
+# l'anglais « Limpet » est celui des modules du dump Spansh (« Collector Limpet Controller ») : un indice, pas le nom
+# de la marchandise, que ni les journaux d'un client anglais ni Spansh ne donnent ici
+[item.drones]
+fr = "Drone"
+fr_status = "client"
+en = "Limpet"
+en_status = "emerit"
+aliases = ["Drones"]
+
+[item.stronghold_carrier]
+fr = "Porte-vaisseaux de forteresse"
+fr_status = "client"
+en = "Stronghold Carrier"
+en_status = "client"
+
+# --- matériaux de synthèse (4 octobre 2026) ----------------------------------------------------------------------
+# Les matériaux bruts qu'une synthèse de drones consomme (`[mining.drones] synthesis_materials` de game_rules.toml) :
+# le client français écrit « Fer » (Name_Localised des événements Synthesis et Materials) et n'écrit aucune forme
+# localisée du nickel, dont le mot reste celui d'Emerit ; l'anglais, les noms bruts des journaux à la majuscule près.
+[material]
+source = "FR — Événement Synthesis pour « Limpet Basic » et événement Materials au chargement. Le matériau iron porte le libellé « Fer ». Le matériau nickel apparaît uniquement sous sa clé."
+read_on = "2026-10-04"
+
+[material.iron]
+fr = "Fer"
+fr_status = "client"
+en = "Iron"
+en_status = "client"
+
+[material.nickel]
+fr = "Nickel"
+fr_status = "emerit"
+en = "Nickel"
+en_status = "client"
+
+# --- drones de minage par sorte (4 octobre 2026) -----------------------------------------------------------------
+# Le jeu écrit la sorte d'un drone lancé dans LaunchDrone (`Type` : Prospector, Collection), sans forme localisée. Le
+# client français nomme leurs contrôleurs « Prospecteur » et « Collecteur » (Name_Localised des modules
+# $int_dronecontrol_prospector… et $int_dronecontrol_collection…), le client anglais « Prospector Limpet Controller »
+# et « Collector Limpet Controller » (modules du dump Spansh).
+[limpet]
+source = "FR — Champ Name_Localised des contrôleurs de drones dans les journaux et champ Type de LaunchDrone (1 230 observations de « Prospecteur » et 3 103 de « Collecteur »). EN — Modules du catalogue Spansh, Prospector Limpet Controller et Collector Limpet Controller."
+read_on = "2026-10-04"
+
+[limpet.Prospector]
+fr = "Prospecteur"
+fr_status = "client"
+en = "Prospector"
+en_status = "client"
+
+[limpet.Collection]
+fr = "Collecteur"
+fr_status = "client"
+en = "Collector"
+en_status = "client"

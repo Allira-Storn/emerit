@@ -1,0 +1,250 @@
+{
+  "marker_fr": "[chemin masqué]",
+  "marker_en": "[path masked]",
+  "mask_cases": [
+    {
+      "id": "drive_backslash_quote",
+      "family": "drive",
+      "input": "File \"C:\\Users\\SyntheticPilot\\Emerit\\emerit.log\", line 42, in collect",
+      "expected_fr": "File \"[chemin masqué]\", line 42, in collect",
+      "expected_en": "File \"[path masked]\", line 42, in collect"
+    },
+    {
+      "id": "drive_slash_quote",
+      "family": "drive",
+      "input": "path='D:/synthetic/private log.txt' ready",
+      "expected_fr": "path='[chemin masqué]' ready",
+      "expected_en": "path='[path masked]' ready"
+    },
+    {
+      "id": "unc_backslash_quote",
+      "family": "UNC",
+      "input": "path=\"\\\\server\\share\\SyntheticPilot\\emerit.log\" ready",
+      "expected_fr": "path=\"[chemin masqué]\" ready",
+      "expected_en": "path=\"[path masked]\" ready"
+    },
+    {
+      "id": "unc_slash_quote",
+      "family": "UNC",
+      "input": "path=\"//server/share/SyntheticPilot/emerit.log\" ready",
+      "expected_fr": "path=\"[chemin masqué]\" ready",
+      "expected_en": "path=\"[path masked]\" ready"
+    },
+    {
+      "id": "extended_drive_quote",
+      "family": "extended_drive",
+      "input": "path=\"\\\\?\\C:\\Users\\SyntheticPilot\\emerit.log\" ready",
+      "expected_fr": "path=\"[chemin masqué]\" ready",
+      "expected_en": "path=\"[path masked]\" ready"
+    },
+    {
+      "id": "extended_unc_quote",
+      "family": "extended_UNC",
+      "input": "path=\"\\\\?\\UNC\\server\\share\\SyntheticPilot\\emerit.log\" ready",
+      "expected_fr": "path=\"[chemin masqué]\" ready",
+      "expected_en": "path=\"[path masked]\" ready"
+    },
+    {
+      "id": "posix_quote",
+      "family": "POSIX",
+      "input": "File \"/home/SyntheticPilot/.local/emerit.log\", line 42",
+      "expected_fr": "File \"[chemin masqué]\", line 42",
+      "expected_en": "File \"[path masked]\", line 42"
+    },
+    {
+      "id": "file_uri_drive",
+      "family": "file_URI",
+      "input": "path=\"file:///C:/Users/SyntheticPilot/emerit.log\" ready",
+      "expected_fr": "path=\"[chemin masqué]\" ready",
+      "expected_en": "path=\"[path masked]\" ready"
+    },
+    {
+      "id": "file_uri_unc",
+      "family": "file_URI",
+      "input": "path=\"file://server/share/SyntheticPilot/emerit.log?mode=ro#part\" ready",
+      "expected_fr": "path=\"[chemin masqué]\" ready",
+      "expected_en": "path=\"[path masked]\" ready"
+    },
+    {
+      "id": "file_uri_posix_case",
+      "family": "file_URI",
+      "input": "path=\"FILE:///home/SyntheticPilot/private%20name.log\" ready",
+      "expected_fr": "path=\"[chemin masqué]\" ready",
+      "expected_en": "path=\"[path masked]\" ready"
+    },
+    {
+      "id": "json_repr_drive_doubled",
+      "family": "escaped_drive",
+      "input": "{\"path\": \"C:\\\\Users\\\\SyntheticPilot\\\\emerit.log\", \"ok\": false}",
+      "expected_fr": "{\"path\": \"[chemin masqué]\", \"ok\": false}",
+      "expected_en": "{\"path\": \"[path masked]\", \"ok\": false}"
+    },
+    {
+      "id": "json_repr_unc_doubled",
+      "family": "escaped_UNC",
+      "input": "{\"path\": \"\\\\\\\\server\\\\share\\\\SyntheticPilot\\\\emerit.log\"}",
+      "expected_fr": "{\"path\": \"[chemin masqué]\"}",
+      "expected_en": "{\"path\": \"[path masked]\"}"
+    },
+    {
+      "id": "json_repr_extended_drive_doubled",
+      "family": "escaped_extended_drive",
+      "input": "{\"path\": \"\\\\\\\\?\\\\C:\\\\Users\\\\SyntheticPilot\\\\emerit.log\"}",
+      "expected_fr": "{\"path\": \"[chemin masqué]\"}",
+      "expected_en": "{\"path\": \"[path masked]\"}"
+    },
+    {
+      "id": "json_repr_extended_unc_doubled",
+      "family": "escaped_extended_UNC",
+      "input": "{\"path\": \"\\\\\\\\?\\\\UNC\\\\server\\\\share\\\\SyntheticPilot\\\\emerit.log\"}",
+      "expected_fr": "{\"path\": \"[chemin masqué]\"}",
+      "expected_en": "{\"path\": \"[path masked]\"}"
+    },
+    {
+      "id": "unicode_space_apostrophe",
+      "family": "quoted_complete",
+      "input": "File \"C:\\Users\\Étoile O'Brien\\Données\\privé.log\", line 9",
+      "expected_fr": "File \"[chemin masqué]\", line 9",
+      "expected_en": "File \"[path masked]\", line 9"
+    },
+    {
+      "id": "two_clear_quoted_paths",
+      "family": "multiple",
+      "input": "from \"C:\\Users\\SyntheticPilot\\input.log\" to '/tmp/SyntheticPilot/output.log' done",
+      "expected_fr": "from \"[chemin masqué]\" to '[chemin masqué]' done",
+      "expected_en": "from \"[path masked]\" to '[path masked]' done"
+    },
+    {
+      "id": "unquoted_ambiguous_rest_line",
+      "family": "ambiguous",
+      "input": "read C:\\Users\\SyntheticPilot\\private name.log failed at 42\nnext line remains\n",
+      "expected_fr": "read [chemin masqué]\nnext line remains\n",
+      "expected_en": "read [path masked]\nnext line remains\n"
+    },
+    {
+      "id": "unterminated_quote_rest_line",
+      "family": "ambiguous",
+      "input": "File \"C:\\Users\\SyntheticPilot\\private.log, line 42\nRuntimeError: SyntheticPilot\n",
+      "expected_fr": "File [chemin masqué]\nRuntimeError: SyntheticPilot\n",
+      "expected_en": "File [path masked]\nRuntimeError: SyntheticPilot\n"
+    },
+    {
+      "id": "escaped_double_quote_wrapper",
+      "family": "escaped_wrapper_ambiguous",
+      "input": "File \\\"C:\\\\Users\\\\SyntheticPilot\\\\emerit.log\\\", line 42",
+      "expected_fr": "File [chemin masqué]",
+      "expected_en": "File [path masked]"
+    },
+    {
+      "id": "escaped_single_quote_wrapper",
+      "family": "escaped_wrapper_ambiguous",
+      "input": "path=\\'/home/SyntheticPilot/emerit.log\\' trailing",
+      "expected_fr": "path=[chemin masqué]",
+      "expected_en": "path=[path masked]"
+    },
+    {
+      "id": "escaped_quote_inside_posix",
+      "family": "quoted_complete",
+      "input": "File \"/tmp/SyntheticPilot/a\\\"b/private.log\", line 3",
+      "expected_fr": "File \"[chemin masqué]\", line 3",
+      "expected_en": "File \"[path masked]\", line 3"
+    },
+    {
+      "id": "terminal_backslash_quote_ambiguous",
+      "family": "ambiguous",
+      "input": "path=\"C:\\Users\\SyntheticPilot\\\", tail retained nowhere",
+      "expected_fr": "path=[chemin masqué]",
+      "expected_en": "path=[path masked]"
+    },
+    {
+      "id": "remote_url_opaque_no_privacy_claim",
+      "family": "unchanged",
+      "input": "url=https://example.invalid/api/SyntheticPilot?file=private.log relative=src/emerit/app.py",
+      "expected_fr": "url=https://example.invalid/api/SyntheticPilot?file=private.log relative=src/emerit/app.py",
+      "expected_en": "url=https://example.invalid/api/SyntheticPilot?file=private.log relative=src/emerit/app.py"
+    },
+    {
+      "id": "drive_relative_names_and_unpromised_encodings",
+      "family": "unchanged",
+      "input": "C:local.txt SyntheticPilot src/emerit/app.py C:%5CUsers%5CSyntheticPilot \\u0043:\\u005cUsers",
+      "expected_fr": "C:local.txt SyntheticPilot src/emerit/app.py C:%5CUsers%5CSyntheticPilot \\u0043:\\u005cUsers",
+      "expected_en": "C:local.txt SyntheticPilot src/emerit/app.py C:%5CUsers%5CSyntheticPilot \\u0043:\\u005cUsers"
+    }
+  ],
+  "payload_cases": [
+    {
+      "id": "current_all_fr",
+      "lang": "fr",
+      "errors_only": false,
+      "previous": false,
+      "read_state": "ok",
+      "received_at": "2026-10-28T14:00:00+00:00",
+      "input": "2026-10-28 13:59:59,000 INFO synthetic: Collection started\n2026-10-28 14:00:00,000 ERROR synthetic: Could not read input\n  File \"C:\\Users\\SyntheticPilot\\Emerit\\emerit.log\", line 42, in collect\nRuntimeError: SyntheticPilot unavailable",
+      "expected": "Extrait reçu : toutes les lignes.\nLignes de l’extrait (affichées / reçues) : 4 / 4\nExtrait reçu le 28/10/2026 14:00 UTC.\nLes chemins absolus reconnus sont masqués. D’autres informations personnelles peuvent rester. Vérifie l’aperçu avant de copier.\nLa copie utilise uniquement le presse-papiers. Rien n’est envoyé.\n\n2026-10-28 13:59:59,000 INFO synthetic: Collection started\n2026-10-28 14:00:00,000 ERROR synthetic: Could not read input\n  File \"[chemin masqué]\", line 42, in collect\nRuntimeError: SyntheticPilot unavailable",
+      "fragment_state": "ok",
+      "truncated": false
+    },
+    {
+      "id": "current_all_en",
+      "lang": "en",
+      "errors_only": false,
+      "previous": false,
+      "read_state": "ok",
+      "received_at": "2026-10-28T14:00:00+00:00",
+      "input": "2026-10-28 13:59:59,000 INFO synthetic: Collection started\n2026-10-28 14:00:00,000 ERROR synthetic: Could not read input\n  File \"C:\\Users\\SyntheticPilot\\Emerit\\emerit.log\", line 42, in collect\nRuntimeError: SyntheticPilot unavailable",
+      "expected": "Received excerpt: all lines.\nExcerpt lines (shown / received): 4 / 4\nExcerpt received on 28 Oct 2026 14:00 UTC.\nRecognised absolute paths are masked. Other personal information may remain. Check the preview before copying.\nThe copy goes only to the clipboard. Nothing is sent.\n\n2026-10-28 13:59:59,000 INFO synthetic: Collection started\n2026-10-28 14:00:00,000 ERROR synthetic: Could not read input\n  File \"[path masked]\", line 42, in collect\nRuntimeError: SyntheticPilot unavailable",
+      "fragment_state": "ok",
+      "truncated": false
+    },
+    {
+      "id": "previous_errors_fr",
+      "lang": "fr",
+      "errors_only": true,
+      "previous": true,
+      "read_state": "unreadable",
+      "received_at": "2026-10-28T14:00:00+00:00",
+      "later_attempt_at": "2026-10-28T15:00:00+00:00",
+      "input": "2026-10-28 13:59:59,000 INFO synthetic: Collection started\n2026-10-28 14:00:00,000 ERROR synthetic: Could not read input\n  File \"C:\\Users\\SyntheticPilot\\Emerit\\emerit.log\", line 42, in collect\nRuntimeError: SyntheticPilot unavailable",
+      "expected": "Extrait reçu : erreurs seulement.\nLignes de l’extrait (affichées / reçues) : 3 / 4\nLecture du journal technique impossible.\nLe dernier extrait reçu reste affiché.\nExtrait reçu le 28/10/2026 14:00 UTC.\nLes chemins absolus reconnus sont masqués. D’autres informations personnelles peuvent rester. Vérifie l’aperçu avant de copier.\nLa copie utilise uniquement le presse-papiers. Rien n’est envoyé.\n\n2026-10-28 14:00:00,000 ERROR synthetic: Could not read input\n  File \"[chemin masqué]\", line 42, in collect\nRuntimeError: SyntheticPilot unavailable",
+      "fragment_state": "ok",
+      "truncated": false
+    },
+    {
+      "id": "previous_errors_en",
+      "lang": "en",
+      "errors_only": true,
+      "previous": true,
+      "read_state": "unreadable",
+      "received_at": "2026-10-28T14:00:00+00:00",
+      "later_attempt_at": "2026-10-28T15:00:00+00:00",
+      "input": "2026-10-28 13:59:59,000 INFO synthetic: Collection started\n2026-10-28 14:00:00,000 ERROR synthetic: Could not read input\n  File \"C:\\Users\\SyntheticPilot\\Emerit\\emerit.log\", line 42, in collect\nRuntimeError: SyntheticPilot unavailable",
+      "expected": "Received excerpt: errors only.\nExcerpt lines (shown / received): 3 / 4\nCould not read the technical log.\nThe last received excerpt is still shown.\nExcerpt received on 28 Oct 2026 14:00 UTC.\nRecognised absolute paths are masked. Other personal information may remain. Check the preview before copying.\nThe copy goes only to the clipboard. Nothing is sent.\n\n2026-10-28 14:00:00,000 ERROR synthetic: Could not read input\n  File \"[path masked]\", line 42, in collect\nRuntimeError: SyntheticPilot unavailable",
+      "fragment_state": "ok",
+      "truncated": false
+    },
+    {
+      "id": "ok_empty_fr",
+      "lang": "fr",
+      "errors_only": false,
+      "previous": false,
+      "read_state": "ok",
+      "received_at": "2026-10-28T14:00:00+00:00",
+      "input": "",
+      "expected": "Extrait reçu : toutes les lignes.\nLignes de l’extrait (affichées / reçues) : 0 / 0\nExtrait vide.\nExtrait reçu le 28/10/2026 14:00 UTC.\nLes chemins absolus reconnus sont masqués. D’autres informations personnelles peuvent rester. Vérifie l’aperçu avant de copier.\nLa copie utilise uniquement le presse-papiers. Rien n’est envoyé.\n\n",
+      "fragment_state": "ok",
+      "truncated": false
+    },
+    {
+      "id": "no_errors_en",
+      "lang": "en",
+      "errors_only": true,
+      "previous": false,
+      "read_state": "ok",
+      "received_at": "2026-10-28T14:00:00+00:00",
+      "input": "2026-10-28 13:59:59,000 INFO synthetic: Collection started",
+      "expected": "Received excerpt: errors only.\nExcerpt lines (shown / received): 0 / 1\nNo recognised error lines in this excerpt.\nExcerpt received on 28 Oct 2026 14:00 UTC.\nRecognised absolute paths are masked. Other personal information may remain. Check the preview before copying.\nThe copy goes only to the clipboard. Nothing is sent.\n\n",
+      "fragment_state": "ok",
+      "truncated": false
+    }
+  ]
+}

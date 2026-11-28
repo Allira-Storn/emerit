@@ -1,0 +1,77 @@
+FICHE D'ESSAI : Twin
+Statut : vérifié ; prix retenu 200000 cr/t, pas de score de mérites
+Verdict : CHANGER D'ANNEAU : ici Tritium 33 mérites/t sur 3 B Ring (mesuré 12%, Twin Port) ; mieux : Platine 116 mérites/t sur 2 A Ring (hotspot, Twin Port)
+Powerplay : Zemina Torval / Exploité, il y a 1 h ; cycle courant 2958
+Effet : Déstabilisation contre Zemina Torval, bonus +15%, vulnérable à la vente de minerai ×1,5 ; front à 0 AL (Chez Moi, Consolidé) ; pénalités de déstabilisation SSP / BFP non relevées (panneau Powerplay en jeu, puis formulaire de l'écran Ici)
+Taux : ×0,75 ici (estimé) ; au mieux ×1,50 : Zemina Torval en SSP et BFP standard (×1,83 dans la ⌖ cible Powerplay de ta puissance), soit 50% du mieux possible
+Système : population ?
+Distance : inconnue (départ Kamadhenu)
+Porte-vaisseaux de forteresse : sans objet hors Défendu (aucun ne s'y déploie)
+Notes : RES [Riche] listé sur 2 A Ring (edpm_res), pas encore droppé : bonus de fragments à confirmer, sans bloquer ; RES [Danger] sur 3 B Ring (glacé) : pas pour Platine
+
+Où miner : anneaux, hotspots, RES
+  Anneau    Corps  Classe      Réserves  Dist. (sl)  Hotspots                                                                         RES / site                              Relevé
+  --------  -----  ----------  --------  ----------  -------------------------------------------------------------------------------  --------------------------------------  -----------
+  2 A Ring  2      métallique  communes         100  Platine ×1 (méthodes évaluées : laser ; hors réglages : abrasion, cœur)          RES [Riche] ; liste edpm_res ([Riche])  14/09, EDDN
+  3 B Ring  3      glacé       communes         100  Tritium ×1 (méthodes évaluées : laser ; hors réglages : abrasion, sous-surface)  RES [Danger] ; drop du 14/09            14/09, EDDN
+  Méthodes évaluées : réglages du calcul, équipement du vaisseau non confirmé.
+  Relevés sur 3 B Ring : 17 prospections ; Tritium (méthodes évaluées : laser ; hors réglages : abrasion, sous-surface) : 14 mentions avec proportion ; proportion moyenne relevée 14,5 % ; Eau (méthodes évaluées : laser) : 6 mentions avec proportion ; proportion moyenne relevée 11,9 % ; Bromellite (méthodes évaluées : laser ; hors réglages : cœur) : 2 mentions avec proportion ; proportion moyenne relevée 11,8 %
+  Prix à Twin : station au relevé le plus récent parmi celles reçues, ou exemple si la date est incertaine.
+  - Bromellite : prix indisponible dans cette vue
+  - Platine : Twin Port, 200 000 cr/t (prix relevé), relevé de cette station il y a 2 h
+  - Tritium : Twin Port, 57 000 cr/t (prix relevé), relevé de cette station il y a 2 h
+  - Eau : prix indisponible dans cette vue
+  Ces cotes ne changent pas l'acheteur retenu pour le calcul.
+  Recoupement certain hotspot + RES : Tritium sur 3 B Ring (RES [Danger], mesuré)
+  RES : meilleur niveau connu [Riche] (edpm_res, non daté)
+  Preuves : signaux FSS cumulés [Danger] ×1 (dernier le 14/09, toi)
+
+Où vendre ce qui est ici
+  Retenue par l'évaluation : Platine 200 000 cr/t, demande 3 000, Twin Port (L, 38 sl), il y a 2 h ; laser, sur 2 A Ring, hotspot ; ≈ 116 mérites/t
+  Marchandise  Mérites/t  Présence ici                                                    Méthode  Meilleur acheteur                                                      Autres acheteurs
+  -----------  ---------  --------------------------------------------------------------  -------  ---------------------------------------------------------------------  ----------------
+  Tritium             33  mesuré 14/17 astéroïdes à 14 % sur 3 B Ring ; hotspot 3 B Ring  laser    Twin Port (L, 38 sl) 57 000 cr/t, demande 3 000, il y a 2 h (Ardent)   -
+  Platine            116  hotspot 2 A Ring                                                laser    Twin Port (L, 38 sl) 200 000 cr/t, demande 3 000, il y a 2 h (Ardent)  -
+  Osmium             111  a priori (métallique) ~14%                                      laser    Twin Port (L, 38 sl) 190 000 cr/t, demande 3 000, il y a 2 h (Ardent)  -
+  Mérites/t : pénalités SSP/BFP de ce système comprises (×0,50, comme dans le score).
+  Stations du système : Twin Port (Outpost, pad L, 38 sl). Pad de ton vaisseau : M (ton profil). Les carriers n'entrent pas dans le calcul des mérites.
+
+Score : mérites par heure
+  Activité                                                                 Mérites/h  Conf.  D'où vient le chiffre
+  -----------------------------------------------------------------------  ---------  -----  ----------------------------------------------------------------------
+  Vente de ressources minées                                               -          -      chaîne complète du minage : débit, panier, prix du jour, pénalités
+  Commettre des crimes (non cochée)                                        -          -      ce que paie une action n'est pas encore mesuré
+  Transportez des marchandises énergétiques (non cochée)                   -          -      aucun système de départ connu pour cet effet (Défendu de ta puissance)
+  Inonder les marchés avec des marchandises de faible valeur (non cochée)  -          -      aucun bien coté 500 cr/t au plus ici (marchés relevés)
+  Le score du système est celui de la première ligne, la meilleure de tes activités cochées ; les activités non cochées sont là pour dire ce qu'elles vaudraient.
+  pas de score : il faut un prix retenu et un débit mesuré ou une règle de débit
+  Facteur        Valeur            Source
+  -------------  ----------------  ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  débit          inconnu           aucune session au laser mesurée, pas de débit par défaut
+  valeur         116.44 mérites/t  fichier de règles ; loi du fichier de règles (Loi ajustée sur 43 ventes appariées en septembre 2026. Dans les journaux, 27 ventes portent les pénalités SSP et BFP Standard. Pour les 16 autres, SSP Standard et BFP Very High donnent la moitié du rendement.), lots de 2 t (fichier de règles), bonus déstabilisation +15%, vulnérabilité de Zemina Torval à la vente de minerai ×1,5
+  effet          déstabilisation   bonus +15% de ta puissance
+  vulnérabilité  ×1,5              La liste communautaire indique que Zemina Torval est vulnérable à la vente de minerai. Des ventes observées confirment le facteur.
+  pénalités      ×0.5              fichier de règles ; pénalités non relevées (SSP, BFP) : comptées au niveau supposé SSP standard / BFP très élevée (fichier de règles)
+  soute          ×1,00             ta soute de 192 t se vend entière ici au prix affiché, quelle que soit la demande (3 000 t)
+  prix retenu    200 000 cr/t      meilleur ordre utilisable
+
+Règles retenues ici
+  Règle                      Valeur retenue                                              D'où elle vient
+  -------------------------  ----------------------------------------------------------  -------------------------------------------------------------------------------------------------------------------------------------
+  Activité retenue           Vente de ressources minées : non chiffrée                   chaîne complète du minage : débit, panier, prix du jour, pénalités
+  Effet Powerplay            déstabilisation +15%                                        fichier de règles
+  Vulnérabilité de la cible  ×1,5                                                        La liste communautaire indique que Zemina Torval est vulnérable à la vente de minerai. Des ventes observées confirment le facteur.
+  Pénalités du système       ×0,5                                                        fichier de règles ; pénalités non relevées (SSP, BFP) : comptées au niveau supposé SSP standard / BFP très élevée (fichier de règles)
+  Minerai                    extrait et vendu dans ce système                            Règle du jeu vérifiée sur des ventes de minerai.
+  Tonnes sans mérite         raffinage à quai, soute pleine, reprise de porte-vaisseaux  Mesure issue de ventes de minerai.
+  Les facteurs cités sont ceux de l'activité retenue ; le détail complet des activités et des modificateurs est dans l'écran Règles.
+
+Tes sessions ici
+  aucun
+  Passages : 1 récent(s), dernier le 14/09 (sans honk, pas de carrier vu)
+
+À faire sur place
+  [ ] rejoindre le RES depuis la supercroisière : viser 2 A Ring (métallique, RES [Riche] listé, +75% de fragments), hotspot Platine ; pas 3 B Ring (glacé, RES [Danger] droppé, +100% de fragments : Tritium 33 mérites/t seulement)
+  [ ] vendre à Twin Port ; les mérites lus après la vente donnent les mérites par tonne
+  [ ] facultatif : si 2 A Ring porte un RES, le noter dans l'écran Ici (recoupement hotspot + RES : plus de fragments par astéroïde)
+  Vérifié par toi : hotspot Platine sur Twin 2 A Ring

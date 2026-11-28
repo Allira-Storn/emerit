@@ -1,0 +1,1765 @@
+{
+ "activity.all": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 3900100,
+    "description": "Du <t:1790233200:f> au <t:1790337600:f>\n**2 322 mérites** pour Arissa Lavigny-Duval : opérations 1 500, déstabilisation 552 (≈ 120 pts), renforcement 230 (≈ 88 pts), acquisition 40 (≈ 10 pts)\nTes parts, estimées d'après tes mérites :\n• ta déstabilisation : ≈ 120 pts, déstabilisation des systèmes non relevée\n• ton renforcement : ≈ 88 pts, renforcement des systèmes non relevé\n• ton acquisition : ≈ 10 pts, course non relevée\nM.A. Faction Corp. : 2 missions (+6), primes 1,2 M cr, commerce 20 k cr, exploration 6 000 cr, biologie 2,0 M cr ; 2 agents de puissance abattus dans sa juridiction ; 1 mission ratée, ⚠ 2 vaisseaux de M.A. Faction Corp. ou de sa police abattus",
+    "title": "📋 Bilan de CMDR Test · depuis le tick"
+   },
+   {
+    "color": 15844367,
+    "description": "Sans action de ta part : ★ Oubliée",
+    "fields": [
+     {
+      "inline": false,
+      "name": "★ Cible LYR · Exploité de Li Yong-Rui",
+      "value": "Mérites : déstabilisation 552 (≈ 120 pts)\nDéstabilisation du système non relevée sur la période\nM.A. Faction Corp. : 1 mission (+1)"
+     }
+    ],
+    "title": "★ Cibles de l'escadron (2)"
+   },
+   {
+    "color": 8947584,
+    "description": "• **Maison** (Consolidé d'Arissa Lavigny-Duval) — renforcement 230 (≈ 88 pts) · renforcement du système non relevé sur la période · 1 mission (+3), primes 1,2 M cr, commerce 20 k cr, exploration 6 000 cr, biologie 2,0 M cr ; 2 agents de puissance abattus dans sa juridiction ; 1 mission ratée, ⚠ 2 vaisseaux de M.A. Faction Corp. ou de sa police abattus",
+    "title": "Systèmes d'Arissa Lavigny-Duval (1)"
+   },
+   {
+    "color": 8947584,
+    "description": "• **Lyre Ailleurs** (Exploité de Zemina Torval) — ",
+    "title": "Systèmes de M.A. Faction Corp. (1)"
+   },
+   {
+    "color": 8947584,
+    "description": "• **Vide** (inoccupé) — acquisition 40 (≈ 10 pts) · course d'acquisition non relevée sur la période",
+    "footer": {
+     "text": "Emerit · d'après tes journaux"
+    },
+    "timestamp": "2026-09-25T12:00:00Z",
+    "title": "Ailleurs (1)"
+   }
+  ],
+  "username": "Emerit · Bilan"
+ },
+ "activity.elided": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 3900100,
+    "description": "Du <t:1790233200:f> au <t:1790337600:f>\n**2 322 mérites** pour Arissa Lavigny-Duval : opérations 1 500, déstabilisation 552 (≈ 120 pts), renforcement 230 (≈ 88 pts), acquisition 40 (≈ 10 pts)\nTes parts, estimées d'après tes mérites :\n• ta déstabilisation : ≈ 120 pts, déstabilisation des systèmes non relevée\n• ton renforcement : ≈ 88 pts, renforcement des systèmes non relevé\n• ton acquisition : ≈ 10 pts, course non relevée\nM.A. Faction Corp. : 2 missions (+6), primes 1,2 M cr, commerce 20 k cr, exploration 6 000 cr, biologie 2,0 M cr ; 2 agents de puissance abattus dans sa juridiction ; 1 mission ratée, ⚠ 2 vaisseaux de M.A. Faction Corp. ou de sa police abattus",
+    "title": "📋 Bilan d'Arissa · depuis le tick"
+   },
+   {
+    "color": 15844367,
+    "description": "Sans action de ta part : ★ Oubliée",
+    "fields": [
+     {
+      "inline": false,
+      "name": "★ Cible LYR · Exploité de Li Yong-Rui",
+      "value": "Mérites : déstabilisation 552 (≈ 120 pts)\nDéstabilisation du système non relevée sur la période\nM.A. Faction Corp. : 1 mission (+1)"
+     }
+    ],
+    "title": "★ Cibles de l'escadron (2)"
+   },
+   {
+    "color": 8947584,
+    "description": "• **Maison** (Consolidé d'Arissa Lavigny-Duval) — renforcement 230 (≈ 88 pts) · renforcement du système non relevé sur la période · 1 mission (+3), primes 1,2 M cr, commerce 20 k cr, exploration 6 000 cr, biologie 2,0 M cr ; 2 agents de puissance abattus dans sa juridiction ; 1 mission ratée, ⚠ 2 vaisseaux de M.A. Faction Corp. ou de sa police abattus",
+    "title": "Systèmes d'Arissa Lavigny-Duval (1)"
+   },
+   {
+    "color": 8947584,
+    "description": "• **Lyre Ailleurs** (Exploité de Zemina Torval) — ",
+    "title": "Systèmes de M.A. Faction Corp. (1)"
+   },
+   {
+    "color": 8947584,
+    "description": "• **Vide** (inoccupé) — acquisition 40 (≈ 10 pts) · course d'acquisition non relevée sur la période",
+    "footer": {
+     "text": "Emerit · d'après tes journaux"
+    },
+    "timestamp": "2026-09-25T12:00:00Z",
+    "title": "Ailleurs (1)"
+   }
+  ],
+  "username": "Emerit · Bilan"
+ },
+ "activity.targets": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 3900100,
+    "description": "Du <t:1790233200:f> au <t:1790337600:f>\n**552 mérites** pour Arissa Lavigny-Duval : déstabilisation 552 (≈ 120 pts)\nTes parts, estimées d'après tes mérites :\n• ta déstabilisation : ≈ 120 pts, déstabilisation des systèmes non relevée\nM.A. Faction Corp. : 1 mission (+1)",
+    "title": "📋 Bilan · depuis le tick · cibles de l'escadron"
+   },
+   {
+    "color": 15844367,
+    "description": "Sans action de ta part : ★ Oubliée",
+    "fields": [
+     {
+      "inline": false,
+      "name": "★ Cible LYR · Exploité de Li Yong-Rui",
+      "value": "Mérites : déstabilisation 552 (≈ 120 pts)\nDéstabilisation du système non relevée sur la période\nM.A. Faction Corp. : 1 mission (+1)"
+     }
+    ],
+    "footer": {
+     "text": "Emerit · d'après tes journaux"
+    },
+    "timestamp": "2026-09-25T12:00:00Z",
+    "title": "★ Cibles de l'escadron (2)"
+   }
+  ],
+  "username": "Emerit · Bilan"
+ },
+ "activity.unsigned": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 3900100,
+    "description": "Du <t:1790233200:f> au <t:1790337600:f>\n**2 322 mérites** pour Arissa Lavigny-Duval : opérations 1 500, déstabilisation 552 (≈ 120 pts), renforcement 230 (≈ 88 pts), acquisition 40 (≈ 10 pts)\nTes parts, estimées d'après tes mérites :\n• ta déstabilisation : ≈ 120 pts, déstabilisation des systèmes non relevée\n• ton renforcement : ≈ 88 pts, renforcement des systèmes non relevé\n• ton acquisition : ≈ 10 pts, course non relevée\nM.A. Faction Corp. : 2 missions (+6), primes 1,2 M cr, commerce 20 k cr, exploration 6 000 cr, biologie 2,0 M cr ; 2 agents de puissance abattus dans sa juridiction ; 1 mission ratée, ⚠ 2 vaisseaux de M.A. Faction Corp. ou de sa police abattus",
+    "title": "📋 Bilan · depuis le tick"
+   },
+   {
+    "color": 15844367,
+    "description": "Sans action de ta part : ★ Oubliée",
+    "fields": [
+     {
+      "inline": false,
+      "name": "★ Cible LYR · Exploité de Li Yong-Rui",
+      "value": "Mérites : déstabilisation 552 (≈ 120 pts)\nDéstabilisation du système non relevée sur la période\nM.A. Faction Corp. : 1 mission (+1)"
+     }
+    ],
+    "title": "★ Cibles de l'escadron (2)"
+   },
+   {
+    "color": 8947584,
+    "description": "• **Maison** (Consolidé d'Arissa Lavigny-Duval) — renforcement 230 (≈ 88 pts) · renforcement du système non relevé sur la période · 1 mission (+3), primes 1,2 M cr, commerce 20 k cr, exploration 6 000 cr, biologie 2,0 M cr ; 2 agents de puissance abattus dans sa juridiction ; 1 mission ratée, ⚠ 2 vaisseaux de M.A. Faction Corp. ou de sa police abattus",
+    "title": "Systèmes d'Arissa Lavigny-Duval (1)"
+   },
+   {
+    "color": 8947584,
+    "description": "• **Lyre Ailleurs** (Exploité de Zemina Torval) — ",
+    "title": "Systèmes de M.A. Faction Corp. (1)"
+   },
+   {
+    "color": 8947584,
+    "description": "• **Vide** (inoccupé) — acquisition 40 (≈ 10 pts) · course d'acquisition non relevée sur la période",
+    "footer": {
+     "text": "Emerit · d'après tes journaux"
+    },
+    "timestamp": "2026-09-25T12:00:00Z",
+    "title": "Ailleurs (1)"
+   }
+  ],
+  "username": "Emerit · Bilan"
+ },
+ "approach.ahead": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "content": "⚠️ **BGS** · Maison : Rivale passe devant M.A. Faction Corp. (2,0 pts)",
+  "embeds": [
+   {
+    "color": 14830410,
+    "description": "**Passée devant** · s'aggrave (était se rapproche)\nM.A. Faction Corp. 40,0 % (contrôle), −5,0 pts en 2 j\n• Rivale (Empire, Société clientéliste) 37,0 % (+3,0 pts en 2 j) : passée devant de 2,0 pts, à égalité dans ≈ 19 h au même rythme\nLe contrôle est en jeu : un conflit (guerre) éclate quand deux factions se rejoignent.",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Factions",
+      "value": "```\n›M.A. Faction Corp.     Ind.   40,0%  -3,0\n Rivale                 Emp.   37,0%  +2,0\n Tierce                 Féd.   23,0%  +1,0\n```"
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Aider M.A. Faction Corp. ici avant le tick local : ses missions, le commerce rentable et les données d'exploration à ses stations, ses primes.\n• Jamais de missions échouées ni de meurtres de ses vaisseaux."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques · envoi automatique"
+    },
+    "timestamp": "2026-09-29T12:00:00Z",
+    "title": "Maison · Rivale passée devant de 2,0 pts",
+    "url": "https://inara.cz/elite/starsystem/?search=Maison"
+   }
+  ],
+  "username": "Emerit · BGS"
+ },
+ "approach.group": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "content": "⚠️ **BGS** · Maison : 1 rivale passée devant M.A. Faction Corp., 1 qui se rapproche",
+  "embeds": [
+   {
+    "color": 15703847,
+    "description": "**Conflit proche** · nouvelle alerte\nM.A. Faction Corp. 40,0 % (contrôle), −5,0 pts en 2 j\n• Autre 37,0 % (+3,0 pts en 2 j) : passée devant de 1,0 pts, à égalité dans ≈ 19 h au même rythme\n• Rivale (Empire, Société clientéliste) 37,0 % (+3,0 pts en 2 j) : à 3,0 pts, à égalité dans ≈ 19 h au même rythme\nLe contrôle est en jeu : un conflit (élection entre deux factions Corporation, guerre sinon) éclate quand deux factions se rejoignent.",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Factions",
+      "value": "```\n›M.A. Faction Corp.     Ind.   40,0%  -3,0\n Rivale                 Emp.   37,0%  +2,0\n Tierce                 Féd.   23,0%  +1,0\n```"
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Aider M.A. Faction Corp. ici avant le tick local : ses missions, le commerce rentable et les données d'exploration à ses stations, ses primes.\n• Jamais de missions échouées ni de meurtres de ses vaisseaux."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques · envoi automatique"
+    },
+    "timestamp": "2026-09-29T12:00:00Z",
+    "title": "Maison · 1 rivale passée devant M.A. Faction Corp., 1 qui se rapproche",
+    "url": "https://inara.cz/elite/starsystem/?search=Maison"
+   }
+  ],
+  "username": "Emerit · BGS"
+ },
+ "approach.one": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "content": "⚠️ **BGS** · Maison : Rivale à 3,0 pts de M.A. Faction Corp., et elle se rapproche",
+  "embeds": [
+   {
+    "color": 15703847,
+    "description": "**Conflit proche** · nouvelle alerte\nM.A. Faction Corp. 40,0 % (contrôle), −5,0 pts en 2 j\n• Rivale (Empire, Société clientéliste) 37,0 % (+3,0 pts en 2 j) : à 3,0 pts, à égalité dans ≈ 19 h au même rythme\nLe contrôle est en jeu : un conflit (guerre) éclate quand deux factions se rejoignent.",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Factions",
+      "value": "```\n›M.A. Faction Corp.     Ind.   40,0%  -3,0\n Rivale                 Emp.   37,0%  +2,0\n Tierce                 Féd.   23,0%  +1,0\n```"
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Aider M.A. Faction Corp. ici avant le tick local : ses missions, le commerce rentable et les données d'exploration à ses stations, ses primes.\n• Jamais de missions échouées ni de meurtres de ses vaisseaux."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques · envoi automatique"
+    },
+    "timestamp": "2026-09-29T12:00:00Z",
+    "title": "Maison · Rivale à 3,0 pts",
+    "url": "https://inara.cz/elite/starsystem/?search=Maison"
+   }
+  ],
+  "username": "Emerit · BGS"
+ },
+ "approach.systems": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "content": "⚠️ **BGS** · des rivales se rapprochent de M.A. Faction Corp. : Lointain 0, Lointain 1, Lointain 10, Lointain 2 et 7 autres",
+  "embeds": [
+   {
+    "color": 15703847,
+    "description": "**Conflit proche** · rappel\nM.A. Faction Corp. 40,0 % (contrôle), −5,0 pts en 2 j\n• Rivale (Empire, Société clientéliste) 37,0 % (+3,0 pts en 2 j) : à 3,0 pts, à égalité dans ≈ 19 h au même rythme\nLe contrôle est en jeu : un conflit (guerre) éclate quand deux factions se rejoignent.",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Factions",
+      "value": "```\n›M.A. Faction Corp.     Ind.   40,0%  -3,0\n Rivale                 Emp.   37,0%  +2,0\n Tierce                 Féd.   23,0%  +1,0\n```"
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Aider M.A. Faction Corp. ici avant le tick local : ses missions, le commerce rentable et les données d'exploration à ses stations, ses primes.\n• Jamais de missions échouées ni de meurtres de ses vaisseaux."
+     }
+    ],
+    "title": "Lointain 0 · Rivale à 3,0 pts",
+    "url": "https://inara.cz/elite/starsystem/?search=Lointain%200"
+   },
+   {
+    "color": 15703847,
+    "description": "**Conflit proche** · rappel\nM.A. Faction Corp. 40,0 % (contrôle), −5,0 pts en 2 j\n• Rivale (Empire, Société clientéliste) 37,0 % (+3,0 pts en 2 j) : à 3,0 pts, à égalité dans ≈ 19 h au même rythme\nLe contrôle est en jeu : un conflit (guerre) éclate quand deux factions se rejoignent.",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Factions",
+      "value": "```\n›M.A. Faction Corp.     Ind.   40,0%  -3,0\n Rivale                 Emp.   37,0%  +2,0\n Tierce                 Féd.   23,0%  +1,0\n```"
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Aider M.A. Faction Corp. ici avant le tick local : ses missions, le commerce rentable et les données d'exploration à ses stations, ses primes.\n• Jamais de missions échouées ni de meurtres de ses vaisseaux."
+     }
+    ],
+    "title": "Lointain 1 · Rivale à 3,0 pts",
+    "url": "https://inara.cz/elite/starsystem/?search=Lointain%201"
+   },
+   {
+    "color": 15703847,
+    "description": "**Conflit proche** · rappel\nM.A. Faction Corp. 40,0 % (contrôle), −5,0 pts en 2 j\n• Rivale (Empire, Société clientéliste) 37,0 % (+3,0 pts en 2 j) : à 3,0 pts, à égalité dans ≈ 19 h au même rythme\nLe contrôle est en jeu : un conflit (guerre) éclate quand deux factions se rejoignent.",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Factions",
+      "value": "```\n›M.A. Faction Corp.     Ind.   40,0%  -3,0\n Rivale                 Emp.   37,0%  +2,0\n Tierce                 Féd.   23,0%  +1,0\n```"
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Aider M.A. Faction Corp. ici avant le tick local : ses missions, le commerce rentable et les données d'exploration à ses stations, ses primes.\n• Jamais de missions échouées ni de meurtres de ses vaisseaux."
+     }
+    ],
+    "title": "Lointain 10 · Rivale à 3,0 pts",
+    "url": "https://inara.cz/elite/starsystem/?search=Lointain%2010"
+   },
+   {
+    "color": 15703847,
+    "description": "**Conflit proche** · rappel\nM.A. Faction Corp. 40,0 % (contrôle), −5,0 pts en 2 j\n• Rivale (Empire, Société clientéliste) 37,0 % (+3,0 pts en 2 j) : à 3,0 pts, à égalité dans ≈ 19 h au même rythme\nLe contrôle est en jeu : un conflit (guerre) éclate quand deux factions se rejoignent.",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Factions",
+      "value": "```\n›M.A. Faction Corp.     Ind.   40,0%  -3,0\n Rivale                 Emp.   37,0%  +2,0\n Tierce                 Féd.   23,0%  +1,0\n```"
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Aider M.A. Faction Corp. ici avant le tick local : ses missions, le commerce rentable et les données d'exploration à ses stations, ses primes.\n• Jamais de missions échouées ni de meurtres de ses vaisseaux."
+     }
+    ],
+    "title": "Lointain 2 · Rivale à 3,0 pts",
+    "url": "https://inara.cz/elite/starsystem/?search=Lointain%202"
+   },
+   {
+    "color": 15703847,
+    "description": "**Conflit proche** · rappel\nM.A. Faction Corp. 40,0 % (contrôle), −5,0 pts en 2 j\n• Rivale (Empire, Société clientéliste) 37,0 % (+3,0 pts en 2 j) : à 3,0 pts, à égalité dans ≈ 19 h au même rythme\nLe contrôle est en jeu : un conflit (guerre) éclate quand deux factions se rejoignent.",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Factions",
+      "value": "```\n›M.A. Faction Corp.     Ind.   40,0%  -3,0\n Rivale                 Emp.   37,0%  +2,0\n Tierce                 Féd.   23,0%  +1,0\n```"
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Aider M.A. Faction Corp. ici avant le tick local : ses missions, le commerce rentable et les données d'exploration à ses stations, ses primes.\n• Jamais de missions échouées ni de meurtres de ses vaisseaux."
+     }
+    ],
+    "title": "Lointain 3 · Rivale à 3,0 pts",
+    "url": "https://inara.cz/elite/starsystem/?search=Lointain%203"
+   },
+   {
+    "color": 15703847,
+    "description": "**Conflit proche** · rappel\nM.A. Faction Corp. 40,0 % (contrôle), −5,0 pts en 2 j\n• Rivale (Empire, Société clientéliste) 37,0 % (+3,0 pts en 2 j) : à 3,0 pts, à égalité dans ≈ 19 h au même rythme\nLe contrôle est en jeu : un conflit (guerre) éclate quand deux factions se rejoignent.",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Factions",
+      "value": "```\n›M.A. Faction Corp.     Ind.   40,0%  -3,0\n Rivale                 Emp.   37,0%  +2,0\n Tierce                 Féd.   23,0%  +1,0\n```"
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Aider M.A. Faction Corp. ici avant le tick local : ses missions, le commerce rentable et les données d'exploration à ses stations, ses primes.\n• Jamais de missions échouées ni de meurtres de ses vaisseaux."
+     }
+    ],
+    "title": "Lointain 4 · Rivale à 3,0 pts",
+    "url": "https://inara.cz/elite/starsystem/?search=Lointain%204"
+   },
+   {
+    "color": 15703847,
+    "description": "**Conflit proche** · rappel\nM.A. Faction Corp. 40,0 % (contrôle), −5,0 pts en 2 j\n• Rivale (Empire, Société clientéliste) 37,0 % (+3,0 pts en 2 j) : à 3,0 pts, à égalité dans ≈ 19 h au même rythme\nLe contrôle est en jeu : un conflit (guerre) éclate quand deux factions se rejoignent.",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Factions",
+      "value": "```\n›M.A. Faction Corp.     Ind.   40,0%  -3,0\n Rivale                 Emp.   37,0%  +2,0\n Tierce                 Féd.   23,0%  +1,0\n```"
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Aider M.A. Faction Corp. ici avant le tick local : ses missions, le commerce rentable et les données d'exploration à ses stations, ses primes.\n• Jamais de missions échouées ni de meurtres de ses vaisseaux."
+     }
+    ],
+    "title": "Lointain 5 · Rivale à 3,0 pts",
+    "url": "https://inara.cz/elite/starsystem/?search=Lointain%205"
+   },
+   {
+    "color": 15703847,
+    "description": "**Conflit proche** · rappel\nM.A. Faction Corp. 40,0 % (contrôle), −5,0 pts en 2 j\n• Rivale (Empire, Société clientéliste) 37,0 % (+3,0 pts en 2 j) : à 3,0 pts, à égalité dans ≈ 19 h au même rythme\nLe contrôle est en jeu : un conflit (guerre) éclate quand deux factions se rejoignent.",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Factions",
+      "value": "```\n›M.A. Faction Corp.     Ind.   40,0%  -3,0\n Rivale                 Emp.   37,0%  +2,0\n Tierce                 Féd.   23,0%  +1,0\n```"
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Aider M.A. Faction Corp. ici avant le tick local : ses missions, le commerce rentable et les données d'exploration à ses stations, ses primes.\n• Jamais de missions échouées ni de meurtres de ses vaisseaux."
+     }
+    ],
+    "title": "Lointain 6 · Rivale à 3,0 pts",
+    "url": "https://inara.cz/elite/starsystem/?search=Lointain%206"
+   },
+   {
+    "color": 15703847,
+    "description": "**Conflit proche** · rappel\nM.A. Faction Corp. 40,0 % (contrôle), −5,0 pts en 2 j\n• Rivale (Empire, Société clientéliste) 37,0 % (+3,0 pts en 2 j) : à 3,0 pts, à égalité dans ≈ 19 h au même rythme\nLe contrôle est en jeu : un conflit (guerre) éclate quand deux factions se rejoignent.",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Factions",
+      "value": "```\n›M.A. Faction Corp.     Ind.   40,0%  -3,0\n Rivale                 Emp.   37,0%  +2,0\n Tierce                 Féd.   23,0%  +1,0\n```"
+     }
+    ],
+    "title": "Lointain 7 · Rivale à 3,0 pts",
+    "url": "https://inara.cz/elite/starsystem/?search=Lointain%207"
+   }
+  ],
+  "username": "Emerit · BGS"
+ },
+ "auto_preview.bgs.alerts": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "content": "⚠️ **BGS** · Maison : Rivale à 3,0 pts de M.A. Faction Corp., et elle se rapproche",
+  "embeds": [
+   {
+    "color": 15703847,
+    "description": "**Conflit proche** · nouvelle alerte\nM.A. Faction Corp. 40,0 % (contrôle), −5,0 pts en 2 j\n• Rivale (Empire, Société clientéliste) 37,0 % (+3,0 pts en 2 j) : à 3,0 pts, à égalité dans ≈ 19 h au même rythme\nLe contrôle est en jeu : un conflit (guerre) éclate quand deux factions se rejoignent.",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Factions",
+      "value": "```\n›M.A. Faction Corp.     Ind.   40,0%  -3,0\n Rivale                 Emp.   37,0%  +2,0\n Tierce                 Féd.   23,0%  +1,0\n```"
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Aider M.A. Faction Corp. ici avant le tick local : ses missions, le commerce rentable et les données d'exploration à ses stations, ses primes.\n• Jamais de missions échouées ni de meurtres de ses vaisseaux."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques · envoi automatique"
+    },
+    "timestamp": "2026-09-29T12:00:00Z",
+    "title": "Maison · Rivale à 3,0 pts",
+    "url": "https://inara.cz/elite/starsystem/?search=Maison"
+   }
+  ],
+  "username": "Emerit · BGS"
+ },
+ "auto_preview.bgs.report": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 1941109,
+    "description": "Semaine du 24/09 au 01/10 · mis à jour <t:1790683200:R>, puis toutes les 6 h\n4 systèmes · **1 contrôlés** · 1 conflit(s) en cours (1–3 jours) · 0 en attente\nProches de la retraite : 1 · sources d'expansion : 0 · influence moyenne 29,8 %",
+    "title": "📌 M.A. Faction Corp. · rapport de la semaine · Indépendants, Corporation"
+   },
+   {
+    "color": 1941109,
+    "description": "```\n  Inf.  Écart   7 j  Tick  Système\n› 40,0   +3,0  −5,0     -  Maison\n  44,0   −1,0  +0,0     -  Front\n  33,0   −7,0     -     -  Fragile\n   2,0  −58,0     -     -  Minuscule\n```\n*› contrôlé · écart : avance sur la deuxième, ou retard sur le contrôleur · 7 j : variation · tick : début de la fenêtre du tick BGS, en heure UTC du jeu (la liste suivante la donne à ton heure)*",
+    "title": "Ses systèmes (4)"
+   },
+   {
+    "color": 1941109,
+    "description": "Aucune heure de tick connue pour l'instant : il faut plusieurs relevés d'un système, à des jours différents, pour la situer.",
+    "title": "Prochains ticks BGS"
+   },
+   {
+    "color": 15703847,
+    "fields": [
+     {
+      "inline": false,
+      "name": "Maison · Rivale à 3,0 pts de M.A. Faction Corp., et elle se rapproche",
+      "value": "• Rivale à 3,0 pts (écart +11,0 pts → +3,0 pts en 2 j)"
+     }
+    ],
+    "title": "Rivales qui se rapprochent (1)"
+   },
+   {
+    "color": 15703847,
+    "fields": [
+     {
+      "inline": false,
+      "name": "Front · M.A. Faction Corp. 2e",
+      "value": "guerre contre Pirates : 1–3 (en cours)\nInfluence 44,0 %, 2e · Contrôleur Pirates 45,0 %\nGuerre en cours contre Pirates, 1 jour(s) gagné(s) contre 3 ; premier à quatre jours. En jeu pour M.A. Faction Corp. : Port M.A.. À gagner : Nid.\n[Inara](https://inara.cz/elite/starsystem/?search=Front)"
+     },
+     {
+      "inline": false,
+      "name": "Minuscule · M.A. Faction Corp. 3e",
+      "value": "retraite : 2,0 % d'influence\nInfluence 2,0 %, 3e · Contrôleur Tierce 60,0 %\nSous 2,5 % une faction non native se retire après six jours ; le cinquième jour actif est celui où il faut tout rendre (sauf système d'origine, ou trois factions ou moins).\n[Inara](https://inara.cz/elite/starsystem/?search=Minuscule)"
+     },
+     {
+      "inline": false,
+      "name": "Maison · M.A. Faction Corp., Défendu",
+      "value": "−3,0 pts au dernier tick\nInfluence 40,0 %, contrôleur · 2e Rivale 37,0 %\nContrôle avec +3,0 pts d'avance sur Rivale (Empire, Société clientéliste) ; objectif +15,0 pts ou plus, avec une faction amie en deuxième place ; un conflit serait une guerre.\n[Inara](https://inara.cz/elite/starsystem/?search=Maison)"
+     }
+    ],
+    "title": "Urgences BGS (3)"
+   },
+   {
+    "color": 8947584,
+    "description": "• **Fragile** — contrôle à portée : +7,0 pts derrière Autre",
+    "footer": {
+     "text": "Emerit · données EDDN, publiques · envoi automatique"
+    },
+    "timestamp": "2026-09-29T12:00:00Z",
+    "title": "À consolider, à conquérir (1)"
+   }
+  ],
+  "username": "Emerit · BGS"
+ },
+ "auto_preview.powerplay.alerts": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "content": "🚨 **À défendre** avant le tick <t:1790838000:R> : Sous-Plancher et Fragile",
+  "embeds": [
+   {
+    "color": 14830410,
+    "description": "**Critique** · Consolidé · Arissa Lavigny-Duval · nouvelle alerte\nMarge : −6 500 pts (−1,0 % de la bande)\nDéstabilisation récente : rien en 24 h\nAu tick : −6 500 pts au rythme des 24 h (renforcement net 0 pts/h)\nRenforcement utile : 6 500 pts ≈ 26 000 mérites",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %).\n• Il faut au moins 6 500 pts de renforcement net avant jeudi 07:00 UTC."
+     }
+    ],
+    "title": "Sous-Plancher · sous son plancher : descend en Exploité au tick",
+    "url": "https://inara.cz/elite/starsystem/?search=Sous-Plancher"
+   },
+   {
+    "color": 14830410,
+    "description": "**Critique** · Exploité · Arissa Lavigny-Duval · nouvelle alerte\nMarge : +7 000 pts (2,0 % de la bande)\nDéstabilisation récente : 4 800 pts en 24 h, renforcement 0\nAu tick : −1 800 pts au rythme des 24 h (déstabilisation nette 200 pts/h)\nRenforcement utile : 1 800 pts ≈ 4 680 mérites",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %)."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques · envoi automatique"
+    },
+    "timestamp": "2026-09-29T12:00:00Z",
+    "title": "Fragile · tombe dans 34 h au rythme des 24 h (déstabilisation nette 200 pts/h)",
+    "url": "https://inara.cz/elite/starsystem/?search=Fragile"
+   }
+  ],
+  "username": "Emerit · Powerplay"
+ },
+ "auto_preview.powerplay.report": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 5458615,
+    "description": "Semaine du 24/09 au 01/10 · tick Powerplay <t:1790838000:R> (<t:1790838000:f>)\nMis à jour <t:1790683200:R>, puis toutes les 3 h\nTerritoire : 6 systèmes (2 Défendus, 1 Consolidés, 3 Exploités), 6 relevés depuis le tick\nDepuis le tick : renforcement 0, déstabilisation réelle 17 800, érosion du tick 0 pts\n**2 à défendre** · **0 à vérifier sur place** · toute la puissance, déstabilisés sur 24 h : 1\nToute la puissance : 1 sous le plancher, 1 en chute projetée au tick\nAcquisitions en jeu : 1 · acquises si l'avance tient : 1",
+    "title": "📌 Arissa Lavigny-Duval · rapport du cycle 2960"
+   },
+   {
+    "color": 8947584,
+    "description": "▼ **Sous-Plancher** (Consolidé) descend en Exploité\n▼ **Fragile** (Exploité) redevient inoccupé\n✚ **Course** (? de inoccupé) acquis par Arissa Lavigny-Duval",
+    "title": "Au tick, si rien ne change"
+   },
+   {
+    "color": 14830410,
+    "fields": [
+     {
+      "inline": false,
+      "name": "Sous-Plancher · Consolidé, Arissa Lavigny-Duval",
+      "value": "sous son plancher : descend en Exploité au tick\nMarge −6 500 pts (−1,0 % de la bande) · Déstabilisation récente rien en 24 h\n[Inara](https://inara.cz/elite/starsystem/?search=Sous-Plancher)"
+     },
+     {
+      "inline": false,
+      "name": "Fragile · Exploité, Arissa Lavigny-Duval",
+      "value": "tombe dans 34 h au rythme des 24 h (déstabilisation nette 200 pts/h)\nMarge +7 000 pts (2,0 % de la bande) · Déstabilisation récente 4 800 pts en 24 h, renforcement 0\n[Inara](https://inara.cz/elite/starsystem/?search=Fragile)"
+     }
+    ],
+    "title": "À défendre avant le tick (2)"
+   },
+   {
+    "color": 15703847,
+    "description": "Rien d'urgent.",
+    "title": "À vérifier sur place (0)"
+   },
+   {
+    "color": 6527266,
+    "fields": [
+     {
+      "inline": false,
+      "name": "Cible · Exploité, Jerome Archer",
+      "value": "tombe au tick pour ≈ 211 pts de déstabilisation nette\nMarge +210 pts (0,1 % de la bande) · Déstabilisation récente rien en 24 h (début estimé)\n[Inara](https://inara.cz/elite/starsystem/?search=Cible)"
+     }
+    ],
+    "title": "À faire tomber ce cycle (1)"
+   },
+   {
+    "color": 3640029,
+    "fields": [
+     {
+      "inline": false,
+      "name": "Course · Inoccupé, Arissa Lavigny-Duval",
+      "value": "acquis au tick si l'avance tient (+18 000 pts)\nUtile 12 000 pts ≈ 48 000 mérites\n[Inara](https://inara.cz/elite/starsystem/?search=Course)"
+     }
+    ],
+    "title": "Acquisitions en jeu (1)"
+   },
+   {
+    "color": 8947584,
+    "description": "• **Lointain** (à consolider) — aucun soutien connu : Consolidé à 20 al ou Défendu à 30 al",
+    "footer": {
+     "text": "Emerit · données EDDN, publiques · envoi automatique"
+    },
+    "timestamp": "2026-09-29T12:00:00Z",
+    "title": "Moyen terme"
+   }
+  ],
+  "username": "Emerit · Powerplay"
+ },
+ "card.acquire_now.Course": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 15703847,
+    "description": "**Élevée** · Inoccupé · Arissa Lavigny-Duval",
+    "fields": [
+     {
+      "inline": true,
+      "name": "Arissa Lavigny-Duval",
+      "value": "110 % (132 000 pts)"
+     },
+     {
+      "inline": true,
+      "name": "Aisling Duval",
+      "value": "95 % (114 000 pts)"
+     },
+     {
+      "inline": true,
+      "name": "Utile",
+      "value": "12 000 pts ≈ 48 000 mérites"
+     },
+     {
+      "inline": false,
+      "name": "Pourquoi",
+      "value": "• Aisling Duval suit à 18 000 pts : la course reste ouverte jusqu'au tick.\n• Progression de Arissa Lavigny-Duval : 110 % du seuil de 120 000 pts."
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Acquisition : Chasse aux primes, Piratage d'écrans holographiques, Vente permettant de dégager d'importants bénéfices, Transfert de données d'association et de données politiques de puissance (éthos de Arissa Lavigny-Duval, +50 %)."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques"
+    },
+    "timestamp": "2026-09-29T11:00:00Z",
+    "title": "Course · acquis au tick si l'avance tient (+18 000 pts)",
+    "url": "https://inara.cz/elite/starsystem/?search=Course"
+   }
+  ],
+  "username": "Emerit · Powerplay"
+ },
+ "card.attack_now.Cible": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 6527266,
+    "description": "**Opportunité** · Exploité · Jerome Archer",
+    "fields": [
+     {
+      "inline": true,
+      "name": "Marge",
+      "value": "+210 pts (0,1 % de la bande)"
+     },
+     {
+      "inline": true,
+      "name": "Déstabilisation récente",
+      "value": "rien en 24 h (début estimé)"
+     },
+     {
+      "inline": true,
+      "name": "Cycle",
+      "value": "renforcement 0, déstabilisation réelle 0"
+     },
+     {
+      "inline": true,
+      "name": "À déstabiliser",
+      "value": "211 pts nets ≈ 971 mérites"
+     },
+     {
+      "inline": false,
+      "name": "Pourquoi",
+      "value": "• Acquis il y a 1 j : marge de 210 pts seulement.\n• À portée d'acquisition de Arissa Lavigny-Duval : reprise possible au cycle suivant sa chute.\n• Jerome Archer est vulnérable à : Commettre des crimes, Récupération de marchandises spécifiques (+50 % de mérites)."
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Déstabiliser : Piratage d'écrans holographiques, Élimination de vaisseaux de puissance, Transfert de données classifiées de puissance, Transfert de données de recherche et de données industrielles de puissance (éthos de Arissa Lavigny-Duval, +50 %).\n• Profite des vulnérabilités de Jerome Archer : Commettre des crimes, Récupération de marchandises spécifiques.\n• Après sa chute, acquérir au cycle suivant : Arissa Lavigny-Duval est à portée."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques"
+    },
+    "timestamp": "2026-09-29T11:00:00Z",
+    "title": "Cible · tombe au tick pour ≈ 211 pts de déstabilisation nette",
+    "url": "https://inara.cz/elite/starsystem/?search=Cible"
+   }
+  ],
+  "username": "Emerit · Powerplay"
+ },
+ "card.defend_later.Lointain": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 12219671,
+    "description": "**Moyenne** · Exploité · Arissa Lavigny-Duval",
+    "fields": [
+     {
+      "inline": true,
+      "name": "Marge",
+      "value": "+350 pts (0,1 % de la bande)"
+     },
+     {
+      "inline": true,
+      "name": "Déstabilisation récente",
+      "value": "rien en 24 h (début estimé)"
+     },
+     {
+      "inline": true,
+      "name": "Cycle",
+      "value": "renforcement 0, déstabilisation réelle 0"
+     },
+     {
+      "inline": true,
+      "name": "Au tick",
+      "value": "+350 pts au rythme des 24 h (renforcement net 0 pts/h)"
+     },
+     {
+      "inline": false,
+      "name": "Pourquoi",
+      "value": "• Aucun Consolidé à 20 al ni Défendu à 30 al connu : sans soutien, il redevient inoccupé au tick."
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %)."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques"
+    },
+    "timestamp": "2026-09-29T11:00:00Z",
+    "title": "Lointain · aucun soutien connu : Consolidé à 20 al ou Défendu à 30 al",
+    "url": "https://inara.cz/elite/starsystem/?search=Lointain"
+   }
+  ],
+  "username": "Emerit · Powerplay"
+ },
+ "card.defend_now.Fragile": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 14830410,
+    "description": "**Critique** · Exploité · Arissa Lavigny-Duval",
+    "fields": [
+     {
+      "inline": true,
+      "name": "Marge",
+      "value": "+7 000 pts (2,0 % de la bande)"
+     },
+     {
+      "inline": true,
+      "name": "Déstabilisation récente",
+      "value": "4 800 pts en 24 h, renforcement 0"
+     },
+     {
+      "inline": true,
+      "name": "Cycle",
+      "value": "renforcement 0, déstabilisation réelle 5 800"
+     },
+     {
+      "inline": true,
+      "name": "Au tick",
+      "value": "−1 800 pts au rythme des 24 h (déstabilisation nette 200 pts/h)"
+     },
+     {
+      "inline": true,
+      "name": "Renforcement utile",
+      "value": "1 800 pts ≈ 4 680 mérites"
+     },
+     {
+      "inline": false,
+      "name": "Pourquoi",
+      "value": "• Déstabilisation de 4 800 pts en 24 h, contre 0 de renforcement.\n• Au rythme des 24 h (déstabilisation nette 200 pts/h), la marge s'épuise dans 34 h, avant le tick (dans 43 h) ; un rythme mesuré sur quelques heures ne dure pas forcément."
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %)."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques"
+    },
+    "timestamp": "2026-09-29T11:00:00Z",
+    "title": "Fragile · tombe dans 34 h au rythme des 24 h (déstabilisation nette 200 pts/h)",
+    "url": "https://inara.cz/elite/starsystem/?search=Fragile"
+   }
+  ],
+  "username": "Emerit · Powerplay"
+ },
+ "card.defend_now.Sous-Plancher": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 14830410,
+    "description": "**Critique** · Consolidé · Arissa Lavigny-Duval",
+    "fields": [
+     {
+      "inline": true,
+      "name": "Marge",
+      "value": "−6 500 pts (−1,0 % de la bande)"
+     },
+     {
+      "inline": true,
+      "name": "Déstabilisation récente",
+      "value": "rien en 24 h"
+     },
+     {
+      "inline": true,
+      "name": "Cycle",
+      "value": "renforcement 0, déstabilisation réelle 12 000"
+     },
+     {
+      "inline": true,
+      "name": "Au tick",
+      "value": "−6 500 pts au rythme des 24 h (renforcement net 0 pts/h)"
+     },
+     {
+      "inline": true,
+      "name": "Renforcement utile",
+      "value": "6 500 pts ≈ 26 000 mérites"
+     },
+     {
+      "inline": false,
+      "name": "Pourquoi",
+      "value": "• Sous son plancher de 6 500 pts : sans renforcement, Sous-Plancher descend en Exploité au tick.\n• Emergency Defence : +35 % de mérites de renforcement tant qu'il est sous son plancher.\n• Soutient seul 1 Exploité(s), qui tomberaient avec lui : Feuille."
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %).\n• Il faut au moins 6 500 pts de renforcement net avant jeudi 07:00 UTC."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques"
+    },
+    "timestamp": "2026-09-29T11:00:00Z",
+    "title": "Sous-Plancher · sous son plancher : descend en Exploité au tick",
+    "url": "https://inara.cz/elite/starsystem/?search=Sous-Plancher"
+   }
+  ],
+  "username": "Emerit · Powerplay"
+ },
+ "card.faction_later.Fragile": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 6527266,
+    "description": "**Opportunité** · M.A. Faction Corp. 2e · Exploité · Arissa Lavigny-Duval",
+    "fields": [
+     {
+      "inline": true,
+      "name": "Influence",
+      "value": "33,0 %, 2e"
+     },
+     {
+      "inline": true,
+      "name": "Contrôleur",
+      "value": "Autre 40,0 %"
+     },
+     {
+      "inline": false,
+      "name": "Factions",
+      "value": "```\n Autre                  Emp.   40,0%     -\n›M.A. Faction Corp.     Ind.   33,0%     -\n Tierce                 Féd.   27,0%     -\n```"
+     },
+     {
+      "inline": false,
+      "name": "Pourquoi",
+      "value": "• 2e, à 7,0 pts du contrôleur Autre (Empire, Corporation) ; un conflit serait une élection.\n• Déstabilisation Powerplay de 4 800 pts en 24 h : si elle passe par des meurtres, c'est M.A. Faction Corp. qui perd de l'influence."
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Pousser M.A. Faction Corp. ici (missions, commerce rentable à ses stations, données d'exploration, primes qu'elle émet) jusqu'à rejoindre le contrôleur : le conflit qui suit décide du contrôle."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques"
+    },
+    "timestamp": "2026-09-29T10:00:00Z",
+    "title": "Fragile · contrôle à portée : +7,0 pts derrière Autre",
+    "url": "https://inara.cz/elite/starsystem/?search=Fragile"
+   }
+  ],
+  "username": "Emerit · BGS"
+ },
+ "card.faction_now.Front": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 14830410,
+    "description": "**Critique** · M.A. Faction Corp. 2e",
+    "fields": [
+     {
+      "inline": true,
+      "name": "Influence",
+      "value": "44,0 %, 2e"
+     },
+     {
+      "inline": true,
+      "name": "Contrôleur",
+      "value": "Pirates 45,0 %"
+     },
+     {
+      "inline": true,
+      "name": "7 jours",
+      "value": "0,0 pts"
+     },
+     {
+      "inline": true,
+      "name": "États",
+      "value": "War"
+     },
+     {
+      "inline": false,
+      "name": "Factions",
+      "value": "```\n Pirates                Ind.   45,0%     -\n›M.A. Faction Corp.     Ind.   44,0%     -\n Tierce                 Féd.   11,0%     -\n```"
+     },
+     {
+      "inline": false,
+      "name": "Pourquoi",
+      "value": "• Guerre en cours contre Pirates, 1 jour(s) gagné(s) contre 3 ; premier à quatre jours. En jeu pour M.A. Faction Corp. : Port M.A.. À gagner : Nid.\n• Contre le contrôleur : la victoire donne le contrôle du système à M.A. Faction Corp..\n• 2e, à 1,0 pts du contrôleur Pirates (Indépendants, Anarchie) ; un conflit serait une guerre."
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Guerre : zones de conflit de son côté (deux Low battent une High) ; le reste ne compte plus."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques"
+    },
+    "timestamp": "2026-09-29T10:00:00Z",
+    "title": "Front · guerre contre Pirates : 1–3 (en cours)",
+    "url": "https://inara.cz/elite/starsystem/?search=Front"
+   }
+  ],
+  "username": "Emerit · BGS"
+ },
+ "card.faction_now.Maison": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 15703847,
+    "description": "**Élevée** · M.A. Faction Corp. · Défendu · Arissa Lavigny-Duval",
+    "fields": [
+     {
+      "inline": true,
+      "name": "Influence",
+      "value": "40,0 %, contrôleur"
+     },
+     {
+      "inline": true,
+      "name": "2e",
+      "value": "Rivale 37,0 %"
+     },
+     {
+      "inline": true,
+      "name": "Dernier tick",
+      "value": "−3,0 pts"
+     },
+     {
+      "inline": true,
+      "name": "7 jours",
+      "value": "−5,0 pts"
+     },
+     {
+      "inline": true,
+      "name": "États",
+      "value": "Expansion"
+     },
+     {
+      "inline": false,
+      "name": "Factions",
+      "value": "```\n›M.A. Faction Corp.     Ind.   40,0%  -3,0\n Rivale                 Emp.   37,0%  +2,0\n Tierce                 Féd.   23,0%  +1,0\n```"
+     },
+     {
+      "inline": false,
+      "name": "Pourquoi",
+      "value": "• Contrôle avec +3,0 pts d'avance sur Rivale (Empire, Société clientéliste) ; objectif +15,0 pts ou plus, avec une faction amie en deuxième place ; un conflit serait une guerre.\n• Dernier changement : −3,0 pts le 29/09 à 10:00 UTC.\n• Toutes les autres factions montent au prorata : actions négatives contre elle probables (meurtres, missions échouées).\n• Sur sept jours : −5,0 pts."
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Aider M.A. Faction Corp. : ses missions, le commerce rentable et les données d'exploration à ses stations, ses primes ; jamais de meurtres de ses vaisseaux ni de missions échouées."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques"
+    },
+    "timestamp": "2026-09-29T10:00:00Z",
+    "title": "Maison · −3,0 pts au dernier tick",
+    "url": "https://inara.cz/elite/starsystem/?search=Maison"
+   }
+  ],
+  "username": "Emerit · BGS"
+ },
+ "card.faction_now.Minuscule": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 14830410,
+    "description": "**Critique** · M.A. Faction Corp. 3e",
+    "fields": [
+     {
+      "inline": true,
+      "name": "Influence",
+      "value": "2,0 %, 3e"
+     },
+     {
+      "inline": true,
+      "name": "Contrôleur",
+      "value": "Tierce 60,0 %"
+     },
+     {
+      "inline": false,
+      "name": "Factions",
+      "value": "```\n Tierce                 Féd.   60,0%     -\n Rivale                 Emp.   38,0%     -\n›M.A. Faction Corp.     Ind.    2,0%     -\n```"
+     },
+     {
+      "inline": false,
+      "name": "Pourquoi",
+      "value": "• Sous 2,5 % une faction non native se retire après six jours ; le cinquième jour actif est celui où il faut tout rendre (sauf système d'origine, ou trois factions ou moins).\n• 3e, à 58,0 pts du contrôleur Tierce (Fédération, Démocratie) ; un conflit serait une guerre."
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Missions, commerce et exploration pour elle ici, chaque jour avant le tick local."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques"
+    },
+    "timestamp": "2026-09-29T10:00:00Z",
+    "title": "Minuscule · retraite : 2,0 % d'influence",
+    "url": "https://inara.cz/elite/starsystem/?search=Minuscule"
+   }
+  ],
+  "username": "Emerit · BGS"
+ },
+ "defense.many": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "content": "🚨 **À défendre** avant le tick <t:1790838000:R> : Système 0, Système 1, Système 2, Système 3 et 8 autres",
+  "embeds": [
+   {
+    "color": 14830410,
+    "description": "**Critique** · Consolidé · Arissa Lavigny-Duval · nouvelle alerte\nMarge : −6 500 pts (−1,0 % de la bande)\nDéstabilisation récente : rien en 24 h\nAu tick : −6 500 pts au rythme des 24 h (renforcement net 0 pts/h)\nRenforcement utile : 6 500 pts ≈ 26 000 mérites",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %).\n• Il faut au moins 6 500 pts de renforcement net avant jeudi 07:00 UTC."
+     }
+    ],
+    "title": "Système 0 · sous son plancher : descend en Exploité au tick",
+    "url": "https://inara.cz/elite/starsystem/?search=Syst%C3%A8me%200"
+   },
+   {
+    "color": 14830410,
+    "description": "**Critique** · Exploité · Arissa Lavigny-Duval · nouvelle alerte\nMarge : +7 000 pts (2,0 % de la bande)\nDéstabilisation récente : 4 800 pts en 24 h, renforcement 0\nAu tick : −1 800 pts au rythme des 24 h (déstabilisation nette 200 pts/h)\nRenforcement utile : 1 800 pts ≈ 4 680 mérites",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %)."
+     }
+    ],
+    "title": "Système 1 · tombe dans 34 h au rythme des 24 h (déstabilisation nette 200 pts/h)",
+    "url": "https://inara.cz/elite/starsystem/?search=Syst%C3%A8me%201"
+   },
+   {
+    "color": 14830410,
+    "description": "**Critique** · Consolidé · Arissa Lavigny-Duval · nouvelle alerte\nMarge : −6 500 pts (−1,0 % de la bande)\nDéstabilisation récente : rien en 24 h\nAu tick : −6 500 pts au rythme des 24 h (renforcement net 0 pts/h)\nRenforcement utile : 6 500 pts ≈ 26 000 mérites",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %).\n• Il faut au moins 6 500 pts de renforcement net avant jeudi 07:00 UTC."
+     }
+    ],
+    "title": "Système 2 · sous son plancher : descend en Exploité au tick",
+    "url": "https://inara.cz/elite/starsystem/?search=Syst%C3%A8me%202"
+   },
+   {
+    "color": 14830410,
+    "description": "**Critique** · Exploité · Arissa Lavigny-Duval · nouvelle alerte\nMarge : +7 000 pts (2,0 % de la bande)\nDéstabilisation récente : 4 800 pts en 24 h, renforcement 0\nAu tick : −1 800 pts au rythme des 24 h (déstabilisation nette 200 pts/h)\nRenforcement utile : 1 800 pts ≈ 4 680 mérites",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %)."
+     }
+    ],
+    "title": "Système 3 · tombe dans 34 h au rythme des 24 h (déstabilisation nette 200 pts/h)",
+    "url": "https://inara.cz/elite/starsystem/?search=Syst%C3%A8me%203"
+   },
+   {
+    "color": 14830410,
+    "description": "**Critique** · Consolidé · Arissa Lavigny-Duval · nouvelle alerte\nMarge : −6 500 pts (−1,0 % de la bande)\nDéstabilisation récente : rien en 24 h\nAu tick : −6 500 pts au rythme des 24 h (renforcement net 0 pts/h)\nRenforcement utile : 6 500 pts ≈ 26 000 mérites",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %).\n• Il faut au moins 6 500 pts de renforcement net avant jeudi 07:00 UTC."
+     }
+    ],
+    "title": "Système 4 · sous son plancher : descend en Exploité au tick",
+    "url": "https://inara.cz/elite/starsystem/?search=Syst%C3%A8me%204"
+   },
+   {
+    "color": 14830410,
+    "description": "**Critique** · Exploité · Arissa Lavigny-Duval · nouvelle alerte\nMarge : +7 000 pts (2,0 % de la bande)\nDéstabilisation récente : 4 800 pts en 24 h, renforcement 0\nAu tick : −1 800 pts au rythme des 24 h (déstabilisation nette 200 pts/h)\nRenforcement utile : 1 800 pts ≈ 4 680 mérites",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %)."
+     }
+    ],
+    "title": "Système 5 · tombe dans 34 h au rythme des 24 h (déstabilisation nette 200 pts/h)",
+    "url": "https://inara.cz/elite/starsystem/?search=Syst%C3%A8me%205"
+   },
+   {
+    "color": 14830410,
+    "description": "**Critique** · Consolidé · Arissa Lavigny-Duval · nouvelle alerte\nMarge : −6 500 pts (−1,0 % de la bande)\nDéstabilisation récente : rien en 24 h\nAu tick : −6 500 pts au rythme des 24 h (renforcement net 0 pts/h)\nRenforcement utile : 6 500 pts ≈ 26 000 mérites",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %).\n• Il faut au moins 6 500 pts de renforcement net avant jeudi 07:00 UTC."
+     }
+    ],
+    "title": "Système 6 · sous son plancher : descend en Exploité au tick",
+    "url": "https://inara.cz/elite/starsystem/?search=Syst%C3%A8me%206"
+   },
+   {
+    "color": 14830410,
+    "description": "**Critique** · Exploité · Arissa Lavigny-Duval · nouvelle alerte\nMarge : +7 000 pts (2,0 % de la bande)\nDéstabilisation récente : 4 800 pts en 24 h, renforcement 0\nAu tick : −1 800 pts au rythme des 24 h (déstabilisation nette 200 pts/h)\nRenforcement utile : 1 800 pts ≈ 4 680 mérites",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %)."
+     }
+    ],
+    "title": "Système 7 · tombe dans 34 h au rythme des 24 h (déstabilisation nette 200 pts/h)",
+    "url": "https://inara.cz/elite/starsystem/?search=Syst%C3%A8me%207"
+   },
+   {
+    "color": 14830410,
+    "description": "**Critique** · Consolidé · Arissa Lavigny-Duval · nouvelle alerte\nMarge : −6 500 pts (−1,0 % de la bande)\nDéstabilisation récente : rien en 24 h\nAu tick : −6 500 pts au rythme des 24 h (renforcement net 0 pts/h)\nRenforcement utile : 6 500 pts ≈ 26 000 mérites",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %).\n• Il faut au moins 6 500 pts de renforcement net avant jeudi 07:00 UTC."
+     }
+    ],
+    "title": "Système 8 · sous son plancher : descend en Exploité au tick",
+    "url": "https://inara.cz/elite/starsystem/?search=Syst%C3%A8me%208"
+   },
+   {
+    "color": 14830410,
+    "description": "Système 9, Système 10, Système 11",
+    "footer": {
+     "text": "Emerit · données EDDN, publiques · envoi automatique"
+    },
+    "timestamp": "2026-09-29T12:00:00Z",
+    "title": "Et 3 autre(s)"
+   }
+  ],
+  "username": "Emerit · Powerplay"
+ },
+ "defense.new": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "content": "🚨 **À défendre** avant le tick <t:1790838000:R> : Sous-Plancher et Fragile",
+  "embeds": [
+   {
+    "color": 14830410,
+    "description": "**Critique** · Consolidé · Arissa Lavigny-Duval · nouvelle alerte\nMarge : −6 500 pts (−1,0 % de la bande)\nDéstabilisation récente : rien en 24 h\nAu tick : −6 500 pts au rythme des 24 h (renforcement net 0 pts/h)\nRenforcement utile : 6 500 pts ≈ 26 000 mérites",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %).\n• Il faut au moins 6 500 pts de renforcement net avant jeudi 07:00 UTC."
+     }
+    ],
+    "title": "Sous-Plancher · sous son plancher : descend en Exploité au tick",
+    "url": "https://inara.cz/elite/starsystem/?search=Sous-Plancher"
+   },
+   {
+    "color": 14830410,
+    "description": "**Critique** · Exploité · Arissa Lavigny-Duval · nouvelle alerte\nMarge : +7 000 pts (2,0 % de la bande)\nDéstabilisation récente : 4 800 pts en 24 h, renforcement 0\nAu tick : −1 800 pts au rythme des 24 h (déstabilisation nette 200 pts/h)\nRenforcement utile : 1 800 pts ≈ 4 680 mérites",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %)."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques · envoi automatique"
+    },
+    "timestamp": "2026-09-29T12:00:00Z",
+    "title": "Fragile · tombe dans 34 h au rythme des 24 h (déstabilisation nette 200 pts/h)",
+    "url": "https://inara.cz/elite/starsystem/?search=Fragile"
+   }
+  ],
+  "username": "Emerit · Powerplay"
+ },
+ "defense.reminder": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "content": "⏰ **Toujours à défendre** avant le tick <t:1790838000:R> : Sous-Plancher et Fragile",
+  "embeds": [
+   {
+    "color": 14830410,
+    "description": "**Critique** · Consolidé · Arissa Lavigny-Duval · rappel\nMarge : −6 500 pts (−1,0 % de la bande)\nDéstabilisation récente : rien en 24 h\nAu tick : −6 500 pts au rythme des 24 h (renforcement net 0 pts/h)\nRenforcement utile : 6 500 pts ≈ 26 000 mérites",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %).\n• Il faut au moins 6 500 pts de renforcement net avant jeudi 07:00 UTC."
+     }
+    ],
+    "title": "Sous-Plancher · sous son plancher : descend en Exploité au tick",
+    "url": "https://inara.cz/elite/starsystem/?search=Sous-Plancher"
+   },
+   {
+    "color": 14830410,
+    "description": "**Critique** · Exploité · Arissa Lavigny-Duval · rappel\nMarge : +7 000 pts (2,0 % de la bande)\nDéstabilisation récente : 4 800 pts en 24 h, renforcement 0\nAu tick : −1 800 pts au rythme des 24 h (déstabilisation nette 200 pts/h)\nRenforcement utile : 1 800 pts ≈ 4 680 mérites",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %)."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques · envoi automatique"
+    },
+    "timestamp": "2026-09-29T12:00:00Z",
+    "title": "Fragile · tombe dans 34 h au rythme des 24 h (déstabilisation nette 200 pts/h)",
+    "url": "https://inara.cz/elite/starsystem/?search=Fragile"
+   }
+  ],
+  "username": "Emerit · Powerplay"
+ },
+ "defense.worse": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "content": "🚨 **À défendre** avant le tick <t:1790838000:R> : Sous-Plancher",
+  "embeds": [
+   {
+    "color": 14830410,
+    "description": "**Critique** · Consolidé · Arissa Lavigny-Duval · s'aggrave (était élevée)\nMarge : −6 500 pts (−1,0 % de la bande)\nDéstabilisation récente : rien en 24 h\nAu tick : −6 500 pts au rythme des 24 h (renforcement net 0 pts/h)\nRenforcement utile : 6 500 pts ≈ 26 000 mérites",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %).\n• Il faut au moins 6 500 pts de renforcement net avant jeudi 07:00 UTC."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques · envoi automatique"
+    },
+    "timestamp": "2026-09-29T12:00:00Z",
+    "title": "Sous-Plancher · sous son plancher : descend en Exploité au tick",
+    "url": "https://inara.cz/elite/starsystem/?search=Sous-Plancher"
+   }
+  ],
+  "username": "Emerit · Powerplay"
+ },
+ "digest.bgs": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 1941109,
+    "description": "4 systèmes · **1 contrôlés** · 1 conflit(s) en cours (1–3 jours) · 0 en attente\nProches de la retraite : 1 · sources d'expansion : 0",
+    "title": "M.A. Faction Corp. · Indépendants, Corporation"
+   },
+   {
+    "color": 15703847,
+    "fields": [
+     {
+      "inline": false,
+      "name": "Front · M.A. Faction Corp. 2e",
+      "value": "guerre contre Pirates : 1–3 (en cours)\nInfluence 44,0 %, 2e · Contrôleur Pirates 45,0 %\nGuerre en cours contre Pirates, 1 jour(s) gagné(s) contre 3 ; premier à quatre jours. En jeu pour M.A. Faction Corp. : Port M.A.. À gagner : Nid.\n[Inara](https://inara.cz/elite/starsystem/?search=Front)"
+     },
+     {
+      "inline": false,
+      "name": "Minuscule · M.A. Faction Corp. 3e",
+      "value": "retraite : 2,0 % d'influence\nInfluence 2,0 %, 3e · Contrôleur Tierce 60,0 %\nSous 2,5 % une faction non native se retire après six jours ; le cinquième jour actif est celui où il faut tout rendre (sauf système d'origine, ou trois factions ou moins).\n[Inara](https://inara.cz/elite/starsystem/?search=Minuscule)"
+     },
+     {
+      "inline": false,
+      "name": "Maison · M.A. Faction Corp., Défendu",
+      "value": "−3,0 pts au dernier tick\nInfluence 40,0 %, contrôleur · 2e Rivale 37,0 %\nContrôle avec +3,0 pts d'avance sur Rivale (Empire, Société clientéliste) ; objectif +15,0 pts ou plus, avec une faction amie en deuxième place ; un conflit serait une guerre.\n[Inara](https://inara.cz/elite/starsystem/?search=Maison)"
+     }
+    ],
+    "title": "Urgences BGS (3)"
+   },
+   {
+    "color": 8947584,
+    "description": "• **Fragile** — contrôle à portée : +7,0 pts derrière Autre",
+    "title": "À consolider, à conquérir (1)"
+   },
+   {
+    "color": 1941109,
+    "description": "Aucune heure de tick connue pour l'instant : il faut plusieurs relevés d'un système, à des jours différents, pour la situer.",
+    "footer": {
+     "text": "Emerit · données EDDN, publiques"
+    },
+    "timestamp": "2026-09-29T12:00:00Z",
+    "title": "Prochains ticks BGS"
+   }
+  ],
+  "username": "Emerit · BGS"
+ },
+ "digest.powerplay": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 5458615,
+    "description": "Tick Powerplay <t:1790838000:R> · <t:1790838000:f>\n6 systèmes · **2 à défendre** · **0 à vérifier sur place** · toute la puissance, déstabilisés sur 24 h : 1\nToute la puissance : 1 sous le plancher, 1 en chute projetée au tick\nAcquisitions en jeu : 1 · acquises si l'avance tient : 1",
+    "title": "Arissa Lavigny-Duval · cycle 2960"
+   },
+   {
+    "color": 14830410,
+    "fields": [
+     {
+      "inline": false,
+      "name": "Sous-Plancher · Consolidé, Arissa Lavigny-Duval",
+      "value": "sous son plancher : descend en Exploité au tick\nMarge −6 500 pts (−1,0 % de la bande) · Déstabilisation récente rien en 24 h\n[Inara](https://inara.cz/elite/starsystem/?search=Sous-Plancher)"
+     },
+     {
+      "inline": false,
+      "name": "Fragile · Exploité, Arissa Lavigny-Duval",
+      "value": "tombe dans 34 h au rythme des 24 h (déstabilisation nette 200 pts/h)\nMarge +7 000 pts (2,0 % de la bande) · Déstabilisation récente 4 800 pts en 24 h, renforcement 0\n[Inara](https://inara.cz/elite/starsystem/?search=Fragile)"
+     }
+    ],
+    "title": "À défendre avant le tick (2)"
+   },
+   {
+    "color": 15703847,
+    "description": "Rien d'urgent.",
+    "title": "À vérifier sur place (0)"
+   },
+   {
+    "color": 6527266,
+    "fields": [
+     {
+      "inline": false,
+      "name": "Cible · Exploité, Jerome Archer",
+      "value": "tombe au tick pour ≈ 211 pts de déstabilisation nette\nMarge +210 pts (0,1 % de la bande) · Déstabilisation récente rien en 24 h (début estimé)\n[Inara](https://inara.cz/elite/starsystem/?search=Cible)"
+     }
+    ],
+    "title": "À faire tomber ce cycle (1)"
+   },
+   {
+    "color": 3640029,
+    "fields": [
+     {
+      "inline": false,
+      "name": "Course · Inoccupé, Arissa Lavigny-Duval",
+      "value": "acquis au tick si l'avance tient (+18 000 pts)\nUtile 12 000 pts ≈ 48 000 mérites\n[Inara](https://inara.cz/elite/starsystem/?search=Course)"
+     }
+    ],
+    "title": "Acquisitions en jeu (1)"
+   },
+   {
+    "color": 8947584,
+    "description": "• **Lointain** (à consolider) — aucun soutien connu : Consolidé à 20 al ou Défendu à 30 al",
+    "footer": {
+     "text": "Emerit · données EDDN, publiques"
+    },
+    "timestamp": "2026-09-29T12:00:00Z",
+    "title": "Moyen terme"
+   }
+  ],
+  "username": "Emerit · Powerplay"
+ },
+ "hello.activity": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 3900100,
+    "description": "Tes rapports personnels de l'écran Bilan arriveront ici, à la demande.",
+    "footer": {
+     "text": "Emerit · données EDDN, publiques"
+    },
+    "title": "Emerit est relié à ce salon (Bilan)"
+   }
+  ],
+  "username": "Emerit · Bilan"
+ },
+ "hello.bgs": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 1941109,
+    "description": "Les partages de l'écran Stratégie arriveront ici, à la demande ; les alertes et le rapport de la semaine aussi, s'ils sont activés dans les réglages d'Emerit.",
+    "footer": {
+     "text": "Emerit · données EDDN, publiques"
+    },
+    "title": "Emerit est relié à ce salon (BGS)"
+   }
+  ],
+  "username": "Emerit · BGS"
+ },
+ "hello.powerplay": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 5458615,
+    "description": "Les partages de l'écran Stratégie arriveront ici, à la demande ; les alertes et le rapport de la semaine aussi, s'ils sont activés dans les réglages d'Emerit.",
+    "footer": {
+     "text": "Emerit · données EDDN, publiques"
+    },
+    "title": "Emerit est relié à ce salon (Powerplay)"
+   }
+  ],
+  "username": "Emerit · Powerplay"
+ },
+ "markdown.cut": "🚨 **À défendre** avant le tick <t:1790838000:R> : Système 0, Système 1, Système 2, Système 3 et 8 autres\n**[Système 0 · sous son plancher : descend en Exploité au tick](https://inara.cz/elite/starsystem/?search=Syst%C3%A8me%200)**\n**Critique** · Consolidé · Arissa Lavigny-Duval · nouvelle alerte\nMarge : −6 500 pts (−1,0 % de la bande)\nDéstabilisation récente : rien en 24 h\nAu tick : −6 500 pts au rythme des 24 h (renforcement net 0 pts/h)\nRenforcement utile : 6 500 pts ≈ 26 000 mérites\n**Que faire**\n• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %).\n• Il faut au moins 6 500 pts de renforcement net avant jeudi 07:00 UTC.\n**[Système 1 · tombe dans 34 h au rythme des 24 h (déstabilisation nette 200 pts/h)](https://inara.cz/elite/starsystem/?search=Syst%C3%A8me%201)**\n**Critique** · Exploité · Arissa Lavigny-Duval · nouvelle alerte\nMarge : +7 000 pts (2,0 % de la bande)\nDéstabilisation récente : 4 800 pts en 24 h, renforcement 0\nAu tick : −1 800 pts au rythme des 24 h (déstabilisation nette 200 pts/h)\nRenforcement utile : 1 800 pts ≈ 4 680 mérites\n**Que faire**\n• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %).\n**[Système 2 · sous son plancher : descend en Exploité au tick](https://inara.cz/elite/starsystem/?search=Syst%C3%A8me%202)**\n**Critique** · Consolidé · Arissa Lavigny-Duval · nouvelle alerte\nMarge : −6 500 pts (−1,0 % de la bande)\nDéstabilisation récente : rien en 24 h\nAu tick : −6 500 pts au rythme des 24 h (renforcement net 0 pts/h)\nRenforcement utile : 6 500 pts ≈ 26 000 mérites\n… (la suite dans Emerit)\n-# Emerit · données EDDN, publiques · envoi automatique",
+ "markdown.full": "**📌 Arissa Lavigny-Duval · rapport du cycle 2960**\nSemaine du 24/09 au 01/10 · tick Powerplay <t:1790838000:R> (<t:1790838000:f>)\nMis à jour <t:1790683200:R>, puis toutes les 3 h\nTerritoire : 6 systèmes (2 Défendus, 1 Consolidés, 3 Exploités), 6 relevés depuis le tick\nDepuis le tick : renforcement 0, déstabilisation réelle 17 800, érosion du tick 0 pts\n**2 à défendre** · **0 à vérifier sur place** · toute la puissance, déstabilisés sur 24 h : 1\nToute la puissance : 1 sous le plancher, 1 en chute projetée au tick\nAcquisitions en jeu : 1 · acquises si l'avance tient : 1\n**Au tick, si rien ne change**\nAucun changement d'état projeté.\n**À défendre avant le tick (2)**\n**Sous-Plancher · Consolidé, Arissa Lavigny-Duval**\nsous son plancher : descend en Exploité au tick\nMarge −6 500 pts (−1,0 % de la bande) · Déstabilisation récente rien en 24 h\n[Inara](https://inara.cz/elite/starsystem/?search=Sous-Plancher)\n**Fragile · Exploité, Arissa Lavigny-Duval**\ntombe dans 34 h au rythme des 24 h (déstabilisation nette 200 pts/h)\nMarge +7 000 pts (2,0 % de la bande) · Déstabilisation récente 4 800 pts en 24 h, renforcement 0\n[Inara](https://inara.cz/elite/starsystem/?search=Fragile)\n**À vérifier sur place (0)**\nRien d'urgent.\n**À faire tomber ce cycle (1)**\n**Cible · Exploité, Jerome Archer**\ntombe au tick pour ≈ 211 pts de déstabilisation nette\nMarge +210 pts (0,1 % de la bande) · Déstabilisation récente rien en 24 h (début estimé)\n[Inara](https://inara.cz/elite/starsystem/?search=Cible)\n**Acquisitions en jeu (1)**\n**Course · Inoccupé, Arissa Lavigny-Duval**\nacquis au tick si l'avance tient (+18 000 pts)\nUtile 12 000 pts ≈ 48 000 mérites\n[Inara](https://inara.cz/elite/starsystem/?search=Course)\n**Moyen terme**\n• **Lointain** (à consolider) — aucun soutien connu : Consolidé à 20 al ou Défendu à 30 al\n-# Emerit · données EDDN, publiques · envoi automatique",
+ "preview.approach": "<p><b>Emerit · BGS</b></p><p>⚠️ <b>BGS</b> · Maison : 1 rivale passée devant M.A. Faction Corp., 1 qui se rapproche</p><table cellspacing='0' cellpadding='6' width='100%' style='margin:6px 0'><tr><td width='4' bgcolor='#ef9f27'></td><td><p style='margin:0 0 4px 0'><b>Maison · 1 rivale passée devant M.A. Faction Corp., 1 qui se rapproche</b></p><p style='margin:0 0 4px 0'><b>Conflit proche</b> · nouvelle alerte<br>M.A. Faction Corp. 40,0 % (contrôle), −5,0 pts en 2 j<br>• Autre 37,0 % (+3,0 pts en 2 j) : passée devant de 1,0 pts, à égalité dans ≈ 19 h au même rythme<br>• Rivale (Empire, Société clientéliste) 37,0 % (+3,0 pts en 2 j) : à 3,0 pts, à égalité dans ≈ 19 h au même rythme<br>Le contrôle est en jeu : un conflit (élection entre deux factions Corporation, guerre sinon) éclate quand deux factions se rejoignent.</p><p style='margin:4px 0 0 0'><b>Factions</b><br><pre style=\"margin:2px 0\">›M.A. Faction Corp.     Ind.   40,0%  -3,0\n Rivale                 Emp.   37,0%  +2,0\n Tierce                 Féd.   23,0%  +1,0\n</pre></p><p style='margin:4px 0 0 0'><b>Que faire</b><br>• Aider M.A. Faction Corp. ici avant le tick local : ses missions, le commerce rentable et les données d&#x27;exploration à ses stations, ses primes.<br>• Jamais de missions échouées ni de meurtres de ses vaisseaux.</p><p style='margin:6px 0 0 0; color:#8a94a6'>Emerit · données EDDN, publiques · envoi automatique</p></td></tr></table>",
+ "preview.report": "<p><b>Emerit · Powerplay</b></p><table cellspacing='0' cellpadding='6' width='100%' style='margin:6px 0'><tr><td width='4' bgcolor='#534ab7'></td><td><p style='margin:0 0 4px 0'><b>📌 Arissa Lavigny-Duval · rapport du cycle 2960</b></p><p style='margin:0 0 4px 0'>Semaine du 24/09 au 01/10 · tick Powerplay dans 43 h (01/10 09:00)<br>Mis à jour à l'instant, puis toutes les 3 h<br>Territoire : 6 systèmes (2 Défendus, 1 Consolidés, 3 Exploités), 6 relevés depuis le tick<br>Depuis le tick : renforcement 0, déstabilisation réelle 17 800, érosion du tick 0 pts<br><b>2 à défendre</b> · <b>0 à vérifier sur place</b> · toute la puissance, déstabilisés sur 24 h : 1<br>Toute la puissance : 1 sous le plancher, 1 en chute projetée au tick<br>Acquisitions en jeu : 1 · acquises si l&#x27;avance tient : 1</p></td></tr></table><table cellspacing='0' cellpadding='6' width='100%' style='margin:6px 0'><tr><td width='4' bgcolor='#888780'></td><td><p style='margin:0 0 4px 0'><b>Au tick, si rien ne change</b></p><p style='margin:0 0 4px 0'>Aucun changement d&#x27;état projeté.</p></td></tr></table><table cellspacing='0' cellpadding='6' width='100%' style='margin:6px 0'><tr><td width='4' bgcolor='#e24b4a'></td><td><p style='margin:0 0 4px 0'><b>À défendre avant le tick (2)</b></p><p style='margin:4px 0 0 0'><b>Sous-Plancher · Consolidé, Arissa Lavigny-Duval</b><br>sous son plancher : descend en Exploité au tick<br>Marge −6 500 pts (−1,0 % de la bande) · Déstabilisation récente rien en 24 h<br><a href=\"https://inara.cz/elite/starsystem/?search=Sous-Plancher\">Inara</a></p><p style='margin:4px 0 0 0'><b>Fragile · Exploité, Arissa Lavigny-Duval</b><br>tombe dans 34 h au rythme des 24 h (déstabilisation nette 200 pts/h)<br>Marge +7 000 pts (2,0 % de la bande) · Déstabilisation récente 4 800 pts en 24 h, renforcement 0<br><a href=\"https://inara.cz/elite/starsystem/?search=Fragile\">Inara</a></p></td></tr></table><table cellspacing='0' cellpadding='6' width='100%' style='margin:6px 0'><tr><td width='4' bgcolor='#ef9f27'></td><td><p style='margin:0 0 4px 0'><b>À vérifier sur place (0)</b></p><p style='margin:0 0 4px 0'>Rien d&#x27;urgent.</p></td></tr></table><table cellspacing='0' cellpadding='6' width='100%' style='margin:6px 0'><tr><td width='4' bgcolor='#639922'></td><td><p style='margin:0 0 4px 0'><b>À faire tomber ce cycle (1)</b></p><p style='margin:4px 0 0 0'><b>Cible · Exploité, Jerome Archer</b><br>tombe au tick pour ≈ 211 pts de déstabilisation nette<br>Marge +210 pts (0,1 % de la bande) · Déstabilisation récente rien en 24 h (début estimé)<br><a href=\"https://inara.cz/elite/starsystem/?search=Cible\">Inara</a></p></td></tr></table><table cellspacing='0' cellpadding='6' width='100%' style='margin:6px 0'><tr><td width='4' bgcolor='#378add'></td><td><p style='margin:0 0 4px 0'><b>Acquisitions en jeu (1)</b></p><p style='margin:4px 0 0 0'><b>Course · Inoccupé, Arissa Lavigny-Duval</b><br>acquis au tick si l&#x27;avance tient (+18 000 pts)<br>Utile 12 000 pts ≈ 48 000 mérites<br><a href=\"https://inara.cz/elite/starsystem/?search=Course\">Inara</a></p></td></tr></table><table cellspacing='0' cellpadding='6' width='100%' style='margin:6px 0'><tr><td width='4' bgcolor='#888780'></td><td><p style='margin:0 0 4px 0'><b>Moyen terme</b></p><p style='margin:0 0 4px 0'>• <b>Lointain</b> (à consolider) — aucun soutien connu : Consolidé à 20 al ou Défendu à 30 al</p><p style='margin:6px 0 0 0; color:#8a94a6'>Emerit · données EDDN, publiques · envoi automatique</p></td></tr></table>",
+ "report.recap": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "content": "📊 **Rapport final de la semaine** (cycle 7, état au <t:1790683200:f>) : le rapport épinglé passe à la suivante.",
+  "embeds": [
+   {
+    "color": 5458615,
+    "description": "Semaine du 24/09 au 01/10 · tick Powerplay <t:1790838000:R> (<t:1790838000:f>)\nMis à jour <t:1790683200:R>, puis toutes les 3 h\nTerritoire : 6 systèmes (2 Défendus, 1 Consolidés, 3 Exploités), 6 relevés depuis le tick\nDepuis le tick : renforcement 0, déstabilisation réelle 17 800, érosion du tick 0 pts\n**2 à défendre** · **0 à vérifier sur place** · toute la puissance, déstabilisés sur 24 h : 1\nToute la puissance : 1 sous le plancher, 1 en chute projetée au tick\nAcquisitions en jeu : 1 · acquises si l'avance tient : 1",
+    "title": "📊 Arissa Lavigny-Duval · rapport du cycle 2960"
+   },
+   {
+    "color": 8947584,
+    "description": "Aucun changement d'état projeté.",
+    "title": "Au tick, si rien ne change"
+   },
+   {
+    "color": 14830410,
+    "fields": [
+     {
+      "inline": false,
+      "name": "Sous-Plancher · Consolidé, Arissa Lavigny-Duval",
+      "value": "sous son plancher : descend en Exploité au tick\nMarge −6 500 pts (−1,0 % de la bande) · Déstabilisation récente rien en 24 h\n[Inara](https://inara.cz/elite/starsystem/?search=Sous-Plancher)"
+     },
+     {
+      "inline": false,
+      "name": "Fragile · Exploité, Arissa Lavigny-Duval",
+      "value": "tombe dans 34 h au rythme des 24 h (déstabilisation nette 200 pts/h)\nMarge +7 000 pts (2,0 % de la bande) · Déstabilisation récente 4 800 pts en 24 h, renforcement 0\n[Inara](https://inara.cz/elite/starsystem/?search=Fragile)"
+     }
+    ],
+    "title": "À défendre avant le tick (2)"
+   },
+   {
+    "color": 15703847,
+    "description": "Rien d'urgent.",
+    "title": "À vérifier sur place (0)"
+   },
+   {
+    "color": 6527266,
+    "fields": [
+     {
+      "inline": false,
+      "name": "Cible · Exploité, Jerome Archer",
+      "value": "tombe au tick pour ≈ 211 pts de déstabilisation nette\nMarge +210 pts (0,1 % de la bande) · Déstabilisation récente rien en 24 h (début estimé)\n[Inara](https://inara.cz/elite/starsystem/?search=Cible)"
+     }
+    ],
+    "title": "À faire tomber ce cycle (1)"
+   },
+   {
+    "color": 3640029,
+    "fields": [
+     {
+      "inline": false,
+      "name": "Course · Inoccupé, Arissa Lavigny-Duval",
+      "value": "acquis au tick si l'avance tient (+18 000 pts)\nUtile 12 000 pts ≈ 48 000 mérites\n[Inara](https://inara.cz/elite/starsystem/?search=Course)"
+     }
+    ],
+    "title": "Acquisitions en jeu (1)"
+   },
+   {
+    "color": 8947584,
+    "description": "• **Lointain** (à consolider) — aucun soutien connu : Consolidé à 20 al ou Défendu à 30 al",
+    "footer": {
+     "text": "Emerit · données EDDN, publiques · envoi automatique"
+    },
+    "timestamp": "2026-09-29T12:00:00Z",
+    "title": "Moyen terme"
+   }
+  ],
+  "username": "Emerit · Powerplay"
+ },
+ "sent.0": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "content": "🚨 **À défendre** avant le tick <t:1790838000:R> : Sous-Plancher et Fragile",
+  "embeds": [
+   {
+    "color": 14830410,
+    "description": "**Critique** · Consolidé · Arissa Lavigny-Duval · nouvelle alerte\nMarge : −6 500 pts (−1,0 % de la bande)\nDéstabilisation récente : rien en 24 h\nAu tick : −6 500 pts au rythme des 24 h (renforcement net 0 pts/h)\nRenforcement utile : 6 500 pts ≈ 26 000 mérites",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %).\n• Il faut au moins 6 500 pts de renforcement net avant jeudi 07:00 UTC."
+     }
+    ],
+    "title": "Sous-Plancher · sous son plancher : descend en Exploité au tick",
+    "url": "https://inara.cz/elite/starsystem/?search=Sous-Plancher"
+   },
+   {
+    "color": 14830410,
+    "description": "**Critique** · Exploité · Arissa Lavigny-Duval · nouvelle alerte\nMarge : +7 000 pts (2,0 % de la bande)\nDéstabilisation récente : 4 800 pts en 24 h, renforcement 0\nAu tick : −1 800 pts au rythme des 24 h (déstabilisation nette 200 pts/h)\nRenforcement utile : 1 800 pts ≈ 4 680 mérites",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Renforcer : Chasse aux primes, Élimination de vaisseaux de puissance, Analyse de liaisons de données, Analyse de vaisseaux et de sillages (éthos de Arissa Lavigny-Duval, +50 %)."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques · envoi automatique"
+    },
+    "timestamp": "2026-09-29T12:00:00Z",
+    "title": "Fragile · tombe dans 34 h au rythme des 24 h (déstabilisation nette 200 pts/h)",
+    "url": "https://inara.cz/elite/starsystem/?search=Fragile"
+   }
+  ],
+  "username": "Emerit · Powerplay"
+ },
+ "sent.1": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "content": "⚠️ **BGS** · Maison : Rivale à 3,0 pts de M.A. Faction Corp., et elle se rapproche",
+  "embeds": [
+   {
+    "color": 15703847,
+    "description": "**Conflit proche** · nouvelle alerte\nM.A. Faction Corp. 40,0 % (contrôle), −5,0 pts en 2 j\n• Rivale (Empire, Société clientéliste) 37,0 % (+3,0 pts en 2 j) : à 3,0 pts, à égalité dans ≈ 19 h au même rythme\nLe contrôle est en jeu : un conflit (guerre) éclate quand deux factions se rejoignent.",
+    "fields": [
+     {
+      "inline": false,
+      "name": "Factions",
+      "value": "```\n›M.A. Faction Corp.     Ind.   40,0%  -3,0\n Rivale                 Emp.   37,0%  +2,0\n Tierce                 Féd.   23,0%  +1,0\n```"
+     },
+     {
+      "inline": false,
+      "name": "Que faire",
+      "value": "• Aider M.A. Faction Corp. ici avant le tick local : ses missions, le commerce rentable et les données d'exploration à ses stations, ses primes.\n• Jamais de missions échouées ni de meurtres de ses vaisseaux."
+     }
+    ],
+    "footer": {
+     "text": "Emerit · données EDDN, publiques · envoi automatique"
+    },
+    "timestamp": "2026-09-29T12:00:00Z",
+    "title": "Maison · Rivale à 3,0 pts",
+    "url": "https://inara.cz/elite/starsystem/?search=Maison"
+   }
+  ],
+  "username": "Emerit · BGS"
+ },
+ "sent.2": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 5458615,
+    "description": "Semaine du 24/09 au 01/10 · tick Powerplay <t:1790838000:R> (<t:1790838000:f>)\nMis à jour <t:1790683200:R>, puis toutes les 3 h\nTerritoire : 6 systèmes (2 Défendus, 1 Consolidés, 3 Exploités), 6 relevés depuis le tick\nDepuis le tick : renforcement 0, déstabilisation réelle 17 800, érosion du tick 0 pts\n**2 à défendre** · **0 à vérifier sur place** · toute la puissance, déstabilisés sur 24 h : 1\nToute la puissance : 1 sous le plancher, 1 en chute projetée au tick\nAcquisitions en jeu : 1 · acquises si l'avance tient : 1",
+    "title": "📌 Arissa Lavigny-Duval · rapport du cycle 2960"
+   },
+   {
+    "color": 8947584,
+    "description": "▼ **Sous-Plancher** (Consolidé) descend en Exploité\n▼ **Fragile** (Exploité) redevient inoccupé\n✚ **Course** (? de inoccupé) acquis par Arissa Lavigny-Duval",
+    "title": "Au tick, si rien ne change"
+   },
+   {
+    "color": 14830410,
+    "fields": [
+     {
+      "inline": false,
+      "name": "Sous-Plancher · Consolidé, Arissa Lavigny-Duval",
+      "value": "sous son plancher : descend en Exploité au tick\nMarge −6 500 pts (−1,0 % de la bande) · Déstabilisation récente rien en 24 h\n[Inara](https://inara.cz/elite/starsystem/?search=Sous-Plancher)"
+     },
+     {
+      "inline": false,
+      "name": "Fragile · Exploité, Arissa Lavigny-Duval",
+      "value": "tombe dans 34 h au rythme des 24 h (déstabilisation nette 200 pts/h)\nMarge +7 000 pts (2,0 % de la bande) · Déstabilisation récente 4 800 pts en 24 h, renforcement 0\n[Inara](https://inara.cz/elite/starsystem/?search=Fragile)"
+     }
+    ],
+    "title": "À défendre avant le tick (2)"
+   },
+   {
+    "color": 15703847,
+    "description": "Rien d'urgent.",
+    "title": "À vérifier sur place (0)"
+   },
+   {
+    "color": 6527266,
+    "fields": [
+     {
+      "inline": false,
+      "name": "Cible · Exploité, Jerome Archer",
+      "value": "tombe au tick pour ≈ 211 pts de déstabilisation nette\nMarge +210 pts (0,1 % de la bande) · Déstabilisation récente rien en 24 h (début estimé)\n[Inara](https://inara.cz/elite/starsystem/?search=Cible)"
+     }
+    ],
+    "title": "À faire tomber ce cycle (1)"
+   },
+   {
+    "color": 3640029,
+    "fields": [
+     {
+      "inline": false,
+      "name": "Course · Inoccupé, Arissa Lavigny-Duval",
+      "value": "acquis au tick si l'avance tient (+18 000 pts)\nUtile 12 000 pts ≈ 48 000 mérites\n[Inara](https://inara.cz/elite/starsystem/?search=Course)"
+     }
+    ],
+    "title": "Acquisitions en jeu (1)"
+   },
+   {
+    "color": 8947584,
+    "description": "• **Lointain** (à consolider) — aucun soutien connu : Consolidé à 20 al ou Défendu à 30 al",
+    "footer": {
+     "text": "Emerit · données EDDN, publiques · envoi automatique"
+    },
+    "timestamp": "2026-09-29T12:00:00Z",
+    "title": "Moyen terme"
+   }
+  ],
+  "username": "Emerit · Powerplay"
+ },
+ "sent.3": {
+  "allowed_mentions": {
+   "parse": []
+  },
+  "embeds": [
+   {
+    "color": 1941109,
+    "description": "Semaine du 24/09 au 01/10 · mis à jour <t:1790683200:R>, puis toutes les 6 h\n4 systèmes · **1 contrôlés** · 1 conflit(s) en cours (1–3 jours) · 0 en attente\nProches de la retraite : 1 · sources d'expansion : 0 · influence moyenne 29,8 %",
+    "title": "📌 M.A. Faction Corp. · rapport de la semaine · Indépendants, Corporation"
+   },
+   {
+    "color": 1941109,
+    "description": "```\n  Inf.  Écart   7 j  Tick  Système\n› 40,0   +3,0  −5,0     -  Maison\n  44,0   −1,0  +0,0     -  Front\n  33,0   −7,0     -     -  Fragile\n   2,0  −58,0     -     -  Minuscule\n```\n*› contrôlé · écart : avance sur la deuxième, ou retard sur le contrôleur · 7 j : variation · tick : début de la fenêtre du tick BGS, en heure UTC du jeu (la liste suivante la donne à ton heure)*",
+    "title": "Ses systèmes (4)"
+   },
+   {
+    "color": 1941109,
+    "description": "Aucune heure de tick connue pour l'instant : il faut plusieurs relevés d'un système, à des jours différents, pour la situer.",
+    "title": "Prochains ticks BGS"
+   },
+   {
+    "color": 15703847,
+    "fields": [
+     {
+      "inline": false,
+      "name": "Maison · Rivale à 3,0 pts de M.A. Faction Corp., et elle se rapproche",
+      "value": "• Rivale à 3,0 pts (écart +11,0 pts → +3,0 pts en 2 j)"
+     }
+    ],
+    "title": "Rivales qui se rapprochent (1)"
+   },
+   {
+    "color": 15703847,
+    "fields": [
+     {
+      "inline": false,
+      "name": "Front · M.A. Faction Corp. 2e",
+      "value": "guerre contre Pirates : 1–3 (en cours)\nInfluence 44,0 %, 2e · Contrôleur Pirates 45,0 %\nGuerre en cours contre Pirates, 1 jour(s) gagné(s) contre 3 ; premier à quatre jours. En jeu pour M.A. Faction Corp. : Port M.A.. À gagner : Nid.\n[Inara](https://inara.cz/elite/starsystem/?search=Front)"
+     },
+     {
+      "inline": false,
+      "name": "Minuscule · M.A. Faction Corp. 3e",
+      "value": "retraite : 2,0 % d'influence\nInfluence 2,0 %, 3e · Contrôleur Tierce 60,0 %\nSous 2,5 % une faction non native se retire après six jours ; le cinquième jour actif est celui où il faut tout rendre (sauf système d'origine, ou trois factions ou moins).\n[Inara](https://inara.cz/elite/starsystem/?search=Minuscule)"
+     },
+     {
+      "inline": false,
+      "name": "Maison · M.A. Faction Corp., Défendu",
+      "value": "−3,0 pts au dernier tick\nInfluence 40,0 %, contrôleur · 2e Rivale 37,0 %\nContrôle avec +3,0 pts d'avance sur Rivale (Empire, Société clientéliste) ; objectif +15,0 pts ou plus, avec une faction amie en deuxième place ; un conflit serait une guerre.\n[Inara](https://inara.cz/elite/starsystem/?search=Maison)"
+     }
+    ],
+    "title": "Urgences BGS (3)"
+   },
+   {
+    "color": 8947584,
+    "description": "• **Fragile** — contrôle à portée : +7,0 pts derrière Autre",
+    "footer": {
+     "text": "Emerit · données EDDN, publiques · envoi automatique"
+    },
+    "timestamp": "2026-09-29T12:00:00Z",
+    "title": "À consolider, à conquérir (1)"
+   }
+  ],
+  "username": "Emerit · BGS"
+ }
+}

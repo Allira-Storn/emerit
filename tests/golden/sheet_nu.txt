@@ -1,0 +1,55 @@
+FICHE D'ESSAI : Nu
+Statut : à confirmer sur place ; pas de score
+À confirmer sur place : stations et pads (`emerit enrich`) ; absence de Porte-vaisseaux de forteresse (scan FSS sur place)
+Powerplay : Zemina Torval / Défendu, il y a 1 h ; cycle courant 2958
+Effet : Déstabilisation contre Zemina Torval, bonus +15%, vulnérable à la vente de minerai ×1,5 ; front à 0 AL (Chez Moi, Consolidé) ; pénalités de déstabilisation SSP / BFP non relevées (panneau Powerplay en jeu, puis formulaire de l'écran Ici)
+Taux : ×0,75 ici (estimé) ; au mieux ×1,50 : Zemina Torval en SSP et BFP standard (×1,83 dans la ⌖ cible Powerplay de ta puissance), soit 50% du mieux possible
+Système : population ?
+Distance : inconnue (départ Kamadhenu)
+Porte-vaisseaux de forteresse : inconnu, aucune vérification sur place
+Notes : aucune station connue ; RES non observé : aucun bonus de fragments connu ici, le minage reste possible
+
+Où miner : anneaux, hotspots, RES
+  Anneaux : inconnus (scan du système sur place, ou `emerit enrich`)
+  RES : aucun signal ni liste ne l'atteste ; anneau du RES non identifié : le drop depuis la supercroisière l'enregistre
+
+Où vendre ce qui est ici
+  Aucun ordre exploitable connu : rien à retenir pour l'évaluation.
+  Aucune station connue (`emerit enrich`).
+
+Score : mérites par heure
+  Activité                    Mérites/h  Conf.  D'où vient le chiffre
+  --------------------------  ---------  -----  ------------------------------------------------------------------
+  Vente de ressources minées  -          -      chaîne complète du minage : débit, panier, prix du jour, pénalités
+  pas de score : il faut un prix retenu et un débit mesuré ou une règle de débit
+  Facteur        Valeur           Source
+  -------------  ---------------  -------------------------------------------------------------------------------------------------------------------------------------
+  débit          inconnu          aucune session au laser mesurée, pas de débit par défaut
+  valeur         inconnu          aucun prix utilisable
+  effet          déstabilisation  bonus +15% de ta puissance
+  vulnérabilité  ×1,5             La liste communautaire indique que Zemina Torval est vulnérable à la vente de minerai. Des ventes observées confirment le facteur.
+  pénalités      ×0.5             fichier de règles ; pénalités non relevées (SSP, BFP) : comptées au niveau supposé SSP standard / BFP très élevée (fichier de règles)
+
+Règles retenues ici
+  Règle                      Valeur retenue                                              D'où elle vient
+  -------------------------  ----------------------------------------------------------  -------------------------------------------------------------------------------------------------------------------------------------
+  Activité retenue           Vente de ressources minées : non chiffrée                   chaîne complète du minage : débit, panier, prix du jour, pénalités
+  Effet Powerplay            déstabilisation +15%                                        fichier de règles
+  Vulnérabilité de la cible  ×1,5                                                        Zemina Torval est vulnérable à la vente de minerai (liste communautaire), mesuré par l'auteur d'Emerit
+  Pénalités du système       ×0,5                                                        fichier de règles ; pénalités non relevées (SSP, BFP) : comptées au niveau supposé SSP standard / BFP très élevée (fichier de règles)
+  Minerai                    extrait et vendu dans ce système                            règle du jeu, mesurée par l'auteur d'Emerit
+  Tonnes sans mérite         raffinage à quai, soute pleine, reprise de porte-vaisseaux  mesuré par l'auteur d'Emerit
+  Les facteurs cités sont ceux de l'activité retenue ; le détail complet des activités et des modificateurs est dans l'écran Règles.
+
+Tes sessions ici
+  aucun
+
+À faire sur place
+  Pour lever « à confirmer sur place » :
+  [ ] stations et pads (`emerit enrich`)
+  [ ] absence de Porte-vaisseaux de forteresse (scan FSS sur place)
+  Routine :
+  [ ] honk FSS à l'arrivée et rester au moins 5 min dans le système
+  [ ] rejoindre le RES depuis la supercroisière (le drop enregistre le niveau et l'anneau)
+  [ ] prospecter et noter la teneur en la marchandise visée
+  [ ] vendre à la station retenue ; les mérites lus après la vente donnent les mérites par tonne

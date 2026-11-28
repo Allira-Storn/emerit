@@ -1,0 +1,51 @@
+FICHE D'ESSAI : Chez Moi
+Statut : à confirmer sur place ; pas de score
+À confirmer sur place : mérites du renforcement jamais mesurés : relever ceux de ta première vente de minerai ici ; stations et pads (`emerit enrich`)
+Powerplay : Arissa Lavigny-Duval / Consolidé, il y a 1 h ; cycle courant 2958
+Effet : renforcement de Arissa Lavigny-Duval, minerai extrait et vendu ici, bonus -35% ; front à 0 AL (Chez Moi, Consolidé) ; pénalités de déstabilisation : sans objet ici (renforcement)
+Système : population ?
+Distance : inconnue (départ Kamadhenu)
+Porte-vaisseaux de forteresse : sans objet hors Défendu (aucun ne s'y déploie)
+Notes : système de ta puissance : renforcement, minerai extrait et vendu ici (-35% de mérites, valeur du fichier de règles) ; aucune station connue ; RES non observé : aucun bonus de fragments connu ici, le minage reste possible
+
+Où miner : anneaux, hotspots, RES
+  Anneaux : inconnus (scan du système sur place, ou `emerit enrich`)
+  RES : aucun signal ni liste ne l'atteste ; anneau du RES non identifié : le drop depuis la supercroisière l'enregistre
+
+Où vendre ce qui est ici
+  Aucun ordre exploitable connu : rien à retenir pour l'évaluation.
+  Aucune station connue (`emerit enrich`).
+
+Score : mérites par heure
+  Activité                    Mérites/h  Conf.  D'où vient le chiffre
+  --------------------------  ---------  -----  ------------------------------------------------------------------
+  Vente de ressources minées  -          -      chaîne complète du minage : débit, panier, prix du jour, pénalités
+  pas de score : il faut un prix retenu et un débit mesuré ou une règle de débit
+  Facteur    Valeur        Source
+  ---------  ------------  --------------------------------------------------------------------------------
+  débit      inconnu       aucune session au laser mesurée, pas de débit par défaut
+  valeur     inconnu       aucun prix utilisable
+  effet      renforcement  bonus -35% de ta puissance
+  pénalités  ×1            fichier de règles ; pénalités de déstabilisation : sans objet ici (renforcement)
+
+Règles retenues ici
+  Règle                         Valeur retenue                                              D'où elle vient
+  ----------------------------  ----------------------------------------------------------  --------------------------------------------------------------------------------
+  Activité retenue              Vente de ressources minées : non chiffrée                   chaîne complète du minage : débit, panier, prix du jour, pénalités
+  Effet Powerplay               renforcement -35%                                           fichier de règles (fiche SOTL), jamais mesuré chez toi
+  Pénalités de déstabilisation  sans objet ici                                              fichier de règles ; pénalités de déstabilisation : sans objet ici (renforcement)
+  Minerai                       extrait et vendu dans ce système                            règle du jeu, mesurée par l'auteur d'Emerit
+  Tonnes sans mérite            raffinage à quai, soute pleine, reprise de porte-vaisseaux  mesuré par l'auteur d'Emerit
+  Les facteurs cités sont ceux de l'activité retenue ; le détail complet des activités et des modificateurs est dans l'écran Règles.
+
+Tes sessions ici
+  aucun
+
+À faire sur place
+  Pour lever « à confirmer sur place » :
+  [ ] mérites du renforcement jamais mesurés : relever ceux de ta première vente de minerai ici
+  [ ] stations et pads (`emerit enrich`)
+  Routine :
+  [ ] rejoindre le RES depuis la supercroisière (le drop enregistre le niveau et l'anneau)
+  [ ] prospecter et noter la teneur en la marchandise visée
+  [ ] vendre à la station retenue ; les mérites lus après la vente donnent les mérites par tonne

@@ -1,0 +1,112 @@
+# Changelog
+
+All notable changes to Emerit are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+and the project uses [semantic versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- First launch can install a local starter catalogue from its manifest, including offline. A cancelled file picker keeps the current setup choices.
+
+- The Windows companion reads Elite Dangerous journals and receives public galaxy observations. A local SQLite database
+  keeps the player's visits, fleet, mining sessions, sales and merits. The app can also start offline.
+- The Here screen follows the current system. Pinned system sheets show available activities, mining estimates,
+  Powerplay and BGS conditions, session measurements, ground sites and markets.
+- Destinations compares ways to earn merits. Each system has one row showing the best eligible ship. The sheet gives
+  the figures for the other eligible ships, including hold size, landing-pad requirements and extraction methods.
+- Mining estimates account for extraction, travel, sales, cargo composition and measured returns. For a ground deposit
+  with an unknown placement limit, the sheet displays a range. A saved placement measurement supersedes the estimate.
+- Strategy tracks systems, factions, conflicts and squadron targets. Recap reports the player's Powerplay and faction
+  work over the selected period. Mining sessions relate extraction and eligible cargo to recorded sales.
+- The Rules screen documents payment laws, measured yields, their sources and their limits. Collection shows which
+  public data and local observations contributed to the advice.
+- Interface language and game terms can be selected separately. The Windows installer, portable build and command-line
+  tools are supported by the same data model. [Installation and usage](README.md).
+- Discord previews let the player send a public report or one part of their signed personal recap to the selected
+  destination. Automatic public alerts and weekly reports can be enabled separately in Settings.
+
+### Changed
+
+- Destinations compares mining buyers without formatting the discarded equipment and Rhino cycle descriptions. The selected sale keeps its complete evidence and the same merit estimate.
+
+- A destination ranking reuses identical penalty calculations within that run. A new ranking or a different calibration computes its own factors.
+
+
+- The companion follows the system text size in open system sheets, Strategy cards, charts and the search bar.
+  Chart labels and controls reserve space for the larger text when the window is used on half a screen.
+- Destinations reuses matching mining and travel estimates while comparing the ships and sites for one system.
+  Local mining measurements still contribute separately for each site and loadout.
+
+- The Rules screen explains which journal observations support the specialist activity rules. The source notes give
+  sample sizes and comparison conditions in the interface language. Measured rows use the current profile’s own
+  systems and rewards.
+
+- The Rules screen shows each activity’s description, location requirements and payment conditions in the selected
+  interface language. The exobiology entry explains how the Vista Genomics First Logged bonus contributes to merits.
+- Opening another system sheet reuses completed combat history when the same journal events still fall within
+  the period. Each sheet shows its own encounters, rewards and coverage as of the time it was opened.
+- The bundled rules describe the samples behind merit rates, market sales and mining estimates. They distinguish
+  journal measurements from community reports and show which conditions still need verification.
+- The starter database can combine the public galaxy catalogue with recent publicly corroborated observations of
+  markets, powers, factions and rings. It keeps one current quote per port and commodity. First launch shows progress
+  and explains how to continue if the download fails.
+  A complete public faction list keeps its date, controller and economy after installation. Older reports cannot
+  assign control to a faction excluded by that list or replace its recorded economy.
+- The asteroid mining table credits its redistributable sources. Prospect counts and observations by tool help distinguish
+  deposits that a loadout can work. [Data sources and licences](DATA_SOURCES.md).
+- Laser mining uses output from confirmed laser equipment. Sales of identifiable laser cargo can inform the cargo
+  mix. Timing a laser loop requires a mining interval attributable to the laser. [Mining evidence](docs/merit-rules.md).
+- The Markets tab starts with the last direct bid. A later observed faction-state change, or a comparable fresher
+  market in the same system, can support a conditional estimate. The tab shows the buyer, measured bid, expected bid
+  and observation dates. Sell here opens in descending order.
+- Surface laser mining requires a compatible ring. An incomplete hotspot survey leaves a check in the sheet.
+  A complete survey ruling out the relevant hotspot removes that option from the mining choices.
+- System sheets reuse previously loaded advice when the player returns. The background ranking gives an open sheet
+  time to complete and keeps the last admitted Destinations table available during a recalculation.
+
+### Fixed
+
+- Discord settings keep the time and outcome of the last manual share to each connected channel during the session, including sends whose preview was closed. A queued share stops if the player profile changes before dispatch.
+
+- Returning to My measurements can reuse the dated combat summary when the passage history alone exceeds the sheet cache capacity. The full combat report remains available in Rules.
+
+- Empty departure, power and ship selectors use a clearer hint in both Windows themes.
+
+- Settings sends a channel test only to the link and language shown when you clicked. Two channels can be tested independently, and a second click on a pending test cannot send it again.
+
+- The acquisition formula date, ring-switch threshold and Powerplay percentages follow the interface language in system sheets and Rules.
+
+- Collection results show market orders, journal events and systems in the interface language, including grouped counts.
+
+- Ring and hotspot choices for RES notes distinguish surveyed, unexamined and partially surveyed rings in the interface language. A sheet error shows its translated reason in both the banner and the detail. Settings identify built-in rules in the interface language. Unknown-system and update errors keep their specific reasons in both languages.
+
+- The Rules screen shows credit donations and cartography in the interface language, with the measured donation per million credits, the per-system rounding rule and the sources of the reference observations.
+- The Rules screen uses the configured collection window for Powerplay hauling and shows the hourly quota limit. Observed hand-ins, access restrictions and their sources follow the selected interface language.
+
+- The Rules screen recognizes the same rare commodity across ports and includes its sales at any markup. Each sale retains its own price, merits and dated market evidence.
+- The Rules screen explains high-profit sales using the markup on the average purchase price and shows how cargo, stock, sale price and travel time determine the best market-flooding route in both interface languages.
+
+- The mining activity details show the extraction and cargo rules loaded for each origin. Formulas, support ranges, limpet requirements and matched sales follow the interface language.
+- The Rules screen now explains bounty payouts, Power ship kills, crimes and holoscreens in the selected interface language. Site and activity names retain the selected game terminology. The overview and detail retain fractional credits per merit.
+
+- The local diagnostic timeline records when a waiting collector requested and acquired its database write lock.
+
+- Mining sheets distinguish the observed sale from a support system from the estimated range and the unverified payout for locally mined ore. The carrier sale advice follows the loaded rules.
+
+- Destinations keeps its published ranking when Spansh returns no data. A background lookup that finds no system dump moves on to the next ranked system. An opened sheet keeps its priority.
+- Closing a Recap window cancels the pending resize of its personal report, including when the report has just arrived.
+
+- Rare-goods history keeps a purchase linked to its sale when the same ship collects or delivers other, identified
+  Powerplay cargo and the recorded hold totals agree. A nearby Powerplay delivery remains a separate possible
+  source of merits. The measured hourly rate uses cycles with an attributable payment.
+
+- A system sheet selects one complete faction roster when sources disagree at the same time. Partial observations
+  can still confirm individual factions, and conflicting faction states remain available to the market estimate.
+
+- Updated BGS instructions reach the What to do tab when returning to a pinned system. The local navigation log records
+  the start of each visit, the first data shown and the completion of each requested view.
+- The personal recap in a system sheet rolls over at local midnight and the weekly Powerplay tick. A gain recorded
+  before the first known location has a translated location label in the recap and its personal-report preview.
+- Powerplay evidence on the Here and Recap screens uses the selected language for counters, rates and dates, including
+  intervals that cross midnight. Recording a resource extraction site confirms a hotspot overlap when one was entered.

@@ -1,0 +1,1848 @@
+# Règles de jeu d'Emerit. Toute modification est un diff auditable ; les valeurs marquées « community »
+# sont des connaissances communautaires à confirmer par les observations (MiningRefined, ventes).
+schema_version = 1
+reference_date = "2026-09-14"
+
+[powerplay]
+activity_targets_source = "Conditions de cible d’après « Powerplay 2.0 Activities » de Nowski (17 décembre 2025) et la carte des activités d’Ian Doncaster, consultées le 22 septembre 2026."
+# Ligne de front : états d'un système de ta puissance qui la définissent. Source : wiki Elite Dangerous,
+# page « Powerplay », section des facteurs de difficulté, lue le 16 septembre 2026 : « How far away from the
+# power's frontline (nearest fortified or stronghold system) ». Un système Exploited ne fait donc pas front.
+# Use distance to the friendly frontline to estimate BFP when a direct reading is unavailable. The observed
+# distance bands are indicative.
+frontline_states = ["Fortified", "Stronghold"]
+# Estimate control points for each eligible award, rounding down separately. Vulnerability affects both merits
+# and points. Squadron and daily focus bonuses affect merits only. This distinction was checked across 16
+# observation intervals.
+merits_per_control_point = 4.6
+# États dans lesquels un système contrôlé par une autre puissance est une cible d'Undermining.
+hostile_states = ["Exploited", "Fortified", "Stronghold"]
+
+# Capitales des puissances : exclues des cibles d'Undermining et de Reinforcement (spécification §5).
+# Liste communautaire des sièges Powerplay ; à vérifier en jeu avant de s'y fier.
+[powerplay.headquarters]
+"Arissa Lavigny-Duval" = "Kamadhenu"
+"Aisling Duval" = "Cubeo"
+"Archon Delaine" = "Harma"
+"Denton Patreus" = "Eotienses"
+"Edmund Mahon" = "Gateway"
+"Felicia Winters" = "Rhea"
+"Jerome Archer" = "Nanomam"
+"Li Yong-Rui" = "Lembava"
+"Nakato Kaine" = "Tionisla"
+"Pranav Antal" = "Polevnic"
+"Yuri Grom" = "Clayakarma"
+"Zemina Torval" = "Synteini"
+
+[stronghold_carrier]
+# Identify a power-owned megaship from its native signal and localised name. Exclude ordinary stations, player
+# fleet carriers and squadron carriers. A direct sighting takes precedence over the Stronghold-only assumption
+# used when checking absence.
+only_in_stronghold = true
+# Un carrier forteresse hostile connu (celui d'une autre puissance, dans un système qu'elle tient) annule la sape
+# activité par activité, pas le système entier : « dans un système qui en a un, les undermining habituels et les
+# vulnérabilités sont bloqués ; restent actifs les Power Kills et le holo-hacking, contre toute puissance, et le
+# bounty hunting contre Delaine seulement » (fil « Powerplay 2.0 Activities » de Nowski, forums Frontier, lu le
+# 22 septembre 2026 ; nullification −100 % sur les CP et les mérites, refcard SOTL). Les activités qui y résistent
+# portent `stronghold_carrier = "works"` au catalogue ; les autres y sont annulées. Le carrier de ta propre
+# puissance, dans un de tes Strongholds, ne touche pas à ton renforcement. `false` couperait la règle.
+exclude_when_present = true
+# Placement can persist while a system is a Stronghold. Reassignment may occur at the weekly tick. Historical
+# counts inform the expected share. The same-power spacing rule has observed exceptions.
+min_spacing_ly = 30.0
+stronghold_share = 0.25
+
+# Availability by ring and the existence of named hotspots come from the attributed
+# wiki edition in asteroid_mining.toml. The non-core column groups three tools.
+# Tool-specific evidence below identifies only the confirmed individual methods.
+# Laser: positive Materials readings in the bundled prospecting aggregates, with
+# the rocky list corroborated at https://www.reddit.com/r/EliteMiners/wiki/mininglocations/
+# Sub-surface tritium: https://edmining.com/elite-dangerous-mining-mechanics/
+# Sub-surface diamonds at the icy ring of Kirre’s Icebox:
+# https://inara.cz/elite/logbook/48123/ and https://www.reddit.com/r/EliteMiners/comments/h17do9/
+# Abrasion tritium: https://www.reddit.com/r/EliteMiners/comments/1avliye/
+# Osmium deposits: https://steamcommunity.com/app/359320/discussions/0/3198119216807576004/
+# Surface platinum during laser extraction: https://steamcommunity.com/app/359320/discussions/0/3812910027106495069/
+# The laser extraction identifies the metallic class. Evidence reviewed 2026-11-27. The remaining grouped deposits are possibilities.
+[mining.method_evidence.rocky]
+laser = ["bauxite", "cobalt", "coltan", "gallite", "indite", "lepidolite", "rutile", "samarium", "uraninite"]
+[mining.method_evidence.metal_rich]
+laser = ["bertrandite", "coltan", "gallite", "gold", "indite", "lepidolite", "osmium", "praseodymium", "samarium", "silver", "uraninite"]
+abrasion = ["osmium"]
+subsurface = ["osmium"]
+[mining.method_evidence.metallic]
+laser = ["bertrandite", "gallite", "gold", "indite", "osmium", "painite", "palladium", "platinum", "praseodymium", "samarium", "silver"]
+abrasion = ["osmium", "platinum"]
+subsurface = ["osmium"]
+[mining.method_evidence.icy]
+laser = ["bromellite", "hydrogenperoxide", "liquidoxygen", "lithiumhydroxide", "lowtemperaturediamond", "methaneclathrate", "methanolmonohydratecrystals", "tritium", "water"]
+abrasion = ["tritium"]
+subsurface = ["lowtemperaturediamond", "tritium"]
+
+# The Wiki lists this core class. The separate miners' location table disagrees.
+[mining.disputed_methods.rocky]
+core = ["rhodplumsite"]
+
+# Haematite is absent from the wiki table. Positive prospect readings document it at the laser.
+[mining.asteroid.haematite]
+rocky = ["laser", "abrasion", "subsurface"]
+unverified = { rocky = ["abrasion", "subsurface"] }
+
+# Minage planétaire au Rhino (mise à jour 4.4.1.0 du 2 septembre 2026) : marchandises par type de corps posable.
+# Source : liste des hotspots de surface publiée par Connor11223 sur les forums Frontier le 4 septembre 2026,
+# reprise par le wiki Elite Dangerous (page « Miner »), lue le 15 septembre 2026. Types de corps : hmc (haute
+# teneur en métaux), metal_rich, rocky, rocky_ice, icy.
+# Body class indicates compatibility. Individual deposits and yields require separate evidence.
+[mining.planetary]
+helium = ["hmc", "metal_rich", "rocky", "rocky_ice"]
+helium3 = ["icy"]
+tritium = ["icy"]
+water = ["rocky_ice", "icy"]
+iridium = ["hmc", "metal_rich", "rocky"]
+platinum = ["hmc", "metal_rich", "rocky"]
+palladium = ["hmc", "metal_rich", "rocky", "rocky_ice"]
+gold = ["hmc", "metal_rich", "rocky"]
+osmium = ["hmc", "metal_rich", "rocky"]
+silver = ["hmc", "metal_rich", "rocky"]
+samarium = ["hmc", "metal_rich", "rocky"]
+tantalum = ["hmc", "metal_rich", "rocky"]
+thorium = ["hmc", "metal_rich", "rocky"]
+uranium = ["hmc", "metal_rich", "rocky"]
+titanium = ["hmc", "metal_rich", "rocky"]
+lithium = ["hmc", "metal_rich", "rocky"]
+copper = ["hmc", "metal_rich", "rocky", "rocky_ice"]
+thortveitite = ["rocky"]
+periclasedunite = ["rocky"]
+monazite = ["rocky"]
+rhodplumsite = ["hmc", "rocky"]
+diamond = ["hmc", "metal_rich", "rocky"]
+alexandrite = ["rocky"]
+sapphire = ["hmc", "metal_rich", "rocky"]
+ruby = ["hmc", "metal_rich", "rocky"]
+grandidierite = ["rocky"]
+serendibite = ["rocky"]
+bastnasite = ["rocky"]
+lowtemperaturediamond = ["rocky", "rocky_ice", "icy"]
+quartzpyroxenite = ["rocky"]
+deuterium = ["rocky", "rocky_ice", "icy"]
+magnesite = ["rocky"]
+olivine = ["rocky", "rocky_ice"]
+jadeite = ["rocky"]
+uraninite = ["rocky"]
+haematite = ["hmc", "metal_rich", "rocky", "rocky_ice"]
+methanolmonohydratecrystals = ["rocky_ice", "icy"]
+
+# Outils de coupe du minage : ce que la communauté publie de leur rendement. Sert à ne comparer que des débits
+# obtenus avec le même outillage et à signaler les combinaisons contre-productives ; leur nom est un terme du jeu
+# (data/game_terms.toml, famille `mining_tool`), chaque outil garde ici sa table, même vide. Le débit du score reste
+# mesuré sur tes sessions, jamais déduit de ces nombres. `method` : la méthode de la table des astéroïdes que l'outil
+# permet (laser, abrasion, sous-surface, cœur) ; elle dit ce que ton dernier vaisseau de minage sait faire, à côté
+# des méthodes réglées dans « Ce que j'évalue » (D195).
+# The Volley Repeater cuts surface minerals. Seismic charges open cores.
+# Source : wiki Elite Dangerous, pages « Mining Volley Repeater », « Mining Laser », « Abrasion Blaster »,
+# lues le 16 septembre 2026. La salve est arrivée avec le Type-11 Prospector (mise à jour 4.2.1.0 du
+# 29 septembre 2025). Frontier added the Anaconda Mk II on 20 October 2026:
+# https://www.elitedangerous.com/news/updates/4-4-2-0
+[mining.tools.miningtoolv2]
+# Tonnes de « fragments de dépôt » en plus par astéroïde miné, réparties selon les proportions du caillou :
+# c'est ce bonus forfaitaire qui explique l'écart de rendement avec un laser, pas une vitesse de coupe.
+bonus_tons = 10.0
+fragments_per_minute = 46.0
+compatible_ships = ["lakonminer", "anacondamkii"]
+method = "laser"
+# Combinée à un laser minier, la salve perd son bonus de fragments et le total du caillou baisse.
+conflicts = ["laser"]
+
+[mining.tools.laser]
+fragments_per_minute = 25.1
+method = "laser"
+
+# Physical hull sizes. EDCD FDevIDs shipyard symbols and in-game outfitting
+# cross-checked against Almanac-Core data/ships/ships.jsonc (20 November 2026).
+[mining.hull_pads]
+S = ["adder", "cobramkiii", "cobramkiv", "cobramkv", "diamondback", "diamondbackxl", "dolphin", "eagle", "empire_courier", "empire_eagle", "hauler", "sidewinder", "smallcombat01_nx", "viper", "viper_mkiv", "vulture"]
+M = ["asp", "asp_scout", "corsair", "federation_dropship", "federation_dropship_mkii", "federation_gunship", "ferdelance", "independant_trader", "krait_light", "krait_mkii", "lakonminer", "mamba", "mandalay", "mediumtransport01", "python", "python_nx", "pythonnx", "type6", "type8", "typex", "typex_2", "typex_3"]
+L = ["anaconda", "anacondamkii", "belugaliner", "cutter", "empire_trader", "explorer_nx", "federation_corvette", "orca", "panthermkii", "type7", "type9", "type9_military", "type10"]
+
+# Comparable proposed fits, not installed equipment or throughput multipliers.
+# The Panther has four medium and two large mounts. Model a pair of medium
+# lasers. For other known hulls a single small laser fits a standard hardpoint.
+[mining.refits]
+lakonminer = { miningtoolv2_large = 1 }
+anacondamkii = { miningtoolv2_large = 1 }
+panthermkii = { laser_medium = 2 }
+default = { laser_small = 1 }
+
+# A fitted large vehicle hangar can carry a Rhino. It does not prove which
+# vehicle is loaded. The journal's ordinary planetary vehicle bay cannot.
+[mining.vehicle_hangars]
+mev_rhino = ["int_largebuggybay_", "int_mkiilargebuggybay_"]
+
+[mining.tools.abrasion]
+method = "abrasion"
+
+[mining.tools.subsurface]
+method = "subsurface"
+
+[mining.tools.seismic]
+method = "core"
+
+# Each limpet occupies one tonne. Basic limpet synthesis normally produces four for ten iron and ten nickel.
+# Cargo snapshots can include other changes. Rearm or Restock identifies limpet suppliers. Estimate consumption
+# from commodity-matched loops, then from the player's session median. Include synthesis or a restock detour
+# when needed.
+[mining.drones]
+drone_tons = 1
+synthesis_yield = { "Limpet Basic" = 4 }
+synthesis_recipe = "Limpet Basic"
+synthesis_materials = { iron = 10, nickel = 10 }
+rearm_services = ["rearm", "restock"]
+# Use a conservative flight-time window for collectors launched before reconnecting. The journal does not
+# identify survivors. The community lifetime estimate varies by controller class and remains unverified.
+reconnect_flight_seconds = 300
+source = "Achats, synthèses, reconnexions, ventes et largages de drones comparés dans les journaux du jeu. Vérification du 4 octobre 2026."
+
+# LaunchSRV and DockSRV bound a sortie. MiningRefined bursts identify harvests and CargoTransfer records
+# transfers. The journal does not record rig deployment. Infer active rigs from the mean interval between full
+# harvests, excluding pauses longer than one cycle. Add setup and return time once per loop.
+# Sources : edfieldmanual.com, « Surface Mining with the Rhino » et « Rhino » (lus le 4 octobre 2026) : 72 t de soute,
+# six foreuses actives au plus dans les démonstrations relevées, 12 fragments au plus par foreuse et par cycle depuis
+# la 4.4.1.1 (9 avant) ; ni la durée d'un cycle ni un débit n'y sont publiés.
+[mining.rhino]
+# type de véhicule tel que le journal l'écrit (`SRVType`) -> sa soute (t)
+vehicles = { mev_rhino = 72 }
+# The cap applies to simultaneously deployed rigs. Moving a rig can produce more harvest positions than the
+# deployment cap.
+max_rigs = 6
+# When the ore is confirmed and rig placement is unknown, rank using the central scenario. Use the lower
+# scenario for geological suitability alone. A positioned count for this ore takes precedence.
+# Dunn Actual, Rhino Mining Guide v0.7 (2026-10-02), Appendix A, four sites on HIP 39418 5 b:
+# 165 modelled positions at 1 to 6 rigs: 126/23/11/2/3/0. Best per site and ore: 5/7/4/2/3/0
+# (16 of 21 at three or fewer). These scenarios are not physical limits or a population mean.
+# https://sites.google.com/view/elite-rhino-mining-guide/appendix-a-hip-39418-5-b-pml-maps
+placement_low_rigs = 1
+placement_rank_rigs = 2.5
+placement_high_rigs = 3
+rig_chunks = 12
+# une foreuse relevée à temps revient toutes les N minutes, récolte comprise
+rig_cycle_minutes = 5.9
+# Group successive refinery events into a harvest.
+collection_gap_seconds = 10
+# Use sufficiently large harvests to infer a rig cycle. Small pickups can be leftovers.
+full_collection_tons = 8
+# une sortie mesure un rythme à partir de N récoltes pleines : en deçà, c'est un essai, et son débit ne compte pas
+min_collections = 3
+# Docking requires room on the ship for the Rhino's remaining cargo. Track when combined cargo fills the ship,
+# then record further mining time and discarded ore separately.
+dock_fits_ship_hold = true
+# Warn about the farthest rig inferred from positioned harvests. A rig can be lost beyond its reported operating
+# range. Attribute captures and harvests to the numbered site while within range, then apply the nearby-site
+# rule or leave the site unnumbered.
+rig_range_m = 4500
+rig_warn_m = 3500
+rig_alert_m = 4200
+# Group harvests by distance from their mean position. One numbered site can contain several deposits.
+deposit_radius_m = 150
+# Reuse the ship's PlanetaryMiningLocation index from Status.json only for a Rhino sortie launched on the same
+# body within this window. An individual deposit targeted from the Rhino does not establish the site number.
+sortie_target_minutes = 60
+source = "Le rythme mesuré sur onze récoltes pleines avec deux foreuses est d'environ 5,9 min par cycle. Le déploiement des foreuses n'est pas consigné dans les journaux. La portée de 4,5 km a été rapportée en jeu. Emerit regroupe les récoltes dans un rayon de 150 m sur la base de 45 observations dans 114 m. Les journaux attestent aussi un largage à l'amarrage lorsque la soute du vaisseau est pleine. Le guide edfieldmanual.com donne 72 t de soute, jusqu'à six foreuses et douze fragments par cycle depuis la version 4.4.1.1. Vérification d'octobre 2026."
+
+# Estimate prospecting, extraction and refining time separately. Ring-class calibration uses 80 Volley Repeater
+# sessions with at least ten prospect readings, including 28 icy and 52 metallic sessions. Recommend a mixed
+# hold only for calibrated classes with enough local prospects and sufficient gain over the best single
+# commodity.
+[mining.mixed_hold]
+prospect_seconds = 6.7
+kept_seconds = 106
+ton_seconds = 2.6
+min_asteroids = 30
+min_gain = 0.05
+source = "Loi M3 recalée en octobre 2026 sur 80 sessions de salve comptant au moins dix prospections. Pour les 28 sessions en anneau glacé, le rapport mesuré/M3 est de 1,01 et le rendement de 1,60 t par point de teneur. Pour les 52 sessions en anneau métallique, ces valeurs sont de 0,80 et de 0,84 t."
+[mining.mixed_hold.classes.icy]
+tons_per_point = 1.60
+time_scale = 1.0
+[mining.mixed_hold.classes.metallic]
+tons_per_point = 0.84
+time_scale = 0.80
+
+# Libellés de niveau de RES des listes communautaires vers les classes de signaux du collecteur.
+[res_levels]
+Hazardous = "res_hazardous"
+Haz = "res_hazardous"
+High = "res_high"
+Normal = "res"
+Low = "res_low"
+
+# The Elite Dangerous Wiki's Miner page reports a 25–100% fragment bonus within 20 km of a RES, depending on
+# level. Show this as drop guidance. Measured throughput already includes the bonus.
+[res_yield]
+res_low = 0.20
+res = 0.50
+res_high = 0.75
+res_hazardous = 1.00
+
+# Verify on-site conditions from journals. Stronghold-carrier signals can appear well after the discovery scan,
+# so an absence check requires a minimum post-scan dwell.
+[verification]
+# Prefer a large series of prospect readings to an explicit rule override.
+prior_min_asteroids = 100
+# L'absence de carrier forteresse n'est vérifiée que si un honk (FSSDiscoveryScan) a eu lieu pendant la visite...
+carrier_absence_requires_honk = true
+# ... et si la visite s'est prolongée au moins N secondes après le honk sans signal de carrier.
+carrier_absence_min_dwell_seconds = 300
+# Validité d'une absence vérifiée, en cycles Powerplay : 1 = cycle courant seulement.
+carrier_absence_valid_cycles = 1
+# Un RES est un point fixe de son anneau, engendré avec le système : il ne va ni ne vient, seule la population
+# de pirates change avec les états du système. Un drop ou un signal vu par toi le confirme donc pour de bon ;
+# les durées ci-dessous (dix ans) n'existent que pour le jour où le jeu changerait cela.
+res_drop_valid_days = 3650
+res_signal_valid_days = 3650
+# Allow delayed merit awards after MarketSell, especially for large sales. The award must fit a pending sale's
+# plausibility band. Other merit-producing events clear the queue.
+merits_pairing_seconds = 45
+# Credit donations use their own post-completion window, independent of sale size.
+donation_merits_follow_seconds = 15
+# A donation award can be recorded just before MissionCompleted. Allow this bounded lead.
+donation_merits_lead_seconds = 5
+# Pair rescue, holoscreen and delivery awards within this short window. Recap uses it to identify returned
+# salvage.
+handin_follow_seconds = 3
+# Compare the award with the baseline law including supported activity bonuses and vulnerability. The band is
+# independent of local calibration and accommodates penalties and an unobserved daily focus. Out-of-band awards
+# remain unmatched.
+merits_pairing_ratio_low = 0.1
+merits_pairing_ratio_high = 1.5
+# Use a broad credits-per-merit range to reject unrelated awards near a bounty.
+bounty_rate_min = 500
+bounty_rate_max = 50000
+# Bounty merits are awarded at destruction, separately for each paying faction. Use the longer window only for
+# an exact award explained by an effect or measured local rate. Otherwise use the shorter window. Check a
+# pending bounty before a ship scan.
+bounty_pairing_seconds = 20
+bounty_fallback_seconds = 6
+# Weekly assignments have no dedicated journal event. Outside Operations, recognise an unexplained award only if
+# the amount before the squadron bonus fits the configured step and bounds and exceeds the capacity of each
+# plausible source. Later exploration or biological sales can claim earlier awards. Recap lists assignments
+# separately. Their control-point effect is unverified. Community ranges come from the Herzbube wiki
+# (2026-06-04) and Ian Doncaster's reference card (read 2026-10-02). Herzbube's Wiki (updated 4 June 2026)
+# reports 1,800–5,600 merits per assignment. Ian Doncaster's reference card (read 2 October 2026) reports
+# 2,000–4,000 for a weekly assignment.
+assignment_step = 100
+assignment_min = 1000
+assignment_max = 6000
+# Include unpaid actions in the mean. If one award dominates the group, multiply the median paid award by the
+# proportion of paid actions.
+isolated_gain_share = 0.5
+# Divide the award by the victim's rank weight and check the result against this unit band to distinguish power
+# kills from nearby scans.
+power_kill_unit_min = 20
+power_kill_unit_max = 150
+# When no kill event is recorded, match an award to a rank scanned during the visit only if it fits a unit
+# measured for this system or a system in the same state. The tolerance separates neighbouring rank weights.
+silent_kill_tolerance = 0.01
+# Minimum resale margin over purchase price for high-profit trade. Source: Powerplay 2.0 Activities thread,
+# revision 2025-12-17.
+high_profit_margin = 0.40
+# Resold goods at or below this price can qualify for market flooding even at a loss. Above the ceiling, assess
+# other trade activities separately.
+flood_price_max = 500
+# The per-tonne reference falls linearly to zero at the flood price ceiling. Four sales calibrated the
+# coefficient, and a fifth narrowed the compatible interval to [1.8630, 1.8639). The reference includes
+# undermining and the reference power's vulnerability at standard penalties. Apply the squadron bonus
+# separately.
+flood_merits_at_zero = 1.8635
+# une suite de kills espacés de moins de 20 minutes est une même session de chasse ; une session de moins de
+# cinq minutes ne dit rien d'un débit horaire
+bounty_idle_minutes = 20
+bounty_min_session_seconds = 300
+# When space becomes available in a full hold, the refinery can release queued output in a burst. Use this short
+# window to identify a likely backlog. Journal timestamps have second resolution and do not identify the
+# originating bin. See full_hold_refined_keeps_merits.
+refinery_backlog_seconds = 1
+# If play ends while docked, cap the stop after the last sale or limpet purchase so unrelated time spent in port
+# is excluded.
+stop_after_deal_seconds = 120
+# Une session de minage se termine après N minutes sans événement de minage.
+mining_idle_minutes = 30
+# Une marchandise absente d'au moins N astéroïdes prospectés sur l'anneau du site est écartée pour ce site.
+prospect_min_asteroids = 10
+# After a RES drop, compare the target mineral's prospect frequency with the baseline for its ring class.
+# Require this multiple for evidence of hotspot overlap.
+hotspot_proof_ratio = 3.0
+# Part minimale de la matière d'un astéroïde moyen (fréquence × proportion) pour qu'un site prospecté reste
+# candidat : 0.05 = par exemple un astéroïde sur trois à 15 %. En dessous, le site est exclu, raison affichée.
+prospect_min_share = 0.05
+# En mode cœur : part minimale d'astéroïdes prospectés portant un cœur pour qu'un site reste candidat.
+prospect_min_core_rate = 0.02
+# Verdict sur l'anneau où tu es (dernier drop ou session en cours) : « NEXT » quand une autre option du système
+# promet au moins (1 + marge) fois les mérites par tonne d'ici, « RESTE » sinon. 0.25 = 25 % de mieux au moins.
+next_margin = 0.25
+# Une marchandise que tu raffines ou transportes est à ignorer dans la raffinerie quand ses mérites par tonne ici
+# font moins de cette fraction de la meilleure cible du système, ou qu'aucune station n'y achète.
+low_value_ratio = 0.25
+# Conservative bounds, including the squadron bonus, for attributing awards. Units depend on the activity: one
+# action, delivered item, 1,000 credits of sale value, tonne, or million credits donated. A salvage-item
+# override takes precedence. Bounties and power kills use their own rate and rank bounds. An event without a
+# known upper bound retains a claim on any award within its window.
+[verification.merit_ceilings]
+ship_scan = 100
+datalink_scan = 1500
+holoscreen = 500
+power_delivery = 15
+salvage = 450
+"salvage:wreckagecomponents" = 150
+"salvage:occupiedcryopod" = 1
+"salvage:damagedescapepod" = 1
+sale_kcr = 3
+sale_ton = 5
+donation_million = 150
+
+# Mineral bids depend on the station owner's faction states. Use the measured regime medians and upper bounds in
+# data/state_prices.toml.
+[market]
+# Tolérance sur le p90 mesuré, ou sur la médiane pour un état qui effondre les prix de ce minerai.
+# La même marge encadre les prix des deux régimes pour une hausse.
+state_price_margin = 1.15
+# un état effondre les prix d'un minerai sous cette fraction de son niveau sans état : il l'emporte sur les autres
+state_collapse = 0.5
+# un état monte les prix d'un minerai au-delà de cette fraction de son niveau sans état (Boom, Investment…)
+state_boost = 1.3
+# Age below which a direct confirmation is preferred unless the port's bid is witnessed in the old regime
+# before a complete, measured change. See docs/merit-rules.md (2026-11-27). The same age gap determines
+# eligibility for a comparable sister port's bid.
+state_price_min_age_hours = 24
+# Estimate demand recovery linearly over this interval. Actual refill rates can vary by market.
+demand_refill_minutes = 25
+# A positive bid can pay the quoted price and mining merits above displayed demand, including at zero demand.
+demand_limits_sale = false
+# A newer bid from a sister station can estimate the price when the owner, state and demand brackets qualify.
+sibling_min_bracket = 2
+
+# Public EDDN market bids within one hour of a complete observation of the station owner's active states.
+# One bid per system, 2026-11-01 to 2026-11-24 (exclusive). See DATA_SOURCES.md for the measurement command.
+[market.combined_bids."Boom,Expansion"]
+iridium = { mean = 129763, median = 501151.5, p90 = 576967, systems = 64 }
+lowtemperaturediamond = { mean = 96438, median = 304216.5, p90 = 378733, systems = 68 }
+monazite = { mean = 195083, median = 704748, p90 = 811322, systems = 63 }
+
+[market.sale_notes]
+combined_bid_source = "Prix sous états combinés. Relevés publics EDDN du 1er au 23 novembre 2026, une station par système pour chaque minerai. Les trois médianes reposent chacune sur 63 à 68 systèmes."
+sibling_source = "Comparaison du 5 octobre 2026. Sur 2 359 paires de marchés à forte demande (palier 3), 90 % des prix étaient à 5 % près. Au palier 0, cette proportion tombait à 44 %."
+volume_source = "Les relevés de ventes à quai vérifiés en septembre 2026 confirment le paiement du prix proposé pour des quantités supérieures à la demande affichée, y compris quand celle-ci est nulle."
+resale_influence = "Revendre une grande quantité de marchandises achetées quand la demande est nulle peut faire baisser l’influence de la faction propriétaire de la station."
+mining_influence = "La vente directe du minerai que tu as extrait ne modifie pas l’influence commerciale. Si tu livres ce minerai pour une mission, l’effet sur l’influence dépend de la mission accomplie."
+influence_source = "Guide communautaire The Complete BGS Guide 2025, version 3.0 provisoire, pages imprimées 44 à 46 (commerce) et 48 (minage). Consulté le 21 novembre 2026."
+
+# The principal perk applies everywhere. The faction perk applies in systems controlled by the squadron faction.
+# Mining fragments and merit bonuses enter scoring. A squadron selects two different perks and can change them
+# after one day. The mining perk increased from 12% to 20% fragments after a community goal. Sources: Frontier
+# Vanguards 4.2.0.0, Ian Doncaster’s “Squadron Perks quick reference” (Frontier forums, 19 August 2025), and the
+# in-game squadron panel, checked 21 September 2026.
+[squadron.advantages.mining]
+detail = "Fragments extraits en minant des astéroïdes : +20 %"
+detail_en = "Fragments extracted when mining asteroids: +20%"
+# multiplie le NOMBRE de fragments par astéroïde au laser (mesuré par la communauté) ; l'effet sur la salve du
+# Type-11, l'abrasion, la sous-surface et le cœur reste à vérifier. En faction, il vaut là où l'on extrait (le système
+# de l'astéroïde), pas là où l'on vend : le débit d'une session le porte si elle a été minée quand et où il valait, et
+# le calibrage l'en retire session par session (`score.calibrate`) avant que le score le rende là où il vaut
+effect = "fragments"
+value = 0.20
+faction = true
+
+[squadron.advantages.powerplay_merits]
+detail = "Points de distinction Powerplay : +10 %"
+detail_en = "Powerplay merits: +10%"
+# Apply the perk to whole merits after truncation, starting with recorded squadron membership. Its exclusion
+# from control points was measured in undermining and is assumed for the other effects.
+effect = "merits"
+value = 0.10
+faction = true
+control_points = false
+
+[squadron.advantages.cargo_insurance]
+detail = "Cargaison couverte par l'assurance au rachat de vaisseau : +50 %"
+detail_en = "Cargo covered by insurance on ship rebuy: +50%"
+faction = true
+
+[squadron.advantages.mapping]
+detail = "Nombre max de sondes pour bonus d'efficacité : +25 %"
+detail_en = "Maximum probes for the efficiency bonus: +25%"
+faction = true
+
+[squadron.advantages.pilots_rank]
+detail = "Bonus d'expérience aux rangs Cercle des Pilotes : +7,5 %"
+detail_en = "Pilots Federation rank experience bonus: +7.5%"
+faction = true
+
+[squadron.advantages.faction_influence]
+detail = "Influence de la faction soutenue : +5 %"
+detail_en = "Influence of the supported faction: +5%"
+faction = true
+
+[squadron.advantages.mission_rewards]
+detail = "Crédits, réputation, matériaux, marchandises : +7,5 %"
+detail_en = "Credits, reputation, materials, commodities: +7.5%"
+faction = true
+
+[squadron.advantages.npc_crew]
+detail = "Bonus d'expérience d'équipage : +50 %"
+detail_en = "Crew experience bonus: +50%"
+faction = true
+
+[squadron.advantages.wing_trade]
+detail = "Bénéfices colonisation et XP Cercle des Pilotes en équipe : +7,5 %"
+detail_en = "Colonisation profits and Pilots Federation XP in a wing: +7.5%"
+faction = true
+
+[squadron.advantages.wing_combat]
+detail = "Primes, récompenses de combat et XP Cercle des Pilotes en équipe : +7,5 %"
+detail_en = "Bounties, combat bonds and Pilots Federation XP in a wing: +7.5%"
+faction = true
+
+[squadron.advantages.colonisation_claims]
+detail = "Coût de revendication d'un nouveau système : -50 %"
+detail_en = "Cost of claiming a new system: -50%"
+faction = false
+
+[squadron.advantages.colonisation_deliveries]
+detail = "Bonus de bénéfices sur sites de construction : +15 %"
+detail_en = "Profit bonus at construction sites: +15%"
+faction = false
+
+[squadron.advantages.cqc_rank]
+detail = "Bonus d'expérience aux rangs CQC : +50 %"
+detail_en = "CQC rank experience bonus: +50%"
+faction = false
+
+[squadron.advantages.fsd_synthesis]
+detail = "Injection FSD basique, premium, standard : -50 %"
+detail_en = "Basic, standard and premium FSD injection: -50%"
+faction = false
+
+[squadron.advantages.limpet_synthesis]
+detail = "Drones basiques : -50 %"
+detail_en = "Basic limpets: -50%"
+faction = false
+# les matériaux d'une synthèse de drones basiques divisés par deux (panneau du jeu) ; non mesuré, aucun score n'en
+# dépend : l'estimation des drones d'une boucle dit le fer et le nickel d'une synthèse avec lui
+discount = 0.50
+
+[squadron.advantages.ammo_synthesis]
+detail = "Munitions premium : -50 %"
+detail_en = "Premium ammunition: -50%"
+faction = false
+
+[squadron.advantages.notoriety]
+detail = "-2 notoriété / 2 h, -100 000 Cr de primes ou d'amendes / 2 h"
+detail_en = "-2 notoriety / 2 h, -100,000 Cr of bounties or fines / 2 h"
+faction = false
+
+# Score v1 : mérites par heure théoriques (`emerit/score.py`). Chaque facteur vient d'abord de tes mesures, sur le
+# site puis ailleurs ; les valeurs ci-dessous ne servent qu'à défaut et donnent l'indice de confiance C.
+[score]
+# Paid mining sales support a linear law at Standard/Standard before bonuses and squadron rounding. Undermining
+# was measured. Reinforcement uses the same base by assumption. Acquisition has a separate calibration.
+merits_formula = "linear"
+merits_coefficient = 0.6768
+# Pénalités affichées (SSP:BFP) là où ce coefficient vaut : le niveau sans pénalité. Les multiplicateurs de pénalités
+# d'un autre système se comptent par rapport à ce niveau.
+merits_coefficient_penalties = "standard:standard"
+merits_rounding = 1
+source = "Loi ajustée sur 43 ventes appariées en septembre 2026. Dans les journaux, 27 ventes portent les pénalités SSP et BFP Standard. Pour les 16 autres, SSP Standard et BFP Very High donnent la moitié du rendement."
+# Taille de lot supposée pour une vente, en tonnes, à défaut de la médiane de tes ventes de minerai (sans effet
+# avec la loi linéaire, gardée pour une éventuelle loi en racine carrée).
+sale_lot_tons = 2
+# Sessions de minage prises en compte pour le débit : durée minimale (s) et nombre minimal de mesures.
+min_session_seconds = 600
+min_samples = 3
+# Use recent local sessions to estimate the current cargo mix.
+basket_sessions = 3
+# Default share of the player's measured hotspot throughput on an ordinary ring.
+# The player's matched sessions replace it when both contexts have adequate coverage.
+plain_rate_share = 0.5
+# Ordinary platinum in a metallic ring, 6 positive prospect readings out of 37.
+# The commodity and ring of the player's measured trips take priority.
+plain_presence = 0.162
+# Débit par défaut (t/h) par famille quand aucune de tes sessions ne l'a mesuré : volontairement vide, faute de
+# source chiffrée fiable ; sans débit, pas de score. Exemple : asteroid = 80.0
+[score.rare_trade]
+# Indicative community model, NOT a measured current game law. A first-hand
+# report after rare rewards resumed gives 105630 Cr -> 109 merits (+5%
+# acquisition then), 106000 -> 67 (-35% reinforcement), and 22737 -> 21.
+# The received evidence does not establish purchase costs or quantities:
+# sale proceeds versus trading profit
+# cannot be established. The separate forecast shows both hypotheses, not a
+# confidence interval or guaranteed bounds. Compatible personal measurements
+# take priority. The old +5% acquisition modifier is NOT included here; current
+# effect/ethos rules and received squadron facts are applied separately.
+credits_per_merit = 1000.0
+basis = "profit_or_proceeds"
+confidence = "C"
+source = "https://forum.stellanebula.de/viewtopic.php?start=10&t=1393"
+source_date = "2025-05-09"
+reviewed_at = "2026-11-06"
+
+[score.tons_per_hour]
+
+# Acquisition sales support 0.752 merits per 1,000 credits of eligible whole-tonne proceeds before squadron
+# rounding. An unmeasured support must clear the configured margin over a measured one.
+[score.acquisition]
+coefficient = 0.752
+interval = [0.751984, 0.752002]
+measured_at = "2026-10-02"
+estimate_margin = 0.25
+source = "Quatre ventes de minerai d'astéroïde et une vente de minerai du Rhino, appariées aux mérites des journaux en octobre 2026, donnent 0,752 mérite par tranche de 1 000 cr de minerai admissible avant bonus d'escadron. Le paiement a été observé en acquisition hors conflit, depuis un appui Consolidé. Le calcul porte sur les tonnes entières admissibles."
+
+# Focused undermining adds 25 percentage points to the standard 15% merit bonus. Remove both merit bonuses for
+# control-point conversion. Variable reinforcement adjustments remain unmodelled.
+[powerplay.bonuses."*"]
+undermining = 0.15
+focused_undermining = 0.25
+reinforcement = -0.35
+# A power selects three daily targets.
+
+# Record confirmed targets for their game day. Scoring, calibration and control-point estimates share the same
+# observation.
+[powerplay.focus]
+source = "Signalement de trois cibles quotidiennes en septembre 2026, suivi d'une comparaison des compteurs de déstabilisation le 29 septembre. La première observation porte sur le nombre de cibles, la seconde sur leur effet."
+# The daily reset time is unconfirmed. Midnight UTC is the working boundary.
+change_hour_utc = 0
+change_hour_confirmed = false
+# Compare counter gains with both predictions using the larger absolute or relative tolerance. Require enough
+# separation to distinguish them.
+exact_points = 3
+exact_share = 0.001
+# Merge delayed samples within one game day up to this limit. A later catch-up can explain an apparent focus
+# bonus.
+merge_windows = 3
+# Repeated matching intervals support a strong suggestion. Conflicting matches suppress it. The player confirms
+# each suggestion.
+strong_windows = 2
+lean_share = 0.02
+
+# Vulnérabilités : chaque puissance est vulnérable à deux activités de sape dans ses systèmes ; elles s'ajoutent
+# aux « activités locales » du panneau Powerplay et rapportent un bonus. Liste compilée par des joueurs : forums
+# Frontier, fil « Powerplay 2.0 Activities » (Nowski, dernière édition le 17 décembre 2025), lue le 18 septembre
+# 2026. Seule la vente de minerai (`sell_mined_resources`) sert à Emerit, et Zemina Torval est la seule puissance
+# qui y soit vulnérable. D'après le même fil, un carrier forteresse bloque aussi les vulnérabilités.
+[powerplay.vulnerabilities]
+# Matched sales support a 1.5 multiplier on eligible undermining merits and their control points.
+multiplier = 1.5
+# A local activity listing alone cannot identify vulnerability when the activity is already available for
+# undermining.
+[powerplay.vulnerabilities.powers]
+"Aisling Duval" = ["holoscreen_hacking", "transfer_association_political_data"]
+"Archon Delaine" = ["bounty_hunting", "power_kills"]
+"Arissa Lavigny-Duval" = ["commit_crimes", "scan_datalinks"]
+"Denton Patreus" = ["commit_crimes", "scan_datalinks"]
+"Edmund Mahon" = ["flood_markets", "holoscreen_hacking"]
+"Felicia Winters" = ["retrieve_specific_goods", "flood_markets"]
+"Jerome Archer" = ["commit_crimes", "retrieve_specific_goods"]
+"Li Yong-Rui" = ["upload_malware", "flood_markets"]
+"Nakato Kaine" = ["holoscreen_hacking", "flood_markets"]
+"Pranav Antal" = ["transfer_classified_data", "flood_markets"]
+"Yuri Grom" = ["commit_crimes", "upload_malware"]
+"Zemina Torval" = ["retrieve_specific_goods", "sell_mined_resources"]
+
+# Éthos : chaque puissance favorise certaines activités, +50 % de mérites et de points de contrôle pour ses engagés
+# (fiche SOTL ; « 50 % a été suggéré », forums Frontier), en multiplicateur comme la vulnérabilité. Pour la vente
+# de minerai, la liste communautaire (fil « Powerplay 2.0 Activities », 17 décembre 2025) n'en fait l'éthos
+# d'aucune puissance en Undermining ; en renforcement, de Zemina Torval, Edmund Mahon et Felicia Winters ; en
+# acquisition, d'Edmund Mahon, Felicia Winters, Nakato Kaine et Zemina Torval. Non mesuré : Arissa n'en a pas.
+[powerplay.ethos]
+multiplier = 1.5
+# ----------------------------------------------------------------------------------------------------------
+# Catalogue des activités Powerplay 2.0 : ce qui rapporte des mérites, où, et ce qu'il faut dans le système pour
+# que ce soit faisable. Sources : fil « Powerplay 2.0 Activities » des forums Frontier (Nowski, dernière révision
+# du 17 décembre 2025) et carte de référence des activités d'Ian Doncaster (heatmap.sotl.org.uk/powers/refcard),
+# lus le 22 septembre 2026. Le détail, les valeurs communautaires et leurs réserves sont dans
+# docs/activities.md ; elles ne sont PAS reprises ici, car antérieures aux rééquilibrages du 30 avril
+# 2025. Seul un taux mesuré sur tes journaux entre dans ce fichier, avec sa source.
+#
+# Le nom de chaque activité est un terme du jeu (data/game_terms.toml, famille `activity`, avec sa forme courte) ; ce
+# fichier garde sa clé et son `detail`, prose d'Emerit.
+# Champs : `targets` = types de cible où l'activité paie ; `needs` = ce que le système doit avoir pour qu'Emerit
+# la juge faisable (res, megaship, orbital_port, settlement, market, rings, station) ; `unit` = ce qui se compte ;
+# `rate` = combien de ces unités pour un mérite ; `passive` = à quel point l'activité tourne toute seule (fiche
+# SOTL) ; `odyssey` = à pied ; `legality` = legal, illegal, reinforcement_only (légal seulement chez toi),
+# if_not_caught. `note` dit les conditions de lieu, qui changent d'un type de cible à l'autre.
+#
+# Chez la faction suivie (décision 6 de la refonte, 27 septembre 2026) : la règle suit la VICTIME, pas le mot « tuer ».
+# Elle ne vaut que là où l'activité est un crime (`legality` : illegal partout, reinforcement_only en sape et en
+# acquisition), et quand la faction suivie possède ce que l'activité touche. `followed_faction` = avoid (écartée de la
+# consigne, des vulnérabilités à exploiter et de l'effort, lisible grisée avec son motif) ou warn (gardée, toujours
+# avec l'avertissement « {faction} fait la loi ici ») ; `followed_faction_owner` = system (la faction qui contrôle le
+# système, dont la police et les vaisseaux sont les victimes) ou port (celle qui possède le port) ;
+# `followed_faction_reason` = le motif, « {faction} » prenant le nom de la faction ; `followed_faction_source` = d'où
+# vient la règle. Jurisdiction and crime thresholds may change with Law & Disorder.
+
+# Apply jurisdiction guidance to the affected faction where the activity is a crime. The faction-influence
+# effect has not been isolated.
+[powerplay.followed_faction]
+provisional = "Ces règles provisoires reposent sur le Guide BGS et sur des observations des journaux du jeu. Frontier a annoncé le 24 septembre 2026 que la mise à jour Law & Disorder prévue pour décembre 2026 modifierait la juridiction et les paliers de criminalité."
+
+[powerplay.activities.bounty_hunting]
+detail = "mérites à la destruction, pas à l'encaissement ; encaisser ensuite chez un contact de ta puissance ajoute un bonus"
+targets = ["acquisition", "reinforcement"]
+needs = ["res"]
+unit = "credits"
+passive = "high"
+odyssey = false
+legality = "legal"
+note = "en déstabilisation, ne paie que contre Archon Delaine, qui y est vulnérable (y compris dans ses systèmes à porte-vaisseaux forteresse)"
+undermining_against = ["Archon Delaine"]
+stronghold_carrier = "works"
+# Loi des primes (D195) : mérites = floor((1 + avantage d'escadron) × floor(crédits ÷ R)), l'avantage s'ajoutant au
+# nombre entier comme pour la vente de minerai ([squadron.advantages.powerplay_merits]). `rate` est R d'une cible neutre,
+# l'acquisition (aucun bonus d'effet depuis la mise à jour 3.4), ramené ailleurs au bonus, à la vulnérabilité et aux
+# pénalités de la cible ; `rates` donne R mesuré dans chaque effet, bonus de l'effet compris, qui sert tel quel.
+rate = 2604.5
+rate_source = "Primes appariées aux mérites des journaux, vérification du 2 octobre 2026. En acquisition, 146 des 147 primes concordent à un mérite près avec 2 604,5 cr par mérite, pour un intervalle compatible de 2 604,14 à 2 604,60. L'appariement restant est incertain. En renforcement, 120 primes sur 139 dans quatre systèmes concordent avec environ 5 008 cr par mérite. D'autres systèmes présentent des taux proches de 4 460, 3 280 et 2 368. Le taux ordinaire inclut l'effet du renforcement. Les mesures locales priment."
+
+# R par effet, bonus de l'effet compris. En renforcement, 5 008 ÷ 2 604,5 = 1,923 = 1 ÷ (0,65 × 0,80) : le −35 % du
+# renfort et le bas (−20 %) de son échelle glissante (notes de la mise à jour 3.4, 03/07/2025) ; Emerit ne chiffre pas
+# cette échelle, ce taux mesuré la porte.
+[powerplay.activities.bounty_hunting.rates]
+acquisition = 2604.5
+reinforcement = 5008
+
+[powerplay.activities.holoscreen_hacking]
+detail = "Ports orbitaux, drone de reconnaissance requis. En renforcement, restaure un écran piraté. Dans un même système, le paiement par écran observé est fixe quelle que soit la puissance affichée auparavant. Les mesures donnent 121 mérites en déstabilisation et 43 à 67 en renforcement."
+targets = ["acquisition", "reinforcement", "undermining"]
+needs = ["orbital_port"]
+unit = "hack"
+passive = "none"
+odyssey = false
+legality = "reinforcement_only"
+stronghold_carrier = "works"
+note = "en déstabilisation, marche même dans un système à porte-vaisseaux forteresse ; abîme vite ta réputation avec le propriétaire du port ; un drone et 1 000 cr d'amende par écran, et huit écrans tiennent dans trois minutes et demie (mesuré)"
+followed_faction = "avoid"
+followed_faction_owner = "port"
+followed_faction_reason = "le port appartient à {faction}, et chaque écran piraté coûte de la réputation auprès d'elle"
+followed_faction_source = "Journaux du jeu, vérification de septembre 2026. Huit piratages ont chacun donné lieu à une infraction de 1 000 cr auprès du propriétaire du port et à une perte moyenne de trois points de réputation. L’effet sur l’influence reste inconnu."
+
+[powerplay.activities.power_kills]
+detail = "Vise les vaisseaux et le personnel engagés auprès d'une autre puissance. Sur 48 destructions rémunérées, la prime est égale à l'unité du système multipliée par (rang de combat de la victime + 1). Le type de vaisseau et la prime en crédits ne changent pas ce calcul."
+targets = ["acquisition", "reinforcement", "undermining"]
+needs = []
+unit = "kill"
+passive = "none"
+odyssey = false
+legality = "reinforcement_only"
+stronghold_carrier = "works"
+note = "en déstabilisation, seuls les agents de la puissance qui tient le système paient leur rang, et l'abattre est un meurtre qui paie le crime en plus ; ceux d'une autre puissance ou de la tienne ne paient que le crime ; marche même dans un système à porte-vaisseaux forteresse ; on les trouve aux signaux d'émissions de puissance, aux convois et aux tirs relevés (mesuré)"
+followed_faction = "warn"
+followed_faction_owner = "system"
+followed_faction_reason = "chaque agent abattu est un meurtre que {faction} enregistre (5 000 cr de prime), mais sa victime n'appartient à aucune faction mineure : aucune perte d'influence connue pour {faction}, aucune perte de réputation mesurée ; un policier ou un vaisseau de {faction} fait baisser son influence et ta réputation"
+followed_faction_source = "Journaux du jeu, vérification de septembre 2026. La réputation auprès de la faction locale est restée stable après 18 agents de puissance abattus. Elle a baissé après la destruction de cinq vaisseaux de police. Le Guide BGS 2025, p. 49–52, attribue la perte d'influence à la faction de la victime."
+
+[powerplay.activities.retrieve_specific_goods]
+detail = "conteneurs verrouillés des colonies (e-breach ou code) ; remise au contact d'un système d'appui en acquisition, d'un système à toi en déstabilisation"
+targets = ["acquisition", "undermining"]
+needs = ["settlement"]
+unit = "item"
+passive = "low"
+odyssey = true
+legality = "if_not_caught"
+
+[powerplay.activities.scan_datalinks]
+detail = "« Ship Log Uplink » des mégavaisseaux non amarrables, scanner de liaison requis ; une seule fois par mégavaisseau et par quinzaine"
+targets = ["acquisition", "reinforcement", "undermining"]
+needs = ["megaship"]
+unit = "scan"
+passive = "none"
+odyssey = false
+legality = "legal"
+note = "ne marche pas dans un système à porte-vaisseaux forteresse"
+
+[powerplay.activities.sell_high_profit]
+detail = "Les relevés de référence placent le seuil de revente à 40 % au-dessus du prix d’achat moyen. Au-delà du seuil, les marchandises les plus chères rapportent davantage. Les cargaisons passées par un porte-vaisseaux sont exclues."
+targets = ["acquisition", "reinforcement"]
+needs = ["market"]
+unit = "credits"
+passive = "moderate"
+odyssey = false
+legality = "legal"
+note = "en acquisition, la marchandise doit avoir été achetée dans un système d'appui (condition non documentée)"
+
+[powerplay.activities.sell_mined_resources]
+detail = "minerai réellement extrait, jamais acheté ; paiement à la tonne entière"
+targets = ["acquisition", "reinforcement", "undermining"]
+needs = ["rings", "market"]
+unit = "tonne"
+passive = "moderate"
+odyssey = false
+legality = "legal"
+note = "extrait dans le système d'appui pour l'acquisition, dans le système visé lui-même pour le renforcement et la déstabilisation"
+
+[powerplay.activities.sell_rare_goods]
+detail = "rares achetées ailleurs que dans le système visé et légales sur place ; rien qui vienne d'un porte-vaisseaux"
+targets = ["acquisition", "reinforcement"]
+needs = ["market"]
+unit = "credits"
+passive = "low"
+odyssey = false
+legality = "legal"
+
+[powerplay.activities.transfer_classified_data]
+detail = "téléchargées aux ports de données des colonies ; remise au contact d'un système d'appui, du même système, ou d'un système à toi selon la cible"
+targets = ["acquisition", "reinforcement", "undermining"]
+needs = ["settlement"]
+unit = "item"
+passive = "low"
+odyssey = true
+legality = "if_not_caught"
+note = "chaque puissance a ses types de données préférés, qui paient mieux"
+
+[powerplay.activities.transfer_association_political_data]
+detail = "téléchargées aux ports de données des colonies"
+targets = ["acquisition", "reinforcement", "undermining"]
+needs = ["settlement"]
+unit = "item"
+passive = "low"
+odyssey = true
+legality = "if_not_caught"
+
+[powerplay.activities.transfer_research_industrial_data]
+detail = "téléchargées aux ports de données des colonies"
+targets = ["acquisition", "undermining"]
+needs = ["settlement"]
+unit = "item"
+passive = "low"
+odyssey = true
+legality = "if_not_caught"
+note = "ne compte pas en renforcement"
+
+[powerplay.activities.transport_power_commodities]
+detail = "Prends les données ou le matériel chez un contact de ta puissance et livre-les à un autre contact. D'après les forums Frontier (2024–2025), le quota personnel augmente d'environ 15 unités tous les six rangs, de 15 au début à 250 au rang 100. Dans les observations de référence, un lot entier redevenait disponible 30 minutes après la collecte. Les journaux attestent aussi un lot entier disponible immédiatement après une montée de rang et au moins 500 unités retirées en onze minutes à haut rang. Livre la cargaison avant la fin du cycle. Le porte-vaisseaux ne peut pas la stocker. Dans l'échantillon, la quantité livrée ne change pas le rendement par unité. Un rapport stratégique a rapporté 6,83 mérites en déstabilisation dans un système Exploité (base de 6 depuis le quadruplement de novembre 2024, bonus de 15 %) et 5,5 chez Aisling Duval. Une fourniture de garnison a rapporté 3,1 mérites en renforcement (−35 %). Aucune récompense observée dans un système à porte-vaisseaux forteresse."
+targets = ["acquisition", "reinforcement", "undermining"]
+needs = ["station"]
+unit = "item"
+passive = "none"
+odyssey = false
+legality = "legal"
+note = "Les systèmes de départ dépendent de l’effet visé. L’écran Règles les détaille sous « D’où partent les marchandises »."
+
+[powerplay.activities.upload_malware]
+detail = "obtenu chez un contact de ta puissance, téléversé aux ports de données des colonies ; un seul par port, téléversement long"
+targets = ["acquisition", "undermining"]
+needs = ["settlement"]
+unit = "item"
+passive = "none"
+odyssey = true
+legality = "if_not_caught"
+note = "malware d'injection en acquisition, traqueur en déstabilisation"
+
+[powerplay.activities.aid_humanitarian_missions]
+detail = "missions de la catégorie « Soutien » seulement : les missions ordinaires du tableau ne paient rien (mesuré, 201 missions sans un mérite) ; les mérites suivent la taille du don, les dons de cargaison paient bien plus que les dons de crédits"
+targets = ["acquisition", "reinforcement", "undermining"]
+needs = ["station"]
+unit = "mission"
+passive = "moderate"
+odyssey = false
+legality = "legal"
+note = "en acquisition, seulement dans un système en conflit ; ne marche pas dans un système à porte-vaisseaux forteresse"
+# la condition de la note, lue par le score (D195) : « Conflict only » dans la colonne Acquisition de la refcard d'Ian
+# Doncaster (« Complete Support Missions », non datée, lue le 2 octobre 2026)
+acquisition_conflict_only = true
+
+[powerplay.activities.flood_markets]
+detail = "Achète les marchandises dans un autre système et revends-les à 500 cr/t ou moins dans une station qui les cote en offre ou en demande. Une demande affichée nulle et une vente à perte restent compatibles avec des mérites. Les mesures en déstabilisation suivent la formule 1,8635 × (1 − prix ÷ 500) mérites par tonne hors avantage d'escadron, avec le bonus de déstabilisation de 15 % déjà inclus. Des joueurs rapportent entre un et deux mérites par tonne. Revendre au port d'achat rapporte zéro. Depuis la mise à jour Dodec du 11 novembre 2025, une cargaison passée par un porte-vaisseaux rapporte également zéro."
+targets = ["acquisition", "undermining"]
+needs = ["market"]
+unit = "tonne"
+passive = "low"
+odyssey = false
+legality = "legal"
+note = "en acquisition, seulement dans un système en conflit ; ne marche pas dans un système à porte-vaisseaux forteresse"
+# la condition de la note, lue par le score : en acquisition, la ligne ne se chiffre que dans un système en conflit
+# (deux puissances au moins au seuil de conflit, dont la tienne : [powerplay.control] conflict_min_powers)
+acquisition_conflict_only = true
+rate_source = "Ventes appariées aux mérites des journaux, vérification du 6 octobre 2026 sur cinq ventes dans deux systèmes. La loi mesurée est de 1,8635 × (1 − prix ÷ 500) mérites la tonne en déstabilisation hors avantage d'escadron, au niveau sans pénalité."
+
+[powerplay.activities.scan_ships_wakes]
+detail = "scanner de base pour les vaisseaux et les sillages bas, scanner de sillage pour les sillages hauts ; les scans automatiques comptent"
+targets = ["acquisition", "reinforcement"]
+needs = []
+unit = "scan"
+passive = "high"
+odyssey = false
+legality = "legal"
+note = "en acquisition, seulement dans un système en conflit"
+# The community activity reference restricts acquisition scan rewards to systems in conflict.
+acquisition_conflict_only = true
+
+[powerplay.activities.collect_salvage]
+detail = "Ramasse les boîtes noires, les effets personnels et les débris chez une autre puissance, puis remets-les chez la tienne. Cette activité est indisponible aux stations anarchiques. Les remises mesurées hors avantage d'escadron ont rapporté 260 mérites par boîte noire, 77 par débris d'épave et zéro par nacelle d'évacuation. Avec l'avantage de 10 %, les deux premiers montants observés passent à 285 et 85."
+targets = ["reinforcement", "undermining"]
+needs = ["station"]
+unit = "item"
+passive = "low"
+odyssey = false
+legality = "legal"
+note = "remise au contact du même système en renforcement, d'un système à toi en déstabilisation ; ne marche pas dans un système à porte-vaisseaux forteresse ; les mérites d'une remise ne montent pas le renforcement du système où tu rends (mesuré)"
+# Hand-in merits do not establish reinforcement at the return port. Limited evidence links undermining to the
+# pickup system. Without item origins these points remain unattributed. Same-system effects are unconfirmed.
+handin_counter = "none"
+handin_counter_source = "Les journaux attestent les mérites de la remise. Sur vingt heures, le faible mouvement du compteur ne permet pas d'attribuer le renforcement au port de retour. Le lien avec la déstabilisation du lieu de collecte reste incertain. L'effet d'une collecte et d'une remise dans le même système reste à vérifier. Vérification de septembre 2026."
+
+[powerplay.activities.exobiology]
+detail = "Vends à Vista Genomics les données collectées après le 7 novembre 3310. Les mérites suivent la valeur brute encaissée, prime de premier enregistrement comprise. Le taux mesuré dans un système ordinaire est d'environ 160 700 cr par mérite."
+targets = ["reinforcement"]
+needs = ["station"]
+unit = "credits"
+passive = "high"
+odyssey = true
+legality = "legal"
+note = "Les journaux enregistrent un lot de mérites par espèce autour de la vente. Dans un système attaqué, le paiement mesuré a atteint 1,72 fois le taux ordinaire."
+
+[powerplay.activities.cartography]
+# Round the reward down per system using its gross cartographic value. Exclude duplicate merit entries reversed
+# by the running total.
+detail = "Vends à Cartographie universelle. Le taux est de six mérites par point de contrôle, contre quatre pour le taux habituel. Sur onze ventes, les mérites suivent la valeur brute des données, arrondie vers le bas pour chaque système. Un système sous le seuil rapporte zéro."
+targets = ["reinforcement"]
+needs = ["station"]
+unit = "credits"
+passive = "high"
+odyssey = false
+legality = "legal"
+note = "Les données doivent avoir été collectées après le 7 novembre 3310 et à plus de 20 AL. Seul le montant brut entre dans le calcul des mérites. La commission de la station et la prime de première découverte n'en modifient pas le nombre."
+
+[powerplay.activities.reboot_missions]
+detail = "missions Odyssée de la catégorie « Soutien » ; valeur fixe quelle que soit la récompense choisie"
+targets = ["acquisition", "reinforcement"]
+needs = ["settlement"]
+unit = "mission"
+passive = "moderate"
+odyssey = true
+legality = "legal"
+
+[powerplay.activities.commit_crimes]
+detail = "Le meurtre d'un vaisseau ou d'un membre du personnel de puissance ou de faction peut rapporter des mérites. Sur 46 meurtres étudiés, un policier, un agent adverse et un agent allié donnent le même montant dans un même système, un peu plus de la moitié de l'unité locale des agents."
+targets = ["undermining"]
+needs = []
+unit = "kill"
+passive = "very_low"
+odyssey = false
+legality = "illegal"
+note = "un agent de la puissance qui tient le système paie son rang en plus (voir « Tuer des vaisseaux de puissance ») ; ne marche pas dans un système à porte-vaisseaux forteresse ; seul le meurtre paie, les voies de fait qui le précèdent ne rapportent rien ; rien en acquisition (mesuré)"
+followed_faction = "avoid"
+followed_faction_owner = "system"
+followed_faction_reason = "les victimes seraient la police ou les vaisseaux de {faction}"
+followed_faction_source = "Le Guide BGS 2025, p. 49–52, classe le meurtre d'un vaisseau en règle comme le levier négatif le plus fort. La police relève de la faction qui contrôle le système. Des journaux du jeu vérifiés en 2026 montrent une baisse de réputation auprès de cette faction après cinq destructions de vaisseaux de police."
+
+[powerplay.activities.kill_hostile_agents]
+detail = "diplomates et escortes d'une puissance ennemie, à la balise de navigation ou par interdiction"
+targets = ["undermining"]
+needs = []
+unit = "kill"
+passive = "none"
+odyssey = false
+legality = "illegal"
+
+# Éthos par activité : les puissances qui la favorisent, +50 % de mérites et de points de contrôle
+# pour leurs engagés (même source que le catalogue ci-dessus).
+[powerplay.ethos.bounty_hunting]
+undermining = []
+reinforcement = ["Arissa Lavigny-Duval", "Yuri Grom", "Denton Patreus", "Jerome Archer"]
+acquisition = ["Arissa Lavigny-Duval", "Yuri Grom", "Denton Patreus", "Jerome Archer"]
+
+[powerplay.ethos.holoscreen_hacking]
+undermining = ["Aisling Duval", "Arissa Lavigny-Duval", "Jerome Archer", "Li Yong-Rui"]
+reinforcement = ["Aisling Duval", "Denton Patreus", "Jerome Archer"]
+acquisition = ["Aisling Duval", "Arissa Lavigny-Duval", "Nakato Kaine", "Jerome Archer", "Li Yong-Rui", "Felicia Winters"]
+
+[powerplay.ethos.power_kills]
+undermining = ["Arissa Lavigny-Duval", "Yuri Grom", "Denton Patreus", "Jerome Archer", "Archon Delaine"]
+reinforcement = ["Arissa Lavigny-Duval", "Yuri Grom", "Denton Patreus", "Jerome Archer", "Archon Delaine"]
+acquisition = []
+
+[powerplay.ethos.retrieve_specific_goods]
+undermining = ["Archon Delaine"]
+reinforcement = []
+acquisition = ["Archon Delaine"]
+
+[powerplay.ethos.scan_datalinks]
+undermining = ["Yuri Grom", "Denton Patreus", "Jerome Archer", "Felicia Winters"]
+reinforcement = ["Arissa Lavigny-Duval", "Archon Delaine", "Zemina Torval"]
+acquisition = ["Yuri Grom", "Pranav Antal", "Jerome Archer"]
+
+[powerplay.ethos.sell_high_profit]
+undermining = []
+reinforcement = ["Edmund Mahon", "Aisling Duval", "Li Yong-Rui", "Zemina Torval"]
+acquisition = ["Arissa Lavigny-Duval", "Edmund Mahon", "Denton Patreus", "Li Yong-Rui", "Zemina Torval"]
+
+[powerplay.ethos.sell_mined_resources]
+undermining = []
+reinforcement = ["Zemina Torval", "Edmund Mahon", "Felicia Winters"]
+acquisition = ["Edmund Mahon", "Felicia Winters", "Nakato Kaine", "Zemina Torval"]
+
+[powerplay.ethos.sell_rare_goods]
+undermining = []
+reinforcement = ["Li Yong-Rui", "Archon Delaine"]
+acquisition = ["Edmund Mahon", "Aisling Duval", "Denton Patreus", "Li Yong-Rui", "Pranav Antal"]
+
+[powerplay.ethos.transfer_classified_data]
+undermining = ["Arissa Lavigny-Duval", "Denton Patreus", "Felicia Winters", "Yuri Grom"]
+reinforcement = ["Nakato Kaine"]
+acquisition = ["Yuri Grom", "Jerome Archer", "Archon Delaine"]
+
+[powerplay.ethos.transfer_association_political_data]
+undermining = ["Edmund Mahon", "Aisling Duval", "Pranav Antal", "Nakato Kaine", "Li Yong-Rui", "Zemina Torval"]
+reinforcement = ["Yuri Grom", "Li Yong-Rui"]
+acquisition = ["Aisling Duval", "Arissa Lavigny-Duval", "Li Yong-Rui", "Archon Delaine"]
+
+[powerplay.ethos.transfer_research_industrial_data]
+undermining = ["Arissa Lavigny-Duval", "Pranav Antal", "Nakato Kaine", "Li Yong-Rui", "Zemina Torval", "Edmund Mahon"]
+reinforcement = []
+acquisition = ["Edmund Mahon", "Yuri Grom", "Pranav Antal", "Denton Patreus", "Zemina Torval"]
+
+# All powers can deliver Powerplay commodities. No transport ethos bonus is established.
+[powerplay.ethos.transport_power_commodities]
+undermining = []
+reinforcement = []
+acquisition = []
+
+[powerplay.ethos.upload_malware]
+undermining = ["Yuri Grom", "Pranav Antal", "Denton Patreus", "Jerome Archer", "Archon Delaine", "Zemina Torval"]
+reinforcement = []
+acquisition = ["Archon Delaine"]
+
+[powerplay.ethos.aid_humanitarian_missions]
+undermining = ["Edmund Mahon", "Felicia Winters", "Nakato Kaine"]
+reinforcement = ["Edmund Mahon", "Aisling Duval", "Pranav Antal", "Nakato Kaine", "Felicia Winters"]
+acquisition = ["Nakato Kaine", "Felicia Winters"]
+
+[powerplay.ethos.flood_markets]
+undermining = ["Aisling Duval", "Zemina Torval", "Li Yong-Rui"]
+reinforcement = []
+acquisition = []
+
+[powerplay.ethos.scan_ships_wakes]
+undermining = []
+reinforcement = ["Arissa Lavigny-Duval", "Yuri Grom", "Pranav Antal", "Denton Patreus", "Nakato Kaine", "Jerome Archer", "Archon Delaine", "Felicia Winters"]
+acquisition = ["Yuri Grom"]
+
+[powerplay.ethos.collect_salvage]
+undermining = ["Pranav Antal", "Felicia Winters", "Nakato Kaine", "Aisling Duval", "Edmund Mahon"]
+reinforcement = ["Edmund Mahon", "Yuri Grom", "Pranav Antal", "Denton Patreus", "Jerome Archer", "Archon Delaine", "Felicia Winters", "Zemina Torval", "Nakato Kaine"]
+acquisition = []
+
+[powerplay.ethos.exobiology]
+undermining = []
+reinforcement = ["Edmund Mahon", "Pranav Antal", "Li Yong-Rui"]
+acquisition = []
+
+[powerplay.ethos.cartography]
+undermining = []
+reinforcement = ["Edmund Mahon", "Aisling Duval", "Pranav Antal", "Nakato Kaine", "Li Yong-Rui", "Zemina Torval"]
+acquisition = []
+
+[powerplay.ethos.reboot_missions]
+undermining = []
+reinforcement = []
+acquisition = []
+
+[powerplay.ethos.commit_crimes]
+undermining = ["Yuri Grom", "Jerome Archer", "Li Yong-Rui", "Archon Delaine"]
+reinforcement = []
+acquisition = []
+
+[powerplay.ethos.kill_hostile_agents]
+undermining = []
+reinforcement = []
+acquisition = []
+
+# Eligible enemy agents pay the local unit multiplied by combat rank plus one, independently of ship model.
+# Competent through Deadly were measured. Other ranks are extrapolated. Operation conflict-zone kills have
+# separate eligibility.
+[powerplay.power_kills]
+measured_ranks = ["Competent", "Expert", "Master", "Dangerous", "Deadly"]
+# An undermining murder can add a separate crime reward of about half the local unit.
+crime_share = 0.516
+source = "Mesure sur 48 destructions d'agents appariées à une récompense dans les journaux, vérifiée le 25 septembre 2026."
+
+[powerplay.power_kills.rank_weights]
+Harmless = 1
+"Mostly Harmless" = 2
+Novice = 3
+Competent = 4
+Expert = 5
+Master = 6
+Dangerous = 7
+Deadly = 8
+Elite = 9
+
+# Estimate merits per hour over a round trip from loading to sale or delivery and back. Prefer measured yields,
+# quotas and timings.
+[powerplay.loops]
+# Long gaps between loading, delivery and return can include pauses or detours and are excluded.
+loop_max_minutes = 60
+
+[powerplay.loops.transport]
+# Prefer deliveries at the target and effect, then normalised measurements elsewhere. Apply target penalties,
+# the effect bonus and the squadron perk separately to fallback estimates.
+unit_merits = 6
+unit_source = "relevés de joueurs, forums Frontier, 2024-2025 : 6 mérites par unité livrée depuis le ×4 de novembre 2024, hors bonus d'effet"
+# Allow integer rounding when grouping delivery yields. Incompatible payouts may include an assignment reward.
+# Prefer the lower rate on a tie.
+rounding_merits = 1
+# La capitale de ta puissance est un Bastion comme les autres pour la collecte : aucune source ne l'écarte. `false`
+# l'écarterait des départs.
+from_headquarters = true
+
+# D'où partent les marchandises (notes du catalogue, fil « Powerplay 2.0 Activities ») : un Bastion de ta puissance en
+# sape, un Bastion autre que la cible en renforcement, un Fortifié ou un Bastion d'appui à portée en acquisition (la
+# portée d'appui de [powerplay.mining.acquisition_range_ly]) ; Emerit retient le plus proche de la cible, ou celui de
+# tes boucles mesurées vers elle.
+[powerplay.loops.transport.origins]
+undermining = ["Stronghold"]
+reinforcement = ["Stronghold"]
+acquisition = ["Fortified", "Stronghold"]
+
+# Estimate the quota from normal collections in a rolling window. Rank-ups can grant an extra batch. Use the
+# rank table when measurements are unavailable.
+[powerplay.loops.transport.quota]
+window_minutes = 30
+step_units = 15
+step_ranks = 6
+source = "Les relevés publiés sur les forums Frontier en 2024-2025 donnent 15 unités au départ, 250 au rang 100 et environ 15 unités supplémentaires tous les six rangs. Les journaux attestent au moins 500 unités retirées en onze minutes à haut rang. Le plafond reste inconnu."
+[powerplay.loops.transport.quota.tiers]
+1 = 15
+100 = 250
+193 = 500
+
+[powerplay.loops.flood]
+# The flood baseline includes the reference power's vulnerability and standard undermining bonus. Normalise
+# those factors and system penalties before applying the target's modifiers.
+law_power = "Li Yong-Rui"
+law_effect = "undermining"
+# Départ du marché inondé seul : un de tes systèmes, les plus proches de la cible d'abord, qui vend (offre > 0) un bien
+# que la cible cote à 500 cr/t au plus ; au plus ce nombre de systèmes examinés (choix d'Emerit, qui ne fouille pas
+# toute la galaxie), après ceux de tes boucles mesurées vers la cible.
+origin_candidates = 5
+
+# A combined trip loads Powerplay commodities up to quota and fills the remaining hold with cheap goods bought
+# at the same origin.
+
+# For undermining, prefer measured yields for the observed SSP/BFP pair. The independent-axis fallback has
+# confidence C. Displayed labels can have different yields and the product of the axes remains unverified.
+[score.penalties]
+source = "Mesure des multiplicateurs à partir de ventes et de dons appariés aux mérites des journaux, vérifiée en septembre 2026."
+effects = ["undermining"]
+# Use the stated confidence-C assumption when both penalties are unknown. With one known axis, apply it and
+# identify the missing one.
+unknown = "standard:very_high"
+[score.penalties.ssp]
+standard = 1.0
+moderate = 0.84
+high = 0.667
+very_high = 0.62
+[score.penalties.bfp]
+standard = 1.0
+moderate = 0.88
+high = 0.65
+very_high = 0.50
+
+# Undermining uses ore mined and sold in the target. Reinforcement uses the same rule provisionally. Acquisition
+# uses a qualifying support system within range. Mining in the acquisition target remains unverified.
+[powerplay.mining]
+sale_checks_source = "Des ventes appariées aux mérites des journaux confirment en octobre 2026 le paiement de minerai extrait dans un système d'appui et vendu hors conflit d'acquisition dans la cible. Les limites de distance, le paiement du minerai extrait dans la cible et l'obligation de miner sur place en renforcement restent à vérifier."
+undermining_same_system = true
+# Ore returned from carrier storage lost mining merit eligibility with either the same or a different ship.
+carrier_transfer_keeps_merits = false
+# Refinery output released after docking earns no mining merits. Eligible whole tonnes can be sold immediately.
+station_refined_keeps_merits = false
+# Ore released when space becomes available in a full ship or Rhino hold can be unpaid. Backlog counts are
+# approximate. The exact fragment mechanism remains unresolved.
+full_hold_refined_keeps_merits = false
+reinforcement_same_system = true
+acquisition_source_states = ["Fortified", "Stronghold"]
+[powerplay.mining.acquisition_range_ly]
+Fortified = 20
+Stronghold = 30
+
+# ----------------------------------------------------------------------------------------------------------
+# Contrôle d'un système en Powerplay 2.0, lu par l'onglet Stratégie (décision D150, 25 septembre 2026). Sources :
+# fiche de référence d'Ian Doncaster (heatmap.sotl.org.uk/powers/refcard), guide EDPowerPlay (edpowerplay.com/guide),
+# forum Frontier (fil « Powerplay 2.0 : Exploited to Fortified », octobre 2025), notes de la mise à jour 3.4 (decay,
+# 3 juillet 2025), lus le 25 septembre 2026.
+# Mesuré par Emerit sur EDDN du 14 au 24 septembre 2026 : la progression d'un système bouge exactement de
+# (renfort − sape) ÷ bande entre deux ticks, avec une bande de 350 000 points à Meene (Exploited), 650 000 à Wregoe
+# DJ-X c28-45 (Fortified) et 1 000 000 à Deciat (Stronghold) ; les compteurs repartent de zéro le jeudi à 07:00 UTC.
+# La marge d'un système avant sa chute vaut donc progression × bande, en points de contrôle (CP).
+[powerplay.control]
+source = "Carte de référence SOTL, EDPowerPlay, forums Frontier et notes 3.4 consultés le 25 septembre 2026. Bandes de contrôle mesurées sur EDDN du 14 au 24 septembre 2026. Carte de référence d'Ian Doncaster vérifiée le 2 octobre 2026 pour le conflit à deux puissances au moins, dont la tienne, et le seuil de 120 000 points. Les journaux donnent quatre mérites par point dans le cas mesuré."
+# The community reference gives 36,000 control points for conflict and 120,000 for acquisition. Conflict
+# progress is a fraction of the acquisition threshold.
+conflict_threshold = 36000
+# Un système inoccupé n'est en conflit qu'à partir de ce nombre de puissances au seuil de conflit, dont la tienne :
+# « a neutral system in which two or more Powers (including yours) have reached the Conflict threshold » (refcard d'Ian
+# Doncaster, lue le 2 octobre 2026 ; EDPowerPlay dit de même). Jusqu'au 2 octobre 2026, une seule suffisait à Emerit.
+conflict_min_powers = 2
+acquisition_threshold = 120000
+# Au tick, un système qui monte n'entre qu'à 25 % au plus dans la bande suivante (forum Frontier, octobre 2025) ;
+# le decay ramène chaque semaine le score vers 25 % de la bande et ne joue pas en dessous (notes 3.4).
+carry_over_cap = 0.25
+decay_floor = 0.25
+# Renforcer un système passé sous son plancher paie +35 % de mérites, « Emergency Defence » (refcard, communauté).
+emergency_defence = 0.35
+# Wrapped readings exceed 1,000 bands even after a fall below the floor. Ordinary reinforcement can exceed
+# ten bands, so preserve valid readings below this threshold. Some very high readings can be clamped by the game.
+outlier_progress = 1000.0
+# Subtract 2^32 divided by the state divisor from wrapped progress. Retain valid negative progress and reject
+# values outside the permitted range.
+wrap_source = "Mesure en lecture seule sur les compteurs des journaux, vérifiée le 29 septembre 2026. Les 965 relevés dépassant 1 000 bandes ont été décodés, dont 38 à la valeur minimale écrite par le jeu. Sur les 912 recalculés depuis les compteurs du cycle, l'écart absolu médian est de 0,0003 bande. Les décalages exacts de 2³² ÷ diviseur donnent un écart signé médian compris entre −20 et +7 points."
+wrapped_bounds = [-1.01, 0.001]
+# At the lower reporting bound, estimate progress from counter changes since a readable sample in the same state
+# and cycle. Without one, report an upper bound.
+clamp_tolerance = 0.001
+# Allow absolute and relative rounding error before labelling a share above 100%.
+share_tolerance_cp = 1.0
+share_tolerance = 0.005
+# Use a recent counter reading directly at a period boundary. Interpolate across wider observation gaps and mark
+# the result as estimated.
+sample_gap_minutes = 60
+# Recent gains can be missing from the latest counter. Add only unmatched gains inside the lag window. An older
+# mismatch can indicate a conversion error.
+counter_lag_minutes = 60
+counter_lag_source = "Comparaison des gains aux compteurs Powerplay des journaux, vérifiée le 30 septembre 2026 sur 90 intervalles couvrant 21 jours. Le plus long délai observé entre un gain et un relevé qui l'ignore atteint 54 min. Tous les relevés pris plus de 60 min après un gain le prennent en compte."
+# Érosion hebdomadaire (le decay des notes 3.4) : au tick, le jeu inscrit d'un bloc au compteur de sape de chaque
+# système un forfait égal à (progression d'après tick, plafonnée à 1, moins decay_floor) × taux × bande, nul sous
+# decay_floor ; la progression relevée en est déjà nette, et le compteur n'en bouge plus de la semaine. Ce n'est pas
+# une sape ennemie : Emerit le retire du compteur avant tout calcul de rythme et l'affiche à part (« érosion du
+# tick »). La progression d'après tick se lit sur n'importe quel relevé du cycle : progression + (sape − renfort) ÷
+# bande.
+# Mesuré par Emerit le 27 septembre 2026 sur les cycles 2958 à 2960, toutes puissances, premier relevé EDDN de chaque
+# système : sape ÷ (progression d'après tick − 0,25), médiane 0,0833 en Exploité (n = 10 228), 0,1708 en Fortifié
+# (n = 2 918), 0,2083 en Bastion (n = 2 117), la même entre 25 et 100 % de la bande ; sous 25 %, moins de 100 points
+# pour 13 589 Exploités sur 14 704. Réserve : les notes 3.4 disent le decay « non linéaire » sans donner de formule,
+# et la mesure ne porte que sur trois cycles.
+tick_erosion_source = "mesuré par Emerit le 27 septembre 2026 sur les cycles 2958 à 2960 (premier relevé EDDN de chaque système, toutes puissances) ; notes 3.4 du 3 juillet 2025 (decay « non linéaire », sans formule)"
+[powerplay.control.bands]
+Exploited = 350000
+Fortified = 650000
+Stronghold = 1000000
+# diviseur des progressions enroulées, par état : le décalage vaut 2³² ÷ diviseur (voir wrap_source)
+[powerplay.control.wrap_divisors]
+Exploited = 349999
+Fortified = 650000
+Stronghold = 1000000
+# Plus bas écrit par le jeu sous le plancher, en fraction de la bande de l'état (voir clamp_tolerance) : 25 % de la
+# bande de l'état d'en dessous (87 500 ÷ 650 000, 162 500 ÷ 1 000 000), une bande entière en Exploité (2 relevés). Une
+# borne de la valeur écrite : la jauge et les courbes ne s'y arrêtent pas.
+[powerplay.control.lowest_written]
+Exploited = 1.0
+Fortified = 0.1346154
+Stronghold = 0.1625
+# part de la bande au-dessus de decay_floor inscrite au compteur de sape au tick : 1/12, 41/240 et 5/24
+[powerplay.control.tick_erosion]
+Exploited = 0.0833333
+Fortified = 0.1708333
+Stronghold = 0.2083333
+
+# ----------------------------------------------------------------------------------------------------------
+# Onglet Stratégie (décision D150) : seuils de lecture des tableaux de bord. Ce sont des HYPOTHÈSES DE TRAVAIL tirées
+# du même rapport (guide BGS 2025 de Cmdr Purrfect, sinc.science/bgsguide.pdf ; fils de Jane Turner sur le forum
+# Frontier ; refcard), à reprendre au vu de ce que tu observes. Aucune ne touche aux mérites des candidats.
+[strategy]
+# fenêtres proposées pour la sape récente (heures), et celle par défaut
+windows_hours = [6, 24, 72]
+default_window_hours = 24
+# un relevé plus vieux que cela est « à vérifier sur place » : un système réellement sapé dont la chute au tick n'est
+# que projetée (relevé plus vieux, ou aucun dans la fenêtre) va dans cette section, jamais dans « À défendre » ; sans
+# relevé depuis le tick, un système n'est pas jugé
+stale_hours = 24
+# sape réelle (érosion du tick retirée) en dessous de laquelle une fenêtre ne compte pas comme une attaque, ni un
+# cycle comme réellement sapé (CP) : un seul agent abattu en donne ~100
+attack_min_cp = 1000
+# marge mince, en fraction de la bande : sous 10 %, une journée de sape ordinaire suffit à faire tomber le système
+fragile_progress = 0.10
+# horizon de l'urgence (heures) : le rythme d'une fenêtre ne se prolonge pas de manière fiable sur cinq jours (une
+# attaque vient par poussées) ; une chute projetée au-delà reste « avant le tick », mais pas « critique »
+projection_horizon_hours = 48
+# déficit qui compte sur les cycles précédents (sape moins renfort cumulés), en fraction de la bande
+deficit_share = 0.02
+# effort (CP) qui divise la priorité par deux : 20 000 CP valent 52 000 mérites de renfort ou 92 000 de sape
+effort_scale_cp = 20000
+# cible « ce cycle » : chute acquise pour au plus tant de CP de sape nette (46 000 mérites à 4,6 par point)
+attack_now_max_cp = 10000
+# un système est « fraîchement acquis » s'il est Exploité depuis moins de tant de jours
+fresh_days = 7
+# systèmes montrés par section avant « tout voir »
+cards_per_section = 6
+# acquisition : course serrée sous cet écart entre les deux premières puissances (fraction du seuil d'acquisition)
+race_close_gap = 0.25
+# valeur d'un système : poids de son état, de chaque Exploité qu'il soutient seul, d'un système tenu par la faction
+# suivie, d'une cible épinglée, d'une puissance ciblée
+dependent_weight = 0.5
+faction_weight = 1.5
+target_weight = 2.0
+target_power_weight = 1.5
+[strategy.state_weights]
+Exploited = 1.0
+Fortified = 2.0
+Stronghold = 3.0
+# BGS de la faction suivie. Guide BGS 2025, p. 28–35 (priorités de défense), 56–69 (conflits, expansion, retraite) :
+# un conflit éclate entre deux factions au-dessus de ~7 % qui se rejoignent ; une non contrôlante au-delà de 55 à
+# 60 % fait un coup ; au-dessus de 75 % une faction s'étend, sous 2,5 % elle se retire ; une variation de 1 à 3
+# points par jour n'est que du bruit ; une marge de 15 à 20 points sur la deuxième faction est la défense la moins
+# coûteuse.
+[strategy.bgs]
+margin_alert = 0.05
+margin_watch = 0.10
+margin_target = 0.15
+conflict_floor = 0.07
+retreat_threshold = 0.025
+retreat_warning = 0.04
+expansion_threshold = 0.75
+expansion_watch = 0.70
+coup_threshold = 0.55
+drop_alert = 0.03
+takeover_gap = 0.10
+history_days = 14
+# alerte d'approche sur Discord (D154) : une rivale « se rapproche en tendance » si l'écart s'est resserré d'au moins
+# un point sur la période choisie, mesurée sur 20 h au moins (un tick BGS) ; en deçà, c'est le bruit du jour
+approach_min_closing = 0.01
+approach_min_hours = 20
+# Use dated influence changes to narrow each system's BGS tick window within the retained history.
+tick_history_days = 30
+
+[combat]
+# Local bounded read policy, selected on 2026-10-10; these are not game rewards.
+history_days = 90
+max_events = 50000
+# Bound retained evidence and pairing work; local read policy, not a game rule.
+max_association_links = 100000
+max_payload_bytes = 1048576
+max_total_payload_bytes = 33554432
+max_counter_block_events = 1000
+# Native Type family attested for this feature; the raw index is not an intensity.
+cz_type_prefixes = ["$Warzone_Powerplay_Med:"]
+# Positive technical Item families only, checked on 2026-10-10 against EDCD FDevIDs:
+# https://raw.githubusercontent.com/EDCD/FDevIDs/master/outfitting.csv
+# Unlisted hardpoint modules remain unknown. Display words belong to game_terms.
+weapon_families = [
+  "Hpt_PulseLaser", "Hpt_PulseLaserBurst", "Hpt_BeamLaser", "Hpt_Cannon",
+  "Hpt_Slugshot", "Hpt_MultiCannon", "Hpt_PlasmaAccelerator", "Hpt_Railgun",
+  "Hpt_BasicMissileRack", "Hpt_DumbfireMissileRack", "Hpt_MineLauncher",
+  "Hpt_AdvancedTorpPylon", "Hpt_PlasmaShockCannon", "Hpt_ATMultiCannon",
+  "Hpt_Guardian_PlasmaLauncher", "Hpt_Guardian_ShardCannon", "Hpt_Guardian_GaussCannon",
+]
+nonweapon_families = [
+  "Hpt_ChaffLauncher", "Hpt_ElectronicCountermeasure", "Hpt_HeatSinkLauncher",
+  "Hpt_PlasmaPointDefence", "Hpt_ShieldBooster", "Hpt_CargoScanner",
+  "Hpt_CloudScanner", "Hpt_CrimeScanner", "Hpt_XenoScanner", "Hpt_XenoScannerMk2",
+  "Hpt_MRAScanner", "Hpt_AntiUnknownShutdown", "Hpt_CausticSinkLauncher",
+  "Hpt_MiningLaser", "Hpt_Mining_SubSurfDispMisle", "Hpt_Mining_AbrBlstr",
+  "Hpt_Mining_SeismChrgWarhd", "Hpt_MiningToolV2", "Hpt_Human_Extraction",
+]
+
+# Local BGS goals: qualified source claims and directional actions, received 2026-10-12.
+# These records do not replace strategy.bgs policy or provide server transition tests.
+[bgs.goals]
+version = 1
+state_family = "bgs_state"
+modes = [
+  "avoid_conflict", "prepare_conflict", "favor_state", "resolve_state",
+  "observe_state", "maintain_influence",
+]
+
+[bgs.goals.policy]
+# Local reading/sorting policy selected on 2026-10-12, not game thresholds.
+stale_hours = 24.0
+warning_margin = 0.05
+warning_margin_kind = "policy"
+warning_margin_is_trigger = false
+source_specific_freshness_required = true
+
+[bgs.goals.claims.BGO-R01]
+source_id = "NF_PRIOR"
+url = "https://novaforce.com/guides/bgs/"
+published_on = ""
+read_on = "2026-10-11"
+status = "community_original"
+locator = "War / Civil War / Election"
+scope_limit = "Original community guide received on 2026-10-11; reopening failed on 2026-10-12. Eligible factions meeting influence is reported without a numeric tolerance; rounded equality is not proof."
+comparison = "meeting_reported_no_numeric_tolerance"
+confirmed = false
+
+[bgs.goals.claims.BGO-R02]
+source_id = "SINC2025"
+url = "https://sinc.science/bgsguide.pdf"
+published_on = ""
+read_on = "2026-10-12"
+status = "community_draft"
+locator = "2025 v3.0 DRAFT, printed page 56"
+scope_limit = "The reported floor concerns each faction's influence, not their gap. The exact boundary, eligibility and hidden exceptions are unconfirmed; this is not a sufficient transition test."
+value = 0.07
+comparison = "community_above"
+confirmed = false
+
+[bgs.goals.claims.BGO-R03]
+source_id = "SINC2025"
+url = "https://sinc.science/bgsguide.pdf"
+published_on = ""
+read_on = "2026-10-12"
+status = "community_draft"
+locator = "2025 v3.0 DRAFT, printed pages 56 and 60"
+scope_limit = "Received conflict type and phase take precedence over prediction. Ethos, native origin and hidden exceptions are not established; government alone does not provide a complete eligibility matrix."
+comparison = "received_type_priority"
+confirmed = false
+
+[bgs.goals.claims.BGO-R04]
+source_id = "FD2018"
+url = "https://store.steampowered.com/news/posts/?appids=359320&enddate=1541150216&feed=steam_community_announcements"
+published_on = "2018-10-29"
+read_on = "2026-10-12"
+status = "official_historical"
+locator = "Multiple States; Economy and Security, economic bar sequence: Boom then Investment"
+scope_limit = "Trade profits and relevant contracts favour the economy; food and medical missions respond to relevant states. Continued positive economic support may move Boom toward Investment. Historical directions only; no current bar threshold, induced state, effort, progress or maintenance is established."
+comparison = "economic_direction"
+confirmed = false
+
+[bgs.goals.claims.BGO-R05]
+source_id = "FD2018"
+url = "https://store.steampowered.com/news/posts/?appids=359320&enddate=1541150216&feed=steam_community_announcements"
+published_on = "2018-10-29"
+read_on = "2026-10-12"
+status = "official_historical"
+locator = "Economy and Security"
+scope_limit = "Bounties favour security and respond to relevant security states. Attribution is to the exact bounty issuer; government, contact ownership and system security do not establish faction-bar position or eligibility."
+comparison = "security_direction"
+confirmed = false
+
+[bgs.goals.claims.BGO-R06]
+source_id = "FD2018"
+url = "https://store.steampowered.com/news/posts/?appids=359320&enddate=1541150216&feed=steam_community_announcements"
+published_on = "2018-10-29"
+read_on = "2026-10-12"
+status = "official_historical"
+locator = "Conflict"
+scope_limit = "Active conflict freezes both factions' influences. Received current phase is required for conflict activities; pending, recovering and historical records are distinct. Simultaneous economy/security effects remain possible; no duration or victory budget is imported."
+comparison = "phase_limits"
+confirmed = false
+
+[bgs.goals.claims.BGO-R07]
+source_id = "SINC2025"
+url = "https://sinc.science/bgsguide.pdf"
+published_on = ""
+read_on = "2026-10-12"
+status = "community_draft"
+locator = "2025 v3.0 DRAFT, printed pages 65-68"
+scope_limit = "Reported expansion influence is a qualified hypothesis, not a confirmed trigger. Pending or active expansion has no guaranteed cancellation action; local influence does not establish faction-wide context, source or destination."
+value = 0.75
+comparison = "expansion_reported"
+confirmed = false
+
+[bgs.goals.claims.BGO-R08]
+source_id = "SINC2025"
+url = "https://sinc.science/bgsguide.pdf"
+published_on = ""
+read_on = "2026-10-12"
+status = "community_draft"
+locator = "2025 v3.0 DRAFT, printed pages 65-68"
+scope_limit = "Reported retreat influence is a qualified hypothesis, not a confirmed trigger. Native eligibility and the decisive day may be unknown; supporting the faction establishes no exit date."
+value = 0.025
+comparison = "retreat_reported"
+confirmed = false
+
+[bgs.goals.claims.BGO-R09]
+source_id = "SINC2025"
+url = "https://sinc.science/bgsguide.pdf"
+published_on = ""
+read_on = "2026-10-12"
+status = "community_draft"
+locator = "2025 v3.0 DRAFT, printed page 60"
+scope_limit = "A coup against the controller is reported above this influence; its exact trigger is unconfirmed. The legacy strategy.bgs value remains local policy. Neither the legacy nor this reported value is a universal trigger."
+value = 0.60
+comparison = "coup_reported"
+confirmed = false
+
+# Two attribution claims supplement the nine initial claims without adding thresholds.
+[bgs.goals.claims.BGO-R10]
+source_id = "FD2019"
+url = "https://store.steampowered.com/news/posts/?appids=359320%2C475180%2C441340&enddate=1575994259&feed=steam_community_announcements"
+published_on = ""
+read_on = "2026-10-12"
+status = "official_historical"
+locator = "The Scourge, October 2019, Conclusion; exact publication day unknown"
+scope_limit = "Agronomic Treatment responds to Blight at an affected, appropriately owned receiving destination. This historical response is not an induction recipe, a cargo budget or a guaranteed disappearance date."
+comparison = "blight_response"
+confirmed = false
+
+[bgs.goals.claims.BGO-R11]
+source_id = "SINC2025"
+url = "https://sinc.science/bgsguide.pdf"
+published_on = ""
+read_on = "2026-10-12"
+status = "community_draft"
+locator = "2025 v3.0 DRAFT, printed pages 83-89"
+scope_limit = "Water, restoration missions and relevant anti-pirate responses are community-qualified directions. Verify the affected faction, phase, receiving service, demand and effect; no machinery-sale cure, arbitrary kill recipe, duration or reward multiplier is established."
+comparison = "state_responses"
+confirmed = false
+
+[bgs.goals.states.Boom]
+knowledge = "effects_only"
+dimension = "economy"
+favor = true
+resolve = false
+favor_direction = 1
+action_ids = ["BGO-A01", "BGO-A02"]
+claim_ids = ["BGO-R04"]
+reason_ids = ["BGO-M06", "BGO-M07"]
+continued_support_state = "Investment"
+
+[bgs.goals.states.Investment]
+knowledge = "effects_only"
+dimension = "economy"
+favor = true
+resolve = false
+favor_direction = 1
+action_ids = ["BGO-A01", "BGO-A02"]
+claim_ids = ["BGO-R04"]
+reason_ids = ["BGO-M06", "BGO-M07"]
+
+[bgs.goals.states.Bust]
+knowledge = "effects_only"
+dimension = "economy"
+favor = true
+resolve = true
+favor_direction = -1
+action_ids = ["BGO-A01", "BGO-A02", "BGO-A12"]
+claim_ids = ["BGO-R04"]
+reason_ids = ["BGO-M06", "BGO-M07", "BGO-M10"]
+
+[bgs.goals.states.CivilLiberty]
+knowledge = "effects_only"
+dimension = "security"
+favor = true
+resolve = false
+favor_direction = 1
+action_ids = ["BGO-A03"]
+claim_ids = ["BGO-R05"]
+reason_ids = ["BGO-M06"]
+
+[bgs.goals.states.CivilUnrest]
+knowledge = "effects_only"
+dimension = "security"
+favor = true
+resolve = true
+favor_direction = -1
+action_ids = ["BGO-A03", "BGO-A09", "BGO-A12"]
+claim_ids = ["BGO-R05", "BGO-R11"]
+reason_ids = ["BGO-M06", "BGO-M10"]
+
+[bgs.goals.states.Lockdown]
+knowledge = "effects_only"
+dimension = "security"
+favor = true
+resolve = true
+favor_direction = -1
+action_ids = ["BGO-A03", "BGO-A12"]
+claim_ids = ["BGO-R05"]
+reason_ids = ["BGO-M06", "BGO-M11"]
+
+[bgs.goals.states.War]
+knowledge = "rules_known"
+dimension = "conflict"
+favor = false
+resolve = true
+favor_direction = 0
+action_ids = ["BGO-A10"]
+claim_ids = ["BGO-R01", "BGO-R02", "BGO-R03", "BGO-R06"]
+reason_ids = ["BGO-M03", "BGO-M04", "BGO-M14"]
+conflict_type = "war"
+
+[bgs.goals.states.CivilWar]
+knowledge = "rules_known"
+dimension = "conflict"
+favor = false
+resolve = true
+favor_direction = 0
+action_ids = ["BGO-A10"]
+claim_ids = ["BGO-R01", "BGO-R02", "BGO-R03", "BGO-R06"]
+reason_ids = ["BGO-M03", "BGO-M04", "BGO-M14"]
+conflict_type = "civilwar"
+
+[bgs.goals.states.Election]
+knowledge = "rules_known"
+dimension = "conflict"
+favor = false
+resolve = true
+favor_direction = 0
+action_ids = ["BGO-A11"]
+claim_ids = ["BGO-R01", "BGO-R02", "BGO-R03", "BGO-R06"]
+reason_ids = ["BGO-M03", "BGO-M04", "BGO-M14"]
+conflict_type = "election"
+
+[bgs.goals.states.Expansion]
+knowledge = "rules_known"
+dimension = "movement"
+favor = true
+resolve = false
+favor_direction = 1
+action_ids = ["BGO-A13", "BGO-A14"]
+claim_ids = ["BGO-R07"]
+reason_ids = ["BGO-M06", "BGO-M08"]
+
+[bgs.goals.states.Retreat]
+knowledge = "rules_known"
+dimension = "movement"
+favor = true
+resolve = true
+favor_direction = -1
+action_ids = ["BGO-A12", "BGO-A13", "BGO-A14"]
+claim_ids = ["BGO-R08"]
+reason_ids = ["BGO-M06", "BGO-M10"]
+
+[bgs.goals.states.Famine]
+knowledge = "effects_only"
+dimension = "economy-response"
+favor = false
+resolve = true
+favor_direction = 0
+action_ids = ["BGO-A04"]
+claim_ids = ["BGO-R04"]
+reason_ids = ["BGO-M12", "BGO-M14"]
+
+[bgs.goals.states.Outbreak]
+knowledge = "effects_only"
+dimension = "health-response"
+favor = false
+resolve = true
+favor_direction = 0
+action_ids = ["BGO-A05"]
+claim_ids = ["BGO-R04"]
+reason_ids = ["BGO-M12", "BGO-M14"]
+
+[bgs.goals.states.Blight]
+knowledge = "effects_only"
+dimension = "event-response"
+favor = false
+resolve = true
+favor_direction = 0
+action_ids = ["BGO-A06"]
+claim_ids = ["BGO-R10"]
+reason_ids = ["BGO-M12", "BGO-M14"]
+
+[bgs.goals.states.Drought]
+knowledge = "effects_only"
+dimension = "event-response"
+favor = false
+resolve = true
+favor_direction = 0
+action_ids = ["BGO-A07"]
+claim_ids = ["BGO-R11"]
+reason_ids = ["BGO-M12", "BGO-M14"]
+
+[bgs.goals.states.InfrastructureFailure]
+knowledge = "effects_only"
+dimension = "event-response"
+favor = false
+resolve = true
+favor_direction = 0
+action_ids = ["BGO-A08"]
+claim_ids = ["BGO-R11"]
+reason_ids = ["BGO-M12", "BGO-M14"]
+
+[bgs.goals.states.PirateAttack]
+knowledge = "effects_only"
+dimension = "event-response"
+favor = false
+resolve = true
+favor_direction = 0
+action_ids = ["BGO-A03", "BGO-A09"]
+claim_ids = ["BGO-R05", "BGO-R11"]
+reason_ids = ["BGO-M12", "BGO-M14"]
+
+[bgs.goals.states.TerroristAttack]
+knowledge = "insufficient"
+dimension = "event-response"
+favor = false
+resolve = true
+favor_direction = 0
+action_ids = ["BGO-A02", "BGO-A14"]
+claim_ids = ["BGO-R11"]
+reason_ids = ["BGO-M12", "BGO-M13", "BGO-M14"]
+
+[bgs.goals.states.NaturalDisaster]
+knowledge = "insufficient"
+dimension = "event-response"
+favor = false
+resolve = true
+favor_direction = 0
+action_ids = ["BGO-A02", "BGO-A14"]
+claim_ids = ["BGO-R11"]
+reason_ids = ["BGO-M12", "BGO-M13", "BGO-M14"]
+
+[bgs.goals.states.PublicHoliday]
+knowledge = "insufficient"
+dimension = "event"
+favor = false
+resolve = false
+favor_direction = 0
+action_ids = ["BGO-A14"]
+claim_ids = []
+reason_ids = ["BGO-M12"]
+
+[bgs.goals.states.None]
+knowledge = "insufficient"
+dimension = "dimension-unspecified"
+favor = false
+resolve = false
+favor_direction = 0
+action_ids = ["BGO-A14"]
+claim_ids = []
+reason_ids = ["BGO-M12"]
+
+[bgs.goals.states.ColdWar]
+knowledge = "insufficient"
+dimension = "unknown"
+favor = false
+resolve = false
+favor_direction = 0
+action_ids = ["BGO-A14"]
+claim_ids = []
+reason_ids = ["BGO-M12"]
+
+[bgs.goals.actions.BGO-A01]
+dimension = "economy"
+direction = 1
+beneficiary_role = "station_owner"
+victim_role = ""
+requires = ["station_owner", "market_service", "service:Market", "commodity_legality", "commodity_demand", "sale_profit"]
+claim_ids = ["BGO-R04"]
+message_id = "BGO-M06"
+warning_ids = ["BGO-M07", "BGO-M10", "BGO-M11", "BGO-M13"]
+
+[bgs.goals.actions.BGO-A02]
+dimension = "contextual"
+direction = 1
+beneficiary_role = "mission_beneficiary"
+victim_role = "mission_victim"
+requires = ["mission_attribution", "mission_effect"]
+claim_ids = ["BGO-R04", "BGO-R11"]
+message_id = "BGO-M10"
+warning_ids = ["BGO-M07", "BGO-M13"]
+
+[bgs.goals.actions.BGO-A03]
+dimension = "security"
+direction = 1
+beneficiary_role = "bounty_issuer"
+victim_role = ""
+requires = ["bounty_issuer", "bounty_service", "jurisdiction", "government_effect"]
+claim_ids = ["BGO-R05"]
+message_id = "BGO-M10"
+warning_ids = ["BGO-M06", "BGO-M11", "BGO-M13"]
+
+[bgs.goals.actions.BGO-A04]
+dimension = "economy-response"
+direction = 1
+beneficiary_role = "mission_beneficiary"
+victim_role = ""
+requires = ["state_active_or_pending", "food_mission", "mission_attribution", "mission_effect"]
+claim_ids = ["BGO-R04"]
+message_id = "BGO-M10"
+warning_ids = ["BGO-M12", "BGO-M14"]
+
+[bgs.goals.actions.BGO-A05]
+dimension = "health-response"
+direction = 1
+beneficiary_role = "mission_beneficiary"
+victim_role = ""
+requires = ["state_active_or_pending", "medical_mission", "mission_attribution", "mission_effect"]
+claim_ids = ["BGO-R04"]
+message_id = "BGO-M10"
+warning_ids = ["BGO-M12", "BGO-M14"]
+
+[bgs.goals.actions.BGO-A06]
+dimension = "event-response"
+direction = 1
+beneficiary_role = "station_owner"
+victim_role = ""
+requires = ["state_active_or_pending", "station_owner", "affected_destination", "receiving_service", "commodity_demand", "commodity:agronomictreatment"]
+claim_ids = ["BGO-R10"]
+message_id = "BGO-M10"
+warning_ids = ["BGO-M11", "BGO-M12", "BGO-M14"]
+
+[bgs.goals.actions.BGO-A07]
+dimension = "event-response"
+direction = 1
+beneficiary_role = "station_owner"
+victim_role = ""
+requires = ["state_active_or_pending", "station_owner", "affected_destination", "receiving_service", "commodity_demand", "commodity:water"]
+claim_ids = ["BGO-R11"]
+message_id = "BGO-M10"
+warning_ids = ["BGO-M11", "BGO-M12", "BGO-M14"]
+
+[bgs.goals.actions.BGO-A08]
+dimension = "event-response"
+direction = 1
+beneficiary_role = "mission_beneficiary"
+victim_role = ""
+requires = ["state_active_or_pending", "restoration_mission", "mission_attribution", "mission_effect"]
+claim_ids = ["BGO-R11"]
+message_id = "BGO-M10"
+warning_ids = ["BGO-M12", "BGO-M14"]
+
+[bgs.goals.actions.BGO-A09]
+dimension = "security"
+direction = 1
+beneficiary_role = "response_beneficiary"
+victim_role = "response_victim"
+requires = ["state_active_or_pending", "anti_pirate_effect", "response_attribution"]
+claim_ids = ["BGO-R11"]
+message_id = "BGO-M10"
+warning_ids = ["BGO-M12", "BGO-M14"]
+
+[bgs.goals.actions.BGO-A10]
+dimension = "conflict"
+direction = 1
+beneficiary_role = "conflict_camp"
+victim_role = "opponent"
+requires = ["active_received_war", "conflict_camp", "conflict_activity"]
+claim_ids = ["BGO-R03", "BGO-R06"]
+message_id = "BGO-M04"
+warning_ids = ["BGO-M05", "BGO-M14"]
+
+[bgs.goals.actions.BGO-A11]
+dimension = "conflict"
+direction = 1
+beneficiary_role = "conflict_camp"
+victim_role = "opponent"
+requires = ["active_received_election", "conflict_camp", "noncombat_effect"]
+claim_ids = ["BGO-R03", "BGO-R06"]
+message_id = "BGO-M04"
+warning_ids = ["BGO-M05", "BGO-M14"]
+
+[bgs.goals.actions.BGO-A12]
+dimension = "contextual"
+direction = -1
+beneficiary_role = "negative_beneficiary"
+victim_role = "victim_asset_owner"
+requires = ["explicit_negative_goal", "victim_asset_owner", "negative_effect", "jurisdiction"]
+claim_ids = ["BGO-R04", "BGO-R05", "BGO-R08"]
+message_id = "BGO-M10"
+warning_ids = ["BGO-M07", "BGO-M13"]
+
+[bgs.goals.actions.BGO-A13]
+dimension = "influence"
+direction = 1
+beneficiary_role = "station_or_effect_beneficiary"
+victim_role = ""
+requires = ["influence_not_frozen", "influence_support_attribution"]
+claim_ids = ["BGO-R04", "BGO-R05", "BGO-R06", "BGO-R07", "BGO-R08"]
+message_id = "BGO-M10"
+warning_ids = ["BGO-M07", "BGO-M08", "BGO-M13"]
+
+[bgs.goals.actions.BGO-A14]
+dimension = "observation"
+direction = 0
+beneficiary_role = ""
+victim_role = ""
+requires = []
+claim_ids = []
+message_id = "BGO-M13"
+warning_ids = ["BGO-M12", "BGO-M14"]

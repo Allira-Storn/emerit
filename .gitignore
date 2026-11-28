@@ -1,0 +1,47 @@
+# Configuration locale et secrets, à tous les niveaux du projet.
+.env
+.env.*
+!.env.example
+
+# Environnements Python locaux.
+.venv/
+__pycache__/
+*.py[cod]
+
+# Artefacts Python et outils.
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+
+# IDE.
+.idea/
+.vscode/
+
+# Spécification PyInstaller générée par build_exe.ps1.
+Emerit.spec
+
+# Local project files and tools
+/work/
+AGENTS.md
+CLAUDE*.md
+.claude/
+.codex/
+.worktrees/
+scratchpad/
+%SystemDrive%/
+/tools/export_journals.py
+/tests/test_export_journals.py
+
+# Bases, journaux et archives locaux, sorties de build et captures d'écran (sauf celles de la documentation).
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.log
+logs/
+*.zip
+installer/Output/
+*.png
+!docs/images/*.png
+!src/emerit/data/emerit.png

@@ -1,0 +1,75 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "emerit"
+dynamic = ["version"]
+description = "Local Elite Dangerous companion for Powerplay 2.0: merit mining, BGS and squadron strategy"
+readme = "README.md"
+requires-python = ">=3.13"
+license = "GPL-3.0-or-later"
+license-files = [
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "DATA_SOURCES.md",
+    "licenses/CC-BY-SA-3.0.txt",
+    "licenses/EDDI-LICENSE.md",
+    "licenses/MIT-tabler-icons.txt",
+]
+authors = [{ name = "Allira Storn" }]
+keywords = ["elite-dangerous", "powerplay", "mining", "bgs", "eddn"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Win32 (MS Windows)",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Games/Entertainment",
+]
+dependencies = [
+    "pyzmq>=26,<28",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+]
+ui = [
+    "PySide6>=6.7,<7",
+]
+build = [
+    "PySide6>=6.7,<7",
+    "pyinstaller>=6.10",
+]
+
+[project.urls]
+Homepage = "https://allira.space/emerit"
+
+[project.scripts]
+emerit = "emerit.cli:main"
+emerit-ui = "emerit.app.qt:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.dynamic]
+version = { attr = "emerit.__version__" }
+
+[tool.setuptools.package-data]
+emerit = ["data/*.toml", "data/*.png", "data/*.ico", "locale/*/LC_MESSAGES/*.mo", "locale/*/LC_MESSAGES/*.po"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
