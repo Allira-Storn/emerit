@@ -28,6 +28,8 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ### Changed
 
+- About links to the source repository. Windows installers and portable downloads are built and verified locally for distribution on the project website.
+
 - Destinations compares mining buyers without formatting the discarded equipment and Rhino cycle descriptions. The selected sale keeps its complete evidence and the same merit estimate.
 
 - A destination ranking reuses identical penalty calculations within that run. A new ranking or a different calibration computes its own factors.

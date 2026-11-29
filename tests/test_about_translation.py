@@ -110,7 +110,7 @@ def run_about_scenario(out: Path, *, language: str, width: int, dark: bool, full
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QLabel, QWidget
 
-    from emerit import PROJECT_URL, __version__, i18n, update
+    from emerit import PROJECT_URL, SOURCE_URL, __version__, i18n, update
     from emerit.app import qt
 
     assert language in {"fr", "en"} and width in {944, 1520, 1920}
@@ -158,18 +158,18 @@ def run_about_scenario(out: Path, *, language: str, width: int, dark: bool, full
                 self.paragraphs.append("".join(self._paragraph))
                 self._paragraph = None
 
-    def expected(version, project):
+    def expected(project):
         if language == "fr":
             return [
                 "Compagnon local d'Elite Dangerous pour le Powerplay 2.0 : minage de mérites, BGS et stratégie d'escadron. Il lit tes journaux sans jamais les modifier ; aucune donnée personnelle ne quitte cette machine, sauf ce que tu choisis de partager sur Discord après un aperçu.",
-                "Logiciel libre sous licence GNU GPL v3 ou ultérieure, avec des termes additionnels sur les noms Emerit et Allira (fichier LICENSE) ; les sources de cette version sont publiées à côté de l'exécutable "
-                f"(Emerit-{version}-source.zip). Site du projet : {project}. Elite Dangerous est une marque de Frontier Developments plc ; Emerit est un outil indépendant.",
+                "Logiciel libre sous licence GNU GPL v3 ou ultérieure, avec des termes additionnels sur les noms Emerit et Allira (fichier LICENSE). Code source : "
+                f"{SOURCE_URL}. Site du projet : {project}. Elite Dangerous est une marque de Frontier Developments plc ; Emerit est un outil indépendant.",
                 "Données : EDDN (relayées par les joueurs), Spansh, Ardent Insight, les archives EDDN d'EDGalaxyData, la table de minage du wiki Elite Dangerous (CC BY-SA 3.0) ; règles citées du wiki Elite Dangerous et des forums Frontier. Composants : Python, Qt via PySide6 (LGPL v3), pyzmq, PyInstaller. Les licences et notices complètes sont dans le dossier de l'application (LICENSE, THIRD_PARTY_NOTICES.md, DATA_SOURCES.md).",
             ]
         return [
             "Local Elite Dangerous companion for Powerplay 2.0: mining for merits, BGS and squadron strategy. It reads your journals without ever modifying them; no personal data leaves this computer except what you choose to share on Discord after a preview.",
-            "Free software under the GNU GPL v3 or later, with additional terms for the names Emerit and Allira (see LICENSE); the source code for this version is published alongside the executable "
-            f"(Emerit-{version}-source.zip). Project website: {project}. Elite Dangerous is a trademark of Frontier Developments plc; Emerit is an independent tool.",
+            "Free software under the GNU GPL v3 or later, with additional terms for the names Emerit and Allira (see LICENSE). Source code: "
+            f"{SOURCE_URL}. Project website: {project}. Elite Dangerous is a trademark of Frontier Developments plc; Emerit is an independent tool.",
             "Data: EDDN (relayed by players), Spansh, Ardent Insight, EDGalaxyData's EDDN archives, the Elite Dangerous Wiki mining table (CC BY-SA 3.0); rules cited from the Elite Dangerous Wiki and Frontier forums. Components: Python, Qt via PySide6 (LGPL v3), pyzmq, PyInstaller. The full licences and notices are in the application folder (LICENSE, THIRD_PARTY_NOTICES.md, DATA_SOURCES.md).",
         ]
 
@@ -201,9 +201,9 @@ def run_about_scenario(out: Path, *, language: str, width: int, dark: bool, full
         assert identity.objectName() == "buildIdentity"
         assert identity.text() == ("Exécution depuis les sources" if language == "fr" else "Running from source")
         parsed = Parsed(body.text())
-        assert parsed.paragraphs[:3] == expected(version, project)
+        assert parsed.paragraphs[:3] == expected(project)
         assert len(parsed.paragraphs) == (4 if available is not None else 3)
-        assert parsed.links == [project] + ([available.notes_url] if available is not None else [])
+        assert parsed.links == [SOURCE_URL, project] + ([available.notes_url] if available is not None else [])
         assert set(parsed.tags) <= {"p", "b", "i", "a"}
         assert head.text() == "<h2 style='margin:0'>Emerit " + html.escape(version) + "</h2>"
         assert body.wordWrap() and body.openExternalLinks()
@@ -262,6 +262,9 @@ def run_about_scenario(out: Path, *, language: str, width: int, dark: bool, full
         app.processEvents()
         QTest.keyClick(body, Qt.Key.Key_Tab)
         app.processEvents()
+        enter(body, SOURCE_URL, base)
+        QTest.keyClick(body, Qt.Key.Key_Tab)
+        app.processEvents()
         enter(body, PROJECT_URL, base)
         capture(base, body, close, "base_project_focus", PROJECT_URL)
         QTest.keyClick(body, Qt.Key.Key_Tab)
@@ -281,6 +284,9 @@ def run_about_scenario(out: Path, *, language: str, width: int, dark: bool, full
         announced, body, close = construct(release)
         QTest.keyClick(close, Qt.Key.Key_Tab)
         app.processEvents()
+        QTest.keyClick(body, Qt.Key.Key_Tab)
+        app.processEvents()
+        enter(body, SOURCE_URL, announced)
         QTest.keyClick(body, Qt.Key.Key_Tab)
         app.processEvents()
         enter(body, PROJECT_URL, announced)
@@ -324,7 +330,7 @@ def run_about_scenario(out: Path, *, language: str, width: int, dark: bool, full
             assert set(parsed.tags) <= {"p", "b", "i", "a"}
             assert "<em>release</em>" in parsed.paragraphs[-1]
             assert hostile_notes in parsed.paragraphs[-1]
-            assert parsed.links == [hostile_project, hostile_notes]
+            assert parsed.links == [SOURCE_URL, hostile_project, hostile_notes]
             sentinel, calls = object(), []
 
             class DialogDouble:

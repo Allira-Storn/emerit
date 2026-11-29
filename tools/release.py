@@ -2,14 +2,13 @@
 # Copyright (C) 2026 Emerit contributors
 # Additional terms (GPL-3 section 7, names Emerit and Allira): see LICENSE
 """Cut a release: bump the version, turn the "Unreleased" section of the changelog into a dated version section,
-commit and tag. Pushing that version tag triggers the release workflow that builds the executable
-and the installer on GitHub.
+commit and tag. Build the Windows downloads locally with tools/package_windows.py.
 
 Usage:
     python tools/release.py --check-source-history  # require a complete public source history before packaging
     python tools/release.py --patch|--minor|--major [--dry-run]
-    python tools/release.py --notes v0.3.0        # print the changelog section of a version (used by CI)
-    python tools/release.py --latest installer/Output/Emerit-0.3.0-setup.exe   # write latest.json (used by CI)
+    python tools/release.py --notes v0.3.0        # print the changelog section of a version
+    python tools/release.py --latest installer/Output/Emerit-0.3.0-setup.exe   # write latest.json
 
 The version has a single source, `src/emerit/__init__.py`; `pyproject.toml` reads it.
 """
@@ -164,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
     run("git", "add", str(CHANGELOG.relative_to(ROOT)), str(INIT.relative_to(ROOT)), dry_run=args.dry_run)
     run("git", "commit", "-m", f"chore(release): v{version}", dry_run=args.dry_run)
     run("git", "tag", "-a", f"v{version}", "-m", f"Emerit {version}", dry_run=args.dry_run)
-    print(f"done: push with `git push origin refs/tags/v{version}` to build the release v{version}")
+    print(f"Tag v{version} prepared. Build locally with python tools/package_windows.py.")
     return 0
 
 

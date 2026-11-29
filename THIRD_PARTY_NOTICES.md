@@ -2,8 +2,8 @@
 
 Emerit is free software released under the GNU General Public License, version 3 or later, with additional terms
 under its section 7 on the names Emerit and Allira (see `LICENSE`, shipped with the application). The complete source
-of this version is published as `Emerit-<version>-source.zip` next to the executable on the project page,
-<https://allira.space/emerit>.
+for each published version is available from <https://github.com/Allira-Storn/emerit>. Select the
+`vX.Y.Z` tag matching the installed version.
 
 The distributed application bundles the following components. Their licence texts are shipped with the executable in
 the `_internal\licenses\` folder (portable folder and installation folder alike) and in `licenses/` of the source

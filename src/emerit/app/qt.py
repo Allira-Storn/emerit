@@ -101,6 +101,7 @@ from PySide6.QtWidgets import (
 
 from emerit import (
     PROJECT_URL,
+    SOURCE_URL,
     __version__,
     alerts,
     build_info,
@@ -757,10 +758,10 @@ class AboutDialog(QDialog):
             )
             + tr(
                 "<p>Logiciel libre sous licence <b>GNU GPL v3 ou ultérieure</b>, avec des termes additionnels"
-                " sur les noms Emerit et Allira (fichier <i>LICENSE</i>) ; les sources de cette version sont publiées"
-                " à côté de l'exécutable (<i>Emerit-{0}-source.zip</i>). Site du projet : <a href='{1}'>{1}</a>."
+                " sur les noms Emerit et Allira (fichier <i>LICENSE</i>). Code source : <a href='{0}'>{0}</a>."
+                " Site du projet : <a href='{1}'>{1}</a>."
                 " Elite Dangerous est une marque de Frontier Developments plc ; Emerit est un outil indépendant.</p>"
-            ).format(html.escape(__version__), html.escape(PROJECT_URL))
+            ).format(html.escape(SOURCE_URL), html.escape(PROJECT_URL))
             + tr(
                 "<p>Données : EDDN (relayées par les joueurs), Spansh, Ardent Insight,"
                 " les archives EDDN d'EDGalaxyData, la table de minage du wiki Elite Dangerous (CC BY-SA 3.0) ;"

@@ -168,14 +168,14 @@ For a private build, start with the portable folder or installer you received. T
   menu shortcut and upgrades in place. The installer speaks English and French; its language becomes the
   application's default.
 - **`Emerit-X.Y.Z-win64.zip`** is the portable folder: unzip anywhere and run `Emerit.exe`.
-- **`Emerit-X.Y.Z-source.zip`** is the complete source of that build (see Licence below).
+- The [source repository](https://github.com/Allira-Storn/emerit) contains the code for each release under its `vX.Y.Z` tag.
 
 Windows SmartScreen shows "unknown publisher" because the executable is not code-signed. `SHA256SUMS`, published
 with every release, lists a SHA-256 digest for each download. Run
 `Get-FileHash -Algorithm SHA256 .\Emerit-X.Y.Z-setup.exe` in the download folder, using the actual filename.
 Compare the digest with the line for that file in `SHA256SUMS`. For the portable version, check the ZIP before
 extracting it. Some antivirus products flag PyInstaller executables. You can build the application from the
-matching source archive with `build_exe.ps1`. Each new build receives its own identifier.
+matching source tag with `build_exe.ps1`. Each new build receives its own identifier.
 
 **Build identity.** Actions › About shows the release version and, for packaged builds, a UTC build time and unique
 identifier embedded with the code. They distinguish separate builds of the same version and remain fixed for a running
@@ -291,7 +291,7 @@ py -3.13 -m venv .venv
 ```
 
 `.\build_exe.ps1` builds `dist\Emerit\Emerit.exe` (PyInstaller, one folder); `iscc installer\emerit.iss` builds the
-installer. Releases are cut with `tools/release.py` and built by GitHub Actions on a `vX.Y.Z` tag. Interface strings
+installer. Releases are cut with `tools/release.py` and built locally on Windows with `tools/package_windows.py` from the matching tag. Interface strings
 are French in the code and translated through `src/emerit/locale` (`tools/messages.py`: `extract`, `compile`, `check`,
 and `lint`, which lists the French literals left outside the markers in the layers that compose messages); a message
 composed for someone else takes its language explicitly (`i18n.Lang`). See
@@ -323,8 +323,8 @@ and their licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (Qt via PyS
 linked; licence texts in `licenses/`). Data sources and credits: [DATA_SOURCES.md](DATA_SOURCES.md) — EDDN and the
 players who feed it, Spansh, Ardent Insight, EDGalaxyData and the contributors to the Elite Dangerous Wiki. The adapted mining availability table is distributed under CC BY-SA 3.0.
 
-Every release ships with `Emerit-X.Y.Z-source.zip`, the complete source of that build, next to the executable on the
-project page; the Git repository opens with version 1.0. Additional terms under GPL-3 section 7, stated at the end
+The [GitHub repository](https://github.com/Allira-Storn/emerit) provides the complete source of each published build.
+Select the tag matching the version in About. Additional terms under GPL-3 section 7, stated at the end
 of [LICENSE](LICENSE): the names Emerit and Allira are not licensed, and a modified version must be distributed under
 another name.
 

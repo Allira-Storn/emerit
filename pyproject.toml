@@ -46,6 +46,7 @@ build = [
 
 [project.urls]
 Homepage = "https://allira.space/emerit"
+Source = "https://github.com/Allira-Storn/emerit"
 
 [project.scripts]
 emerit = "emerit.cli:main"

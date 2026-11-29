@@ -13,7 +13,7 @@ py -3.13 -m venv .venv
 ```
 
 `tools\run_tests.py` runs the whole suite in groups of 250 tests, each group in its own process, eight at a time.
-Both Windows workflows run the same groups and print the last 32 KiB of output from each failing group.
+The local release build runs the same groups and prints the last 32 KiB of output from each failing group.
 Use `python -m pytest <file>` to run one test file while you work on it.
 Tests use synthetic journals and temporary folders only: never point them at real game files or a real `.env`.
 To try the application on real journals, run it with `--no-env-file --data-dir <folder outside the journals>`.
@@ -30,15 +30,18 @@ Close any instance running from `dist/` before rebuilding.
 - Release from a complete checkout of the audited public history. `python tools/release.py --check-source-history`
   checks all reachable revisions for private paths, including files removed in a later commit. Review source text,
   test fixtures, translations and bundled assets for personal data before tagging.
-- To release, on a clean tree: `python tools/release.py --patch` (or `--minor`, `--major`). The script bumps the
-  version, dates the changelog section, commits `chore(release): vX.Y.Z` and creates the tag. Then
-  Push that tag with `git push origin refs/tags/vX.Y.Z`, using the version just created. The Windows job archives
-  the tagged sources and extracts them into a fresh directory to run the tests and build the portable ZIP and
-  installer. It starts the extracted portable on an empty profile and compares its licence and attribution files
-  with the source package. A separate job checks the transferred files and publishes the portable, installer,
-  source ZIP, `SHA256SUMS` and `latest.json`. The matching changelog entry supplies the release notes.
-  The same five files are then put on the project page, which is where players download them and where the
-  application reads `latest.json` to offer the update.
+- On the clean source branch, run `python tools/release.py --patch` (or `--minor`, `--major`) to date the changelog,
+  commit the version and create the matching tag. Use Python 3.13, 64-bit Windows and Inno Setup 6.
+- Run `python tools/package_windows.py` from that checkout. It exports the tagged revision to a temporary folder,
+  installs its build dependencies, runs lint and the full test suite, builds the installer and portable ZIP,
+  and starts the extracted portable offline with an empty profile. It verifies the bundled notices and the
+  installer size and SHA-256 recorded in the update manifest. The completed downloads are in `dist/release-X.Y.Z/`.
+  For a local rehearsal before tagging, use `--rehearsal`. Rehearsal files go into a separate folder.
+- Push the verified source commit and its matching tag to the [source repository](https://github.com/Allira-Storn/emerit).
+  Make the tag accessible to players before offering the corresponding binaries. Link to it from the download page.
+- Upload the two versioned Windows downloads and `SHA256SUMS` to `https://allira.space/emerit/`. Add the matching
+  changelog section to the page at `#vX.Y.Z`. Download the two files and compare their SHA-256 with the local sums.
+  Replace `latest.json` last, then check the installer URL, size and hash from the published manifest.
 - Patch for fixes, minor for features, major for a change that breaks the database schema compatibility or the
   command line.
 

@@ -8,4 +8,5 @@ Spansh and Ardent; nothing personal leaves the machine except what the player ex
 """
 
 __version__ = "0.2.0"
-PROJECT_URL = "https://allira.space/emerit"  # page du projet ; le dépôt GitHub y est lié
+PROJECT_URL = "https://allira.space/emerit"
+SOURCE_URL = "https://github.com/Allira-Storn/emerit"

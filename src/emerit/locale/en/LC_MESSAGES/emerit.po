@@ -13244,8 +13244,8 @@ msgid "Capture des données : {0} UTC · évalués : {1} · après filtres : {2}
 msgstr "Data snapshot: {0} UTC · evaluated: {1} · matching filters: {2} · on this page: {3} · excluded (missing or invalid coordinates): {4}"
 
 #: src/emerit/app/qt.py:761
-msgid "<p>Logiciel libre sous licence <b>GNU GPL v3 ou ultérieure</b>, avec des termes additionnels sur les noms Emerit et Allira (fichier <i>LICENSE</i>) ; les sources de cette version sont publiées à côté de l'exécutable (<i>Emerit-{0}-source.zip</i>). Site du projet : <a href='{1}'>{1}</a>. Elite Dangerous est une marque de Frontier Developments plc ; Emerit est un outil indépendant.</p>"
-msgstr "<p>Free software under the <b>GNU GPL v3 or later</b>, with additional terms for the names Emerit and Allira (see <i>LICENSE</i>); the source code for this version is published alongside the executable (<i>Emerit-{0}-source.zip</i>). Project website: <a href='{1}'>{1}</a>. Elite Dangerous is a trademark of Frontier Developments plc; Emerit is an independent tool.</p>"
+msgid "<p>Logiciel libre sous licence <b>GNU GPL v3 ou ultérieure</b>, avec des termes additionnels sur les noms Emerit et Allira (fichier <i>LICENSE</i>). Code source : <a href='{0}'>{0}</a>. Site du projet : <a href='{1}'>{1}</a>. Elite Dangerous est une marque de Frontier Developments plc ; Emerit est un outil indépendant.</p>"
+msgstr "<p>Free software under the <b>GNU GPL v3 or later</b>, with additional terms for the names Emerit and Allira (see <i>LICENSE</i>). Source code: <a href='{0}'>{0}</a>. Project website: <a href='{1}'>{1}</a>. Elite Dangerous is a trademark of Frontier Developments plc; Emerit is an independent tool.</p>"
 
 #: src/emerit/app/qt.py:2528
 msgid "Véhicule planétaire ({0} t)"
