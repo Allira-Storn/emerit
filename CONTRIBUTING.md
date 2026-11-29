@@ -38,11 +38,13 @@ Close any instance running from `dist/` before rebuilding.
   dependencies in `tools/windows-build-constraints.txt`, runs lint and the full test suite, and builds the installer
   and portable ZIP. It starts the extracted portable offline and checks its bundled notices. The publish job verifies
   the checksums and uploads both downloads, `SHA256SUMS` and `latest.json` to the release with its changelog notes.
-- The bilingual landing page in `docs/download.html` can be served at `/emerit/index.html`. It links to
-  [the latest release](https://github.com/Allira-Storn/emerit/releases/latest) and the source repository.
-  Once the public downloads are accessible, verify the installer's size and SHA-256, then copy the release's
-  `latest.json` unchanged to `https://allira.space/emerit/latest.json`. This announces the update to players.
-  The separate starter catalogue uses `/emerit/seed/`. Upload its named archive before replacing `seed.json`.
+- The allira.space Django site renders the project page. `https://allira.space/emerit` redirects visitors to
+  `/fr/emerit/` or `/en/emerit/` according to their language.
+- Caddy serves release files from `/srv/allira/ops/emerit/`. Follow the **Emerit** section of `ops/DEPLOY.md`
+  in the allira.space repository. Upload each file under a temporary name and rename it into place after transfer.
+  Once the GitHub downloads are public, verify the installer's size and SHA-256, then publish the release's
+  `latest.json` unchanged at the root of that directory. Emerit checks `https://allira.space/emerit/latest.json`.
+  For a new starter catalogue, publish `seed/seed-<sha256>.sqlite3.gz` before replacing `seed/seed.json`.
 - To rehearse locally on 64-bit Windows before tagging, run `python tools/package_windows.py --rehearsal`.
   The rehearsal folder under `dist/` is for verification. Release downloads come from the tagged build.
 - Patch for fixes, minor for features, major for a change that breaks the database schema compatibility or the
