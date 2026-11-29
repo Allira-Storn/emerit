@@ -106,7 +106,7 @@ def package(rehearsal: bool, output: Path | None) -> Path:
 
         run(sys.executable, "-m", "venv", ".venv")
         python = source / ".venv/Scripts/python.exe"
-        run(python, "-m", "pip", "install", "--disable-pip-version-check", "-e", ".[dev,build]")
+        run(python, "-m", "pip", "install", "-c", "tools/windows-build-constraints.txt", "-e", ".[dev,build]")
         run(python, "-m", "ruff", "check", "src", "tests", "tools")
         run(python, "-m", "ruff", "format", "--check", "src", "tests", "tools")
         run(python, "tools/messages.py", "check")

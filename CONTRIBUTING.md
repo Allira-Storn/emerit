@@ -33,7 +33,7 @@ Close any instance running from `dist/` before rebuilding.
 - On the clean source branch, run `python tools/release.py --patch` (or `--minor`, `--major`) to date the changelog,
   commit the version and create the matching tag. Use Python 3.13, 64-bit Windows and Inno Setup 6.
 - Run `python tools/package_windows.py` from that checkout. It exports the tagged revision to a temporary folder,
-  installs its build dependencies, runs lint and the full test suite, builds the installer and portable ZIP,
+  installs its build dependencies using `tools/windows-build-constraints.txt`, runs lint and the full test suite, builds the installer and portable ZIP,
   and starts the extracted portable offline with an empty profile. It verifies the bundled notices and the
   installer size and SHA-256 recorded in the update manifest. The completed downloads are in `dist/release-X.Y.Z/`.
   For a local rehearsal before tagging, use `--rehearsal`. Rehearsal files go into a separate folder.
