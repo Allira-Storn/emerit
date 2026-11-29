@@ -1151,8 +1151,8 @@ def test_real_dated_page_refreshes_when_its_owner_is_revoked(published, monkeypa
 @pytest.mark.parametrize("visibility", ["hide", "minimise"])
 def test_background_window_pauses_periodic_destination_reads_and_restores_once(published, monkeypatch, visibility):
     with native_window(published) as (main, engine, _settings, _proof):
-        settle_current_page(main, engine)
         main.show()
+        settle_current_page(main, engine)
         if visibility == "hide":
             main.hide()
         else:

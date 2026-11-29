@@ -495,12 +495,12 @@ def test_sale_then_late_payment_are_rederived_and_invalidate_without_manual_refr
     while time.monotonic() < deadline:
         QTest.qWait(30)
         remote = sheet._remote_rare
-        if remote and remote[1].get("best"):
-            quote = remote[1]["best"]["forecast"].get("sale_quote") or {}
-            if quote.get("source") == "native_personal_sale" and quote.get("price") == 1500:
-                break
-    assert sheet._remote_rare[1]["best"]["forecast"]["reference"]["merits_per_ton"] == 5
-    assert sheet._remote_rare[1]["best"]["forecast"]["sale_quote"]["source"] == "native_personal_sale"
+        if remote and remote[1].get("best") and remote[1].get("personal_receipt") == receipt:
+            break
+    assert sheet._remote_rare[1]["personal_receipt"] == receipt
+    shown = sheet._remote_rare[1]["best"]["forecast"]
+    assert shown["reference"]["merits_per_ton"] == 5
+    assert shown["sale_quote"]["source"] == "native_personal_sale" and shown["sale_quote"]["price"] == 1500
     requested = sheet._remote_quote_guard_input()
     assert requested and requested["personal_sale"]["proof"] and requested["personal_sale"]["receipt"]
     original_nonce = requested["personal_nonce"]

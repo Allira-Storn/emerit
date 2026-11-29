@@ -7,17 +7,14 @@ from time import monotonic
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
 
 from emerit import rare_ship_plan
 from emerit.app import engine as engine_module
-from emerit.app import qt, rare_circuit_qt
+from emerit.app import rare_circuit_qt
 from tests.test_d319_history_route_admission import _seed
 from tests.test_rare_circuit_reader import _prepare
-from tests.test_ship_roles_engine import Frozen
+from tests.test_rare_read_retry_real_window_20261104 import _new_window
 from tests.test_ship_roles_engine import owner as owner
-
-_APP = None
 
 
 def _until(app, condition, seconds=10):
@@ -27,17 +24,6 @@ def _until(app, condition, seconds=10):
         QTest.qWait(5)
     app.processEvents()
     assert condition(), "synthetic window did not reach its expected state"
-
-
-def _new_window(engine, settings, monkeypatch):
-    global _APP
-    monkeypatch.setattr(qt, "datetime", Frozen)
-    _APP = QApplication.instance() or QApplication([])
-    main = qt.MainWindow(engine, settings, background_views=True)
-    main.timer.stop()
-    main.open_system(1, "Target", facet="todo", allow_enrichment=False)
-    main.show()
-    return _APP, main, main.consulted.rare_circuit
 
 
 def _close(app, main, release):
