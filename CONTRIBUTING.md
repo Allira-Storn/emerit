@@ -38,7 +38,8 @@ Close any instance running from `dist/` before rebuilding.
   dependencies in `tools/windows-build-constraints.txt`, runs lint and the full test suite, and builds the installer
   and portable ZIP. It starts the extracted portable offline and checks its bundled notices. The publish job verifies
   the checksums and uploads both downloads, `SHA256SUMS` and `latest.json` to the release with its changelog notes.
-- Link the project page to [the latest release](https://github.com/Allira-Storn/emerit/releases/latest).
+- The bilingual landing page in `docs/download.html` can be served at `/emerit/index.html`. It links to
+  [the latest release](https://github.com/Allira-Storn/emerit/releases/latest) and the source repository.
   Once the public downloads are accessible, verify the installer's size and SHA-256, then copy the release's
   `latest.json` unchanged to `https://allira.space/emerit/latest.json`. This announces the update to players.
   The separate starter catalogue uses `/emerit/seed/`. Upload its named archive before replacing `seed.json`.

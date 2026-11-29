@@ -309,10 +309,9 @@ data is absent.
 
 Settings → Application explains update checks from the existing in-memory
 settings: checks disabled, no check address, automatic tasks disabled, or offline
-mode, in that order when several causes apply. An announced version keeps its
-existing presentation: release notes for installed copies and the public project
-link for portable copies. Installation appears only for an installed copy with an
-announced update; portable copies keep the public project link. The update link
+mode, in that order when several causes apply. An installed copy shows release
+notes and an install button for an announced update. A portable copy links to
+the matching GitHub release, or to the project page for older manifests. The update link
 reveals the status and focuses section navigation when installation is absent.
 Removing a focused installation action returns focus to that navigation; an
 update callback otherwise leaves focus and the current screen alone. Opening
@@ -321,8 +320,8 @@ verification, cancellation and shutdown keep their existing owners.
 
 About presents three translated blocks: presentation and privacy, licence and
 independence, then data sources and components. An announced release adds its
-existing separate paragraph. Version, source archive, project and notes links,
-and notice filenames retain their existing values. Close receives initial
+own paragraph. The licence block links to the source repository and project website.
+The release announcement links to its notes. Close receives initial
 focus; native keyboard navigation reaches the links and returns to Close.
 Closing this dialog leaves its parent window open and adds no service request.
 
