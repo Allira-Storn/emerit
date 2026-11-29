@@ -825,8 +825,9 @@ def test_a_skipped_refresh_does_not_allocate_a_ticket(monkeypatch: pytest.Monkey
 @pytest.mark.parametrize(
     "period,before",
     [
-        ("today", "2026-10-19T21:59:59+00:00"),
-        ("yesterday", "2026-10-19T21:59:59+00:00"),
+        # Calendar days end at local midnight. The weekly tick has a fixed UTC time.
+        ("today", "2026-10-19T23:59:59"),
+        ("yesterday", "2026-10-19T23:59:59"),
         ("tick", "2026-10-22T06:59:59+00:00"),
         ("previous", "2026-10-22T06:59:59+00:00"),
     ],
@@ -834,7 +835,7 @@ def test_a_skipped_refresh_does_not_allocate_a_ticket(monkeypatch: pytest.Monkey
 def test_a_local_recap_expires_at_its_calendar_boundary_even_during_a_read(period, before, monkeypatch):
     key = ProjectionKey(42, "unit", language="en", terms_language="fr")
     owner, queue, seen = harness(monkeypatch, key=key)
-    moment = [datetime.fromisoformat(before)]
+    moment = [datetime.fromisoformat(before).astimezone(UTC)]
     owner.engine.clock = lambda: moment[0]
     owner.period = period
 
@@ -869,7 +870,7 @@ def test_a_local_recap_expires_at_its_calendar_boundary_even_during_a_read(perio
 @pytest.mark.parametrize("period", ["24h", "7d", "30d"])
 def test_rolling_local_recap_keeps_its_deadline_across_midnight(period, monkeypatch):
     owner, queue, seen = harness(monkeypatch, key=ProjectionKey(42, "unit"))
-    moment = [datetime.fromisoformat("2026-10-19T21:59:59+00:00")]
+    moment = [datetime(2026, 10, 19, 23, 59, 59).astimezone(UTC)]
     owner.engine.clock = lambda: moment[0]
     owner.engine.activity_here = lambda chosen, address: {"address": address, "period": chosen}
     owner.period = period

@@ -8,7 +8,7 @@ from __future__ import annotations
 import sys
 import time
 from dataclasses import replace
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -196,7 +196,10 @@ def test_local_rule_selector_and_all_facet_labels_fit_the_window(window):
 
 def test_returning_to_an_open_sheet_after_midnight_retires_yesterdays_merits(window):
     engine = window.engine
-    moment = [datetime.fromisoformat("2026-09-25T21:59:59+00:00")]
+    award = next(event for event in tracking_cases._journal() if event["event"] == "PowerplayMerits")
+    local_day = datetime.fromisoformat(award["timestamp"]).astimezone().date()
+    midnight = datetime.combine(local_day + timedelta(days=1), datetime.min.time()).astimezone(UTC)
+    moment = [midnight - timedelta(seconds=1)]
     engine.clock = lambda: moment[0]
     window.open_system(tracking_cases.LHS, "Aster 42", facet="mining", allow_enrichment=False)
     panel = window.consulted
@@ -204,7 +207,7 @@ def test_returning_to_an_open_sheet_after_midnight_retires_yesterdays_merits(win
     old = panel.here_total.text()
     assert "46" in old
     window.tabs.setCurrentWidget(window.candidates_page)
-    moment[0] = datetime.fromisoformat("2026-09-25T22:00:01+00:00")
+    moment[0] = midnight + timedelta(seconds=1)
     window.tabs.setCurrentWidget(panel)
     expected = present.here_summary(engine.activity_here("today", tracking_cases.LHS))
     assert panel.here_total.text() == expected["empty"] and panel.here_total.text() != old
