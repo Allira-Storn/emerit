@@ -3,17 +3,33 @@ name: Windows release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to build and publish
+        required: true
+        type: string
 
 permissions:
   contents: read
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+concurrency: windows-release-${{ inputs.tag || github.ref_name }}
 
 jobs:
   build:
     if: github.event.repository.private == false && github.repository == 'Allira-Storn/emerit'
     runs-on: windows-latest
     steps:
+      - name: Check the release tag
+        shell: pwsh
+        run: |
+          if ($env:RELEASE_TAG -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Expected a version tag vX.Y.Z' }
       - uses: actions/checkout@v7
         with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v7
@@ -32,13 +48,19 @@ jobs:
       - name: Build and verify the tagged downloads
         id: package
         shell: pwsh
+        # The runner's default TEMP may contain an 8.3 alias. Exercise the
+        # portable with a normal, fully named database directory.
+        env:
+          TMPDIR: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
         run: |
           . .\tools\quiet.ps1
           $version = python -c "import sys; sys.path.insert(0, 'src'); import emerit; print(emerit.__version__)"
-          if ($LASTEXITCODE -ne 0 -or $env:GITHUB_REF_NAME -cne "v$version") { throw "Tag differs from source version" }
+          if ($LASTEXITCODE -ne 0 -or $env:RELEASE_TAG -cne "v$version") { throw "Tag differs from source version" }
           python tools/package_windows.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -X utf8 tools/release.py --notes $env:GITHUB_REF_NAME | Set-Content -LiteralPath "dist/release-$version/notes.md" -Encoding utf8
+          python -X utf8 tools/release.py --notes $env:RELEASE_TAG | Set-Content -LiteralPath "dist/release-$version/notes.md" -Encoding utf8
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "folder=dist/release-$version" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v7
@@ -65,9 +87,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
+          version="${RELEASE_TAG#v}"
           test -s notes.md && test -s latest.json
           sha256sum --strict --check SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" \
+          gh release create "$RELEASE_TAG" --verify-tag --repo "$GITHUB_REPOSITORY" \
             --title "Emerit $version" --notes-file notes.md \
             "Emerit-$version-setup.exe" "Emerit-$version-win64.zip" SHA256SUMS latest.json
