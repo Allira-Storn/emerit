@@ -30,7 +30,18 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ env.RELEASE_TAG }}
+          path: source
           fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the packaging tools that accompany this workflow
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: build-tools
+          sparse-checkout: |
+            tools/package_windows.py
+            tools/release.py
+          sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
@@ -48,6 +59,7 @@ jobs:
       - name: Build and verify the tagged downloads
         id: package
         shell: pwsh
+        working-directory: source
         # The runner's default TEMP may contain an 8.3 alias. Exercise the
         # portable with a normal, fully named database directory.
         env:
@@ -58,11 +70,11 @@ jobs:
           . .\tools\quiet.ps1
           $version = python -c "import sys; sys.path.insert(0, 'src'); import emerit; print(emerit.__version__)"
           if ($LASTEXITCODE -ne 0 -or $env:RELEASE_TAG -cne "v$version") { throw "Tag differs from source version" }
-          python tools/package_windows.py
+          python ../build-tools/tools/package_windows.py --source-root . --test-jobs 2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -X utf8 tools/release.py --notes $env:RELEASE_TAG | Set-Content -LiteralPath "dist/release-$version/notes.md" -Encoding utf8
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "folder=dist/release-$version" >> $env:GITHUB_OUTPUT
+          "folder=source/dist/release-$version" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v7
         with:
           name: windows-release

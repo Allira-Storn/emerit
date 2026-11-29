@@ -66,24 +66,27 @@ def check_portable(portable: Path, source: Path, smoke: Path, env: dict[str, str
         raise SystemExit("The extracted portable did not create its local database.")
 
 
-def package(rehearsal: bool, output: Path | None) -> Path:
+def package(rehearsal: bool, output: Path | None, source_root: Path = ROOT, test_jobs: int | None = None) -> Path:
     if sys.platform != "win32" or sys.version_info[:2] != (3, 13) or sys.maxsize <= 2**32:
         raise SystemExit("Use 64-bit Python 3.13 on Windows.")
     iscc = compiler()
-    check_source_history()
+    source_root = source_root.resolve(strict=True)
+    check_source_history(source_root)
+    if test_jobs is not None and test_jobs < 1:
+        raise SystemExit("Use at least one test process.")
 
     def git(*args: str) -> str:
-        return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+        return subprocess.check_output(["git", *args], cwd=source_root, text=True).strip()
 
     if git("status", "--porcelain"):
         raise SystemExit("Commit the intended release files before building.")
     revision = git("rev-parse", "HEAD")
-    version = ".".join(str(part) for part in current_version())
+    version = ".".join(str(part) for part in current_version(source_root / "src/emerit/__init__.py"))
     tag = f"v{version}"
     if not rehearsal and tag not in git("tag", "--points-at", revision).splitlines():
         raise SystemExit(f"The checked-out revision must carry the matching {tag} tag.")
     suffix = f"rehearsal-{version}-{revision[:8]}" if rehearsal else f"release-{version}"
-    destination = (output or ROOT / "dist") / suffix
+    destination = (output or source_root / "dist") / suffix
     if destination.exists():
         raise SystemExit(f"Output already exists: {destination}")
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -94,7 +97,7 @@ def package(rehearsal: bool, output: Path | None) -> Path:
         scratch = Path(temporary)
         source = scratch / "src"
         archive = scratch / "source.zip"
-        subprocess.run(["git", "archive", "--format=zip", "-o", archive, revision], cwd=ROOT, check=True)
+        subprocess.run(["git", "archive", "--format=zip", "-o", archive, revision], cwd=source_root, check=True)
         with zipfile.ZipFile(archive) as bundle:
             bundle.extractall(source)
         heading = "## [Unreleased]" if rehearsal else f"## [{version}]"
@@ -110,7 +113,8 @@ def package(rehearsal: bool, output: Path | None) -> Path:
         run(python, "-m", "ruff", "check", "src", "tests", "tools")
         run(python, "-m", "ruff", "format", "--check", "src", "tests", "tools")
         run(python, "tools/messages.py", "check")
-        run(python, "tools/run_tests.py", "--low", "--show-failures")
+        workers = [] if test_jobs is None else ["--jobs", str(test_jobs)]
+        run(python, "tools/run_tests.py", "--low", "--show-failures", *workers)
         run("powershell.exe", "-NoProfile", "-Command", r". .\tools\quiet.ps1; .\build_exe.ps1")
         run(iscc, "/Qp", f"/DAppVersion={version}", "installer/emerit.iss")
         # Rename only the complete set into place, on the same filesystem.
@@ -145,5 +149,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rehearsal", action="store_true", help="check an untagged revision in a rehearsal folder")
     parser.add_argument("--output", type=Path, help="parent of the finished release folder (default: dist)")
+    parser.add_argument("--source-root", type=Path, default=ROOT, help="clean checkout of the revision to package")
+    parser.add_argument("--test-jobs", type=int, help="number of concurrent test groups (default: suite setting)")
     options = parser.parse_args()
-    print(package(options.rehearsal, options.output))
+    print(package(options.rehearsal, options.output, options.source_root, options.test_jobs))

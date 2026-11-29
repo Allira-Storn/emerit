@@ -27,4 +27,4 @@ jobs:
       - run: python -m ruff check src tests tools
       - run: python -m ruff format --check src tests tools
       - run: python tools/messages.py check
-      - run: python tools/run_tests.py --show-failures
+      - run: python tools/run_tests.py --jobs 2 --show-failures

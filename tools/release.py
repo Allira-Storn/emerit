@@ -28,8 +28,8 @@ CHANGELOG = ROOT / "CHANGELOG.md"
 VERSION_RE = re.compile(r'^__version__ = "(\d+)\.(\d+)\.(\d+)"$', re.MULTILINE)
 
 
-def current_version() -> tuple[int, int, int]:
-    match = VERSION_RE.search(INIT.read_text(encoding="utf-8"))
+def current_version(init: Path = INIT) -> tuple[int, int, int]:
+    match = VERSION_RE.search(init.read_text(encoding="utf-8"))
     if match is None:
         raise SystemExit("version not found in src/emerit/__init__.py")
     return int(match.group(1)), int(match.group(2)), int(match.group(3))
