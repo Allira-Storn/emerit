@@ -5,6 +5,8 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-29
+
 ### Added
 
 - First launch can install a local starter catalogue from its manifest, including offline. A cancelled file picker keeps the current setup choices.
