@@ -66,7 +66,14 @@ def check_portable(portable: Path, source: Path, smoke: Path, env: dict[str, str
         raise SystemExit("The extracted portable did not create its local database.")
 
 
-def package(rehearsal: bool, output: Path | None, source_root: Path = ROOT, test_jobs: int | None = None) -> Path:
+def package(
+    rehearsal: bool,
+    output: Path | None,
+    source_root: Path = ROOT,
+    test_jobs: int | None = None,
+    *,
+    isolate_test_files: bool = False,
+) -> Path:
     if sys.platform != "win32" or sys.version_info[:2] != (3, 13) or sys.maxsize <= 2**32:
         raise SystemExit("Use 64-bit Python 3.13 on Windows.")
     iscc = compiler()
@@ -114,7 +121,8 @@ def package(rehearsal: bool, output: Path | None, source_root: Path = ROOT, test
         run(python, "-m", "ruff", "format", "--check", "src", "tests", "tools")
         run(python, "tools/messages.py", "check")
         workers = [] if test_jobs is None else ["--jobs", str(test_jobs)]
-        run(python, "tools/run_tests.py", "--low", "--show-failures", *workers)
+        grouping = ["--group", "1"] if isolate_test_files else []
+        run(python, "tools/run_tests.py", "--low", "--show-failures", *workers, *grouping)
         run("powershell.exe", "-NoProfile", "-Command", r". .\tools\quiet.ps1; .\build_exe.ps1")
         run(iscc, "/Qp", f"/DAppVersion={version}", "installer/emerit.iss")
         # Rename only the complete set into place, on the same filesystem.
@@ -151,5 +159,14 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, help="parent of the finished release folder (default: dist)")
     parser.add_argument("--source-root", type=Path, default=ROOT, help="clean checkout of the revision to package")
     parser.add_argument("--test-jobs", type=int, help="number of concurrent test groups (default: suite setting)")
+    parser.add_argument("--isolate-test-files", action="store_true", help="run each test file in a fresh process")
     options = parser.parse_args()
-    print(package(options.rehearsal, options.output, options.source_root, options.test_jobs))
+    print(
+        package(
+            options.rehearsal,
+            options.output,
+            options.source_root,
+            options.test_jobs,
+            isolate_test_files=options.isolate_test_files,
+        )
+    )

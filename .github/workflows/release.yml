@@ -70,7 +70,7 @@ jobs:
           . .\tools\quiet.ps1
           $version = python -c "import sys; sys.path.insert(0, 'src'); import emerit; print(emerit.__version__)"
           if ($LASTEXITCODE -ne 0 -or $env:RELEASE_TAG -cne "v$version") { throw "Tag differs from source version" }
-          python ../build-tools/tools/package_windows.py --source-root . --test-jobs 2
+          python ../build-tools/tools/package_windows.py --source-root . --test-jobs 4 --isolate-test-files
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -X utf8 tools/release.py --notes $env:RELEASE_TAG | Set-Content -LiteralPath "dist/release-$version/notes.md" -Encoding utf8
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

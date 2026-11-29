@@ -40,7 +40,8 @@ Close any instance running from `dist/` before rebuilding.
   the checksums and uploads both downloads, `SHA256SUMS` and `latest.json` to the release with its changelog notes.
   If a build stops before publication, open **Actions → Windows release → Run workflow**, select `main` and enter
   the existing version tag. GitHub uses the workflow and packaging driver from `main`. The application, dependencies,
-  tests and release notes come from the tag. The hosted Windows runner runs two test groups at a time.
+  tests and release notes come from the tag. For the Windows release each test file gets its own process and
+  Qt application lifetime. The runner executes four files at a time and requires every file to pass.
 - The allira.space Django site renders the project page. `https://allira.space/emerit` redirects visitors to
   `/fr/emerit/` or `/en/emerit/` according to their language.
 - Caddy serves release files from `/srv/allira/ops/emerit/`. Follow the **Emerit** section of `ops/DEPLOY.md`
