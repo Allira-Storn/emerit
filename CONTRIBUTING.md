@@ -32,16 +32,18 @@ Close any instance running from `dist/` before rebuilding.
   test fixtures, translations and bundled assets for personal data before tagging.
 - On the clean source branch, run `python tools/release.py --patch` (or `--minor`, `--major`) to date the changelog,
   commit the version and create the matching tag. Use Python 3.13, 64-bit Windows and Inno Setup 6.
-- Run `python tools/package_windows.py` from that checkout. It exports the tagged revision to a temporary folder,
-  installs its build dependencies using `tools/windows-build-constraints.txt`, runs lint and the full test suite, builds the installer and portable ZIP,
-  and starts the extracted portable offline with an empty profile. It verifies the bundled notices and the
-  installer size and SHA-256 recorded in the update manifest. The completed downloads are in `dist/release-X.Y.Z/`.
-  For a local rehearsal before tagging, use `--rehearsal`. Rehearsal files go into a separate folder.
-- Push the verified source commit and its matching tag to the [source repository](https://github.com/Allira-Storn/emerit).
-  Make the tag accessible to players before offering the corresponding binaries. Link to it from the download page.
-- Upload the two versioned Windows downloads and `SHA256SUMS` to `https://allira.space/emerit/`. Add the matching
-  changelog section to the page at `#vX.Y.Z`. Download the two files and compare their SHA-256 with the local sums.
-  Replace `latest.json` last, then check the installer URL, size and hash from the published manifest.
+- The public repository runs CI on standard GitHub-hosted Windows runners for branches and pull requests.
+  Push the release commit and its matching tag to [Allira-Storn/emerit](https://github.com/Allira-Storn/emerit).
+  The version tag runs `tools/package_windows.py` on Windows. It exports the audited revision, installs the build
+  dependencies in `tools/windows-build-constraints.txt`, runs lint and the full test suite, and builds the installer
+  and portable ZIP. It starts the extracted portable offline and checks its bundled notices. The publish job verifies
+  the checksums and uploads both downloads, `SHA256SUMS` and `latest.json` to the release with its changelog notes.
+- Link the project page to [the latest release](https://github.com/Allira-Storn/emerit/releases/latest).
+  Once the public downloads are accessible, verify the installer's size and SHA-256, then copy the release's
+  `latest.json` unchanged to `https://allira.space/emerit/latest.json`. This announces the update to players.
+  The separate starter catalogue uses `/emerit/seed/`. Upload its named archive before replacing `seed.json`.
+- To rehearse locally on 64-bit Windows before tagging, run `python tools/package_windows.py --rehearsal`.
+  The rehearsal folder under `dist/` is for verification. Release downloads come from the tagged build.
 - Patch for fixes, minor for features, major for a change that breaks the database schema compatibility or the
   command line.
 

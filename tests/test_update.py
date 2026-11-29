@@ -85,6 +85,38 @@ def test_the_manifest_is_read_checked_and_compared(settings: Settings) -> None:
     assert not (seeded.data_dir / update.UPDATES_DIR).exists()
 
 
+def test_release_manifest_checks_the_site_then_downloads_the_tagged_asset(settings, tmp_path, monkeypatch):
+    from tools import release as tooling
+
+    monkeypatch.setattr(tooling, "ROOT", tmp_path)
+    monkeypatch.setattr(tooling, "current_version", lambda: (99, 1, 2))
+    setup = tmp_path / "Emerit-99.1.2-setup.exe"
+    setup.write_bytes(SETUP_BODY)
+    assert tooling.main(["--latest", str(setup)]) == 0
+    manifest = (tmp_path / "latest.json").read_bytes()
+    github = "https://github.com/Allira-Storn/emerit/releases/download/v99.1.2/Emerit-99.1.2-setup.exe"
+    server = _Server({LATEST_URL: manifest, github: SETUP_BODY})
+    client = _client(settings, server)
+    release = update.check(replace(settings, update_url=LATEST_URL), client)
+    assert server.requests == [LATEST_URL]
+    assert release.setup_url == github and release.size == len(SETUP_BODY)
+    assert release.notes_url == "https://github.com/Allira-Storn/emerit/releases/tag/v99.1.2"
+    assert update.download(settings, release, client=client).read_bytes() == SETUP_BODY
+    assert server.requests == [LATEST_URL, github]
+    for manifest_url, asset_url in (
+        (LATEST_URL, github.replace("/emerit/", "/other/")),
+        (LATEST_URL, github.replace("/v99.1.2/", "/v99.1.1/")),
+        (LATEST_URL, github.replace("-setup.exe", "-other.exe")),
+        (LATEST_URL, github + "?mirror=1"),
+        ("https://allira.space/other/latest.json", github),
+    ):
+        body = {**json.loads(manifest), "setup": asset_url}
+        server = _Server({manifest_url: json.dumps(body).encode()})
+        with pytest.raises(update.UpdateError):
+            update.read_latest(_client(settings, server), manifest_url)
+        assert server.requests == [manifest_url]
+
+
 def test_the_setup_is_downloaded_and_its_hash_checked(settings: Settings) -> None:
     seeded = replace(settings, update_url=LATEST_URL)
     server = _Server(_published())

@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Emerit contributors
 # Additional terms (GPL-3 section 7, names Emerit and Allira): see LICENSE
 """Cut a release: bump the version, turn the "Unreleased" section of the changelog into a dated version section,
-commit and tag. Build the Windows downloads locally with tools/package_windows.py.
+commit and tag. A version tag pushed to the public repository builds and publishes the Windows downloads.
 
 Usage:
     python tools/release.py --check-source-history  # require a complete public source history before packaging
@@ -127,13 +127,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     text = CHANGELOG.read_text(encoding="utf-8")
     if args.latest:
-        from emerit import PROJECT_URL, update
+        from emerit import update
 
         setup = Path(args.latest)
         version = ".".join(str(n) for n in current_version())
+        if setup.name != f"Emerit-{version}-setup.exe":
+            raise SystemExit("Installer filename differs from the source version.")
         manifest = update.manifest_for(
-            version, setup, published=dt.date.today().isoformat(), notes_url=f"{PROJECT_URL}#v{version}"
+            version, setup, published=dt.date.today().isoformat(), notes_url=update.github_release_url(version)
         )
+        manifest["setup"] = update.github_setup_url(version)
         (ROOT / update.LATEST_FILE).write_text(update.dumps_manifest(manifest), encoding="utf-8", newline="\n")
         print(f"{update.LATEST_FILE}: {version}, {setup.name}, {manifest['sha256'][:12]}…")
         return 0
@@ -163,7 +166,7 @@ def main(argv: list[str] | None = None) -> int:
     run("git", "add", str(CHANGELOG.relative_to(ROOT)), str(INIT.relative_to(ROOT)), dry_run=args.dry_run)
     run("git", "commit", "-m", f"chore(release): v{version}", dry_run=args.dry_run)
     run("git", "tag", "-a", f"v{version}", "-m", f"Emerit {version}", dry_run=args.dry_run)
-    print(f"Tag v{version} prepared. Build locally with python tools/package_windows.py.")
+    print(f"Push the source commit and tag v{version} to the public repository to build the release.")
     return 0
 
 

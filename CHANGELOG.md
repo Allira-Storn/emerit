@@ -28,7 +28,7 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ### Changed
 
-- About links to the source repository. Windows installers and portable downloads are built and verified locally for distribution on the project website.
+- Emerit checks the project website for its latest version and downloads the verified installer from the matching GitHub release. Portable users get the release page. About links to the source repository.
 
 - Destinations compares mining buyers without formatting the discarded equipment and Rhino cycle descriptions. The selected sale keeps its complete evidence and the same merit estimate.
 

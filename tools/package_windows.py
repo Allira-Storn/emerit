@@ -131,7 +131,7 @@ def package(rehearsal: bool, output: Path | None) -> Path:
             latest = json.loads(manifest.read_text(encoding="utf-8"))
             if (latest["version"], latest["setup"], latest["size"], latest["sha256"]) != (
                 version,
-                setup.name,
+                f"https://github.com/Allira-Storn/emerit/releases/download/{tag}/{setup.name}",
                 setup.stat().st_size,
                 sums[setup.name],
             ):

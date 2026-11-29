@@ -10,9 +10,8 @@ running the installer silently (the per-user Inno Setup upgrade in place), which
 (no `install.ini` next to the executable) only gets the notice and the address of the page. The manifest request
 carries nothing but the User-Agent, which already names Emerit and its version.
 
-What a manifest may say is bounded: the setup must be a plain `.exe` file name served by the very host the manifest
-came from (never another host of the allow-list, never a folder), the version is canonicalised to `major.minor.patch`,
-and a notes address that is not HTTPS falls back to the project page.
+The project manifest can point to Emerit's installer under the matching GitHub release tag.
+Same-host installers remain supported for existing manifests.
 """
 
 from __future__ import annotations
@@ -29,8 +28,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from emerit import PROJECT_URL, __version__
-from emerit.config import Settings
+from emerit import PROJECT_URL, SOURCE_URL, __version__
+from emerit.config import DEFAULT_UPDATE_URL, Settings
 from emerit.i18n import N_, Refusal
 from emerit.net import HttpClient
 
@@ -78,11 +77,18 @@ def is_newer(candidate: str, current: str = __version__) -> bool:
     return parse_version(candidate) > parse_version(current)
 
 
+def github_setup_url(version: str) -> str:
+    return f"{SOURCE_URL}/releases/download/v{version}/Emerit-{version}-setup.exe"
+
+
+def github_release_url(version: str) -> str:
+    return f"{SOURCE_URL}/releases/tag/v{version}"
+
+
 def _same_origin(candidate: str, reference: str) -> bool:
-    """True when `candidate` is HTTPS on the very host `reference` was read from: a manifest may name a file next
-    to itself, never one on another host, whatever the client's allow-list contains."""
+    """Accept a legacy installer served from the same HTTPS authority as its manifest."""
     a, b = urllib.parse.urlsplit(candidate), urllib.parse.urlsplit(reference)
-    return a.scheme == "https" and b.scheme == "https" and (a.hostname or "") == (b.hostname or "")
+    return a.scheme == b.scheme == "https" and a.netloc.casefold() == b.netloc.casefold()
 
 
 def read_latest(client: HttpClient, url: str) -> Release:
@@ -103,7 +109,9 @@ def read_latest(client: HttpClient, url: str) -> Release:
     if SHA256_RE.match(sha256) is None:
         raise UpdateError(N_("manifeste de mise à jour : empreinte absente ou illisible"))
     setup_url = urllib.parse.urljoin(url, setup)
-    if not setup or not _same_origin(setup_url, url):
+    version = f"{major}.{minor}.{patch_level}"
+    official_asset = url == DEFAULT_UPDATE_URL and setup == github_setup_url(version)
+    if not setup or not (official_asset or _same_origin(setup_url, url)):
         raise UpdateError(N_("manifeste de mise à jour : installeur hébergé hors de la page du manifeste, refusé"))
     size = data.get("size")
     notes = str(data.get("notes") or "")
@@ -111,7 +119,7 @@ def read_latest(client: HttpClient, url: str) -> Release:
     if urllib.parse.urlsplit(notes_url).scheme != "https":
         notes_url = PROJECT_URL
     release = Release(
-        version=f"{major}.{minor}.{patch_level}",
+        version=version,
         setup_url=setup_url,
         sha256=sha256,
         size=int(size) if isinstance(size, int) and not isinstance(size, bool) and size > 0 else None,

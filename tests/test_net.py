@@ -87,6 +87,15 @@ def test_offline_mode_and_allowlist(settings: Settings) -> None:
     first = urllib.request.Request("https://github.com/x/releases/download/seed/seed.json", headers={"User-Agent": "t"})
     moved = guard.redirect_request(first, None, 302, "Found", {}, "https://objects.githubusercontent.com/a/b")
     assert moved is not None and moved.full_url == "https://objects.githubusercontent.com/a/b"
+    asset = "https://release-assets.githubusercontent.com/github-production-release-asset/sample"
+    official = urllib.request.Request(
+        "https://github.com/Allira-Storn/emerit/releases/download/v1.0.0/Emerit-1.0.0-setup.exe"
+    )
+    assert guard.redirect_request(official, None, 302, "Found", {}, asset).full_url == asset
+    with pytest.raises(NotAllowed):
+        guard.redirect_request(first, None, 302, "Found", {}, asset)
+    with pytest.raises(NotAllowed):
+        client.get_bytes(asset)
     for target in ("http://objects.githubusercontent.com/a", "https://evil.example/a", "https://discord.com/api/x"):
         with pytest.raises(NotAllowed):
             guard.redirect_request(first, None, 302, "Found", {}, target)

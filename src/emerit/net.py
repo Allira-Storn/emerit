@@ -579,7 +579,15 @@ class RedirectGuard(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
         parts = _split_url(newurl)
         host = parts.hostname or ""
-        if parts.scheme != "https" or host not in ALLOWED_HOSTS or host in DISCORD_HOSTS:
+        origin = _split_url(req.full_url)
+        release_asset = (
+            req.get_method() == "GET"
+            and origin.scheme == "https"
+            and origin.netloc == "github.com"
+            and origin.path.startswith("/Allira-Storn/emerit/releases/download/")
+            and parts.netloc == "release-assets.githubusercontent.com"
+        )
+        if parts.scheme != "https" or (host not in ALLOWED_HOSTS and not release_asset) or host in DISCORD_HOSTS:
             raise _safe_reason(NotAllowed("Redirect destination not allowed"), N_("Redirection non autorisée"))
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 

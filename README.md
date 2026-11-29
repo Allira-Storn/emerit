@@ -162,7 +162,7 @@ the address field is cleared; the connected status confirms that the saved link 
 
 ## Install
 
-For a private build, start with the portable folder or installer you received. The [project page](https://allira.space/emerit) is the download location for published releases.
+For a private build, start with the portable folder or installer you received. The [project page](https://allira.space/emerit) links to the [Windows downloads on GitHub Releases](https://github.com/Allira-Storn/emerit/releases/latest).
 
 - **`Emerit-X.Y.Z-setup.exe`** installs Emerit for your Windows account (no administrator rights), creates the Start
   menu shortcut and upgrades in place. The installer speaks English and French; its language becomes the
@@ -185,7 +185,7 @@ packages are not byte-for-byte identical.
 **Updates.** Emerit checks `latest.json` on the project page once a day, starting at least five minutes after launch.
 If a check fails, the next automatic check waits at least six hours. Restarting Emerit or running the ordinary
 command-line check respects the same interval. The request carries Emerit's version in its User-Agent. A newer version shows up in
-Settings › Application and in the notification area; one click downloads the installer, checks its sha256 against the
+Settings › Application and in the notification area; one click downloads the matching installer from the project’s GitHub release, checks its SHA-256 against the
 manifest, closes Emerit, upgrades in place and relaunches it. Nothing is installed without that click. The portable
 folder only gets the notice. `EMERIT_UPDATE_CHECK=false` stops the check.
 
@@ -218,8 +218,8 @@ Emerit keeps collecting while it is open, including when its window is minimised
 - `LoadGame` is stripped of the commander name, ID and finances before storage. The personal report reads the name
   from the journals at send time and never stores it.
 - EDDN is received, never sent. Outbound requests go over HTTPS to Ardent Insight, Spansh, EDGalaxyData (EDDN
-  archives), GitHub (the EliteMining and EDPM community site lists) and the project page (the seed database, the
-  daily `latest.json` of the update check and, on your click, the installer), carrying only public system and
+  archives), GitHub (the EliteMining and EDPM community site lists and, on your click, the release installer),
+  and the project page (the seed database and the daily `latest.json` update check), carrying only public system and
   commodity names; every request is
   logged in the `source_requests` table. Personal reports are sent on your click after a preview.
   If enabled in Settings, automatic alerts and weekly reports use the public Discord destinations. Emerit uses
@@ -291,7 +291,7 @@ py -3.13 -m venv .venv
 ```
 
 `.\build_exe.ps1` builds `dist\Emerit\Emerit.exe` (PyInstaller, one folder); `iscc installer\emerit.iss` builds the
-installer. Releases are cut with `tools/release.py` and built locally on Windows with `tools/package_windows.py` from the matching tag. Interface strings
+installer. Releases are cut with `tools/release.py` and built on standard GitHub-hosted Windows runners from the matching public tag with `tools/package_windows.py`. Interface strings
 are French in the code and translated through `src/emerit/locale` (`tools/messages.py`: `extract`, `compile`, `check`,
 and `lint`, which lists the French literals left outside the markers in the layers that compose messages); a message
 composed for someone else takes its language explicitly (`i18n.Lang`). See

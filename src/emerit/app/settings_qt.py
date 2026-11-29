@@ -1233,6 +1233,7 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         link = html.escape(notes or PROJECT_URL)
         shown = html.escape(version)
         installed = update.installed_copy()
+        portable_page = notes if notes == update.github_release_url(version) else PROJECT_URL
         self.update_button.setVisible(installed)
         if not installed and had_focus and getattr(self, "settings_page", None) is not None:
             self.settings_page.navigation.setFocus(Qt.FocusReason.OtherFocusReason)
@@ -1250,7 +1251,7 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
                 tr(
                     "<b>Version {0} disponible</b> (tu as la {1}). Cette copie n'a pas d'installeur : "
                     "télécharge-la sur <a href='{2}'>{2}</a>."
-                ).format(shown, __version__, html.escape(PROJECT_URL))
+                ).format(shown, __version__, html.escape(portable_page))
             )
             self.update_button.setEnabled(False)
         tray = getattr(self, "tray", None)
@@ -1260,7 +1261,7 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
                 tr("Emerit {0} disponible").format(version),
                 tr("{0} pour l'installer en un clic.").format(present.settings_path("application"))
                 if installed
-                else tr("Cette copie n'a pas d'installeur : télécharge-la sur {0}.").format(PROJECT_URL),
+                else tr("Cette copie n'a pas d'installeur : télécharge-la sur {0}.").format(portable_page),
                 QSystemTrayIcon.MessageIcon.Information,
                 15000,
             )

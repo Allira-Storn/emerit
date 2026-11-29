@@ -1,0 +1,73 @@
+name: Windows release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event.repository.private == false && github.repository == 'Allira-Storn/emerit'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install the verified Inno Setup compiler
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $installer
+          if ((Get-FileHash $installer).Hash -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') { throw 'Unexpected Inno Setup download' }
+          $dir = Join-Path $env:RUNNER_TEMP 'inno6'
+          $install = Start-Process $installer -ArgumentList "/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$dir`"" -WindowStyle Hidden -Wait -PassThru
+          if ($install.ExitCode -ne 0 -or !(Test-Path "$dir/ISCC.exe")) { throw 'Missing release compiler' }
+          $dir >> $env:GITHUB_PATH
+      - name: Build and verify the tagged downloads
+        id: package
+        shell: pwsh
+        run: |
+          . .\tools\quiet.ps1
+          $version = python -c "import sys; sys.path.insert(0, 'src'); import emerit; print(emerit.__version__)"
+          if ($LASTEXITCODE -ne 0 -or $env:GITHUB_REF_NAME -cne "v$version") { throw "Tag differs from source version" }
+          python tools/package_windows.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -X utf8 tools/release.py --notes $env:GITHUB_REF_NAME | Set-Content -LiteralPath "dist/release-$version/notes.md" -Encoding utf8
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "folder=dist/release-$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-release
+          path: ${{ steps.package.outputs.folder }}/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-release
+          path: downloads
+      - name: Publish the verified assets and update manifest
+        working-directory: downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          test -s notes.md && test -s latest.json
+          sha256sum --strict --check SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" \
+            --title "Emerit $version" --notes-file notes.md \
+            "Emerit-$version-setup.exe" "Emerit-$version-win64.zip" SHA256SUMS latest.json
