@@ -5,6 +5,11 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Emerit checks the latest GitHub release directly for updates. Installed copies still verify the installer
+  before upgrading when the player clicks Install.
+
 ## [1.0.1] - 2026-12-02
 
 ### Changed

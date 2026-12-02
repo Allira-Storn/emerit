@@ -1606,7 +1606,7 @@ def _send_share(
 
 
 def cmd_update(settings: Settings, url: str | None, download: bool) -> int:
-    """La version publiée sur la page du projet, comparée à celle-ci ; `--download` prend l'installeur, sans le
+    """La version du manifeste, comparée à celle-ci ; `--download` prend l'installeur, sans le
     lancer."""
     from emerit import update
     from emerit.app.jobs import NETWORK_FLOORS

@@ -9955,9 +9955,9 @@ JOB_HELP = {
         " Automatique quand une nouvelle version en retient de nouveaux."
     ),
     "update": N_(
-        "Lit latest.json sur la page du projet pour savoir si une nouvelle version existe (quelques centaines"
-        " d'octets ; rien d'autre que la version d'Emerit dans le User-Agent). Cinq minutes après le lancement puis"
-        " une fois par jour ; jamais deux fois en moins de 6 h. Rien ne s'installe sans ton clic dans Réglages."
+        "Par défaut, Emerit vérifie les mises à jour sur GitHub cinq minutes après le lancement, puis une fois "
+        "par jour. La vérification transmet la version d’Emerit et lit quelques centaines d’octets. Après un échec, "
+        "Emerit attend au moins six heures. L’écran Réglages te propose la mise à jour."
     ),
 }
 

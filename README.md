@@ -182,7 +182,7 @@ identifier embedded with the code. They distinguish separate builds of the same 
 process. Source runs and builds without a readable identity say so. Each build receives a new identifier, so rebuilt
 packages are not byte-for-byte identical.
 
-**Updates.** Emerit checks `latest.json` on the project page once a day, starting at least five minutes after launch.
+**Updates.** Emerit reads `latest.json` from its latest GitHub release once a day, starting at least five minutes after launch.
 If a check fails, the next automatic check waits at least six hours. Restarting Emerit or running the ordinary
 command-line check respects the same interval. The request carries Emerit's version in its User-Agent. A newer version shows up in
 Settings › Application and in the notification area; one click downloads the matching installer from the project’s GitHub release, checks its SHA-256 against the
@@ -218,8 +218,8 @@ Emerit keeps collecting while it is open, including when its window is minimised
 - `LoadGame` is stripped of the commander name, ID and finances before storage. The personal report reads the name
   from the journals at send time and never stores it.
 - EDDN is received, never sent. Outbound requests go over HTTPS to Ardent Insight, Spansh, EDGalaxyData (EDDN
-  archives), GitHub (the EliteMining and EDPM community site lists and, on your click, the release installer),
-  and the project page (the seed database and the daily `latest.json` update check), carrying only public system and
+  archives), GitHub (the EliteMining and EDPM community site lists, the daily update check and, on your click, the release installer),
+  and the project page (the seed database), carrying only public system and
   commodity names; every request is
   logged in the `source_requests` table. Personal reports are sent on your click after a preview.
   If enabled in Settings, automatic alerts and weekly reports use the public Discord destinations. Emerit uses
@@ -275,8 +275,8 @@ Advanced configuration through `EMERIT_*` environment variables or a `.env` file
 | `EMERIT_ARCHIVE_DAYS` | days of EDDN archives replayed for faction history | `30` |
 | `EMERIT_MINING_METHODS` | mining methods evaluated: `laser`, `abrasion`, `subsurface`, `core`, `planetary` | `laser` |
 | `EMERIT_SEED_URL` | manifest of the seed database offered on an empty database; `none` disables the offer | published seed |
-| `EMERIT_UPDATE_CHECK` | read `latest.json` on the project page once a day to learn of a new version | `true` |
-| `EMERIT_UPDATE_URL` | address of that manifest | project page |
+| `EMERIT_UPDATE_CHECK` | read the latest GitHub release manifest once a day to check for updates | `true` |
+| `EMERIT_UPDATE_URL` | address of that manifest | [GitHub release manifest](https://github.com/Allira-Storn/emerit/releases/latest/download/latest.json) |
 
 `emerit config` prints the effective configuration.
 

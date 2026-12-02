@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from pathlib import Path
 
+from emerit import SOURCE_URL
 from emerit.catalog import MINEABLE_COMMODITIES, PAD_RANK, STRONGHOLD_CARRIER_NAMES, commodity_symbol
 from emerit.powerplay import canonical_power
 from emerit.rules import parse_methods
@@ -32,8 +33,7 @@ class ConfigError(ValueError):
 # base de départ publiée avec Emerit (décision D165) : vide tant que le dépôt n'est pas publié
 # manifeste de la base de départ servie par la page du projet (décision D169) ; `seed.sqlite3.gz` est à côté
 DEFAULT_SEED_URL = "https://allira.space/emerit/seed/seed.json"
-# la version courante publiée sur la page du projet (décision D170) ; l'installeur est à côté
-DEFAULT_UPDATE_URL = "https://allira.space/emerit/latest.json"
+DEFAULT_UPDATE_URL = f"{SOURCE_URL}/releases/latest/download/latest.json"
 
 
 def default_journal_dir() -> Path:

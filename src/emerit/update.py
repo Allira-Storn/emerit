@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Emerit contributors
 # Additional terms (GPL-3 section 7, names Emerit and Allira): see LICENSE
-"""Automatic update (decision D170): a small manifest on the project page says which version is current; Emerit
+"""Automatic update (decision D170): a small manifest on the latest GitHub release says which version is current; Emerit
 reads it once a day, tells the player, and installs on a click.
 
 Nothing is installed without that click. The setup is downloaded into the `updates` folder of the data folder
@@ -34,6 +34,7 @@ from emerit.i18n import N_, Refusal
 from emerit.net import HttpClient
 
 LATEST_FILE = "latest.json"
+LEGACY_UPDATE_URL = f"{PROJECT_URL}/{LATEST_FILE}"
 UPDATES_DIR = "updates"  # under the data folder: the downloaded setup, replaced at the next update
 VERSION_RE = re.compile(r"^\s*v?(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.+-]*)?\s*$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -110,8 +111,12 @@ def read_latest(client: HttpClient, url: str) -> Release:
         raise UpdateError(N_("manifeste de mise à jour : empreinte absente ou illisible"))
     setup_url = urllib.parse.urljoin(url, setup)
     version = f"{major}.{minor}.{patch_level}"
-    official_asset = url == DEFAULT_UPDATE_URL and setup == github_setup_url(version)
-    if not setup or not (official_asset or _same_origin(setup_url, url)):
+    tagged_installer = setup == github_setup_url(version)
+    if url == DEFAULT_UPDATE_URL:
+        allowed = tagged_installer
+    else:
+        allowed = _same_origin(setup_url, url) or (url == LEGACY_UPDATE_URL and tagged_installer)
+    if not setup or not allowed:
         raise UpdateError(N_("manifeste de mise à jour : installeur hébergé hors de la page du manifeste, refusé"))
     size = data.get("size")
     notes = str(data.get("notes") or "")

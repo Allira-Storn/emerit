@@ -44,11 +44,13 @@ Close any instance running from `dist/` before rebuilding.
   Qt application lifetime. The runner executes four files at a time and requires every file to pass.
 - The allira.space Django site renders the project page. `https://allira.space/emerit` redirects visitors to
   `/fr/emerit/` or `/en/emerit/` according to their language.
-- Caddy serves release files from `/srv/allira/ops/emerit/`. Follow the **Emerit** section of `ops/DEPLOY.md`
-  in the allira.space repository. Upload each file under a temporary name and rename it into place after transfer.
-  Once the GitHub downloads are public, verify the installer's size and SHA-256, then publish the release's
-  `latest.json` unchanged at the root of that directory. Emerit checks `https://allira.space/emerit/latest.json`.
-  For a new starter catalogue, publish `seed/seed-<sha256>.sqlite3.gz` before replacing `seed/seed.json`.
+- Once the release is public, verify that the [latest GitHub manifest](https://github.com/Allira-Storn/emerit/releases/latest/download/latest.json)
+  names the new version and matches the downloaded installer's size and SHA-256. Publishing a stable GitHub
+  release makes its manifest available to Emerit. For versions 1.0.0 and 1.0.1, the site can redirect
+  `https://allira.space/emerit/latest.json` to that same GitHub address.
+- For a new starter catalogue, upload to `/srv/allira/ops/emerit/` as described in the **Emerit** section of
+  the site's `ops/DEPLOY.md`. Upload each file under a temporary name and rename it into place.
+  Publish `seed/seed-<sha256>.sqlite3.gz` before replacing `seed/seed.json`.
 - To rehearse locally on 64-bit Windows before tagging, run `python tools/package_windows.py --rehearsal`.
   The rehearsal folder under `dist/` is for verification. Release downloads come from the tagged build.
 - Patch for fixes, minor for features, major for a change that breaks the database schema compatibility or the

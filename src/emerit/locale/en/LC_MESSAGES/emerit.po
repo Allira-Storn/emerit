@@ -9746,8 +9746,8 @@ msgid "Relit tous les journaux pour compléter les événements retenus, sans re
 msgstr "Re-reads every journal to complete the retained events, without replaying observations. Automatic when a new version retains new ones."
 
 #: src/emerit/app/present.py:9967
-msgid "Lit latest.json sur la page du projet pour savoir si une nouvelle version existe (quelques centaines d'octets ; rien d'autre que la version d'Emerit dans le User-Agent). Cinq minutes après le lancement puis une fois par jour ; jamais deux fois en moins de 6 h. Rien ne s'installe sans ton clic dans Réglages."
-msgstr "Reads latest.json on the project page to learn whether a newer version exists (a few hundred bytes; nothing but Emerit's version in the User-Agent). Five minutes after launch, then once a day; never twice within 6 h. Nothing is installed without your click in Settings."
+msgid "Par défaut, Emerit vérifie les mises à jour sur GitHub cinq minutes après le lancement, puis une fois par jour. La vérification transmet la version d’Emerit et lit quelques centaines d’octets. Après un échec, Emerit attend au moins six heures. L’écran Réglages te propose la mise à jour."
+msgstr "By default, Emerit checks GitHub for updates five minutes after startup, then once a day. The check sends Emerit's version and reads a few hundred bytes. After a failed check, Emerit waits at least six hours. You can find the update on the Settings screen."
 
 #: src/emerit/app/present.py:143
 msgid "Ici"

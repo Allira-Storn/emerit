@@ -92,6 +92,13 @@ def test_offline_mode_and_allowlist(settings: Settings) -> None:
         "https://github.com/Allira-Storn/emerit/releases/download/v1.0.0/Emerit-1.0.0-setup.exe"
     )
     assert guard.redirect_request(official, None, 302, "Found", {}, asset).full_url == asset
+    legacy = urllib.request.Request("https://allira.space/emerit/latest.json")
+    latest = "https://github.com/Allira-Storn/emerit/releases/latest/download/latest.json"
+    tagged = "https://github.com/Allira-Storn/emerit/releases/download/v1.0.2/latest.json"
+    request = legacy
+    for location in (latest, tagged, asset):
+        request = guard.redirect_request(request, None, 302, "Found", {}, location)
+        assert request.full_url == location and request.get_method() == "GET"
     with pytest.raises(NotAllowed):
         guard.redirect_request(first, None, 302, "Found", {}, asset)
     with pytest.raises(NotAllowed):

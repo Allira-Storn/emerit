@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from emerit import __version__, cli, update
-from emerit.config import Settings
+from emerit.config import Settings, load_settings
 from emerit.net import HttpClient
 from tests.test_seed import _Server
 
@@ -85,7 +85,8 @@ def test_the_manifest_is_read_checked_and_compared(settings: Settings) -> None:
     assert not (seeded.data_dir / update.UPDATES_DIR).exists()
 
 
-def test_release_manifest_checks_the_site_then_downloads_the_tagged_asset(settings, tmp_path, monkeypatch):
+@pytest.mark.parametrize("legacy", [False, True], ids=["default-github", "legacy-site"])
+def test_release_manifest_checks_then_downloads_the_tagged_asset(settings, tmp_path, monkeypatch, legacy):
     from tools import release as tooling
 
     monkeypatch.setattr(tooling, "ROOT", tmp_path)
@@ -95,26 +96,31 @@ def test_release_manifest_checks_the_site_then_downloads_the_tagged_asset(settin
     assert tooling.main(["--latest", str(setup)]) == 0
     manifest = (tmp_path / "latest.json").read_bytes()
     github = "https://github.com/Allira-Storn/emerit/releases/download/v99.1.2/Emerit-99.1.2-setup.exe"
-    server = _Server({LATEST_URL: manifest, github: SETUP_BODY})
+    manifest_url = (
+        LATEST_URL if legacy else "https://github.com/Allira-Storn/emerit/releases/latest/download/latest.json"
+    )
+    configured = load_settings(environ={"EMERIT_UPDATE_URL": LATEST_URL} if legacy else {})
+    assert configured.update_url == manifest_url
+    server = _Server({manifest_url: manifest, github: SETUP_BODY})
     client = _client(settings, server)
-    release = update.check(replace(settings, update_url=LATEST_URL), client)
-    assert server.requests == [LATEST_URL]
+    release = update.check(configured, client)
+    assert server.requests == [manifest_url]
     assert release.setup_url == github and release.size == len(SETUP_BODY)
     assert release.notes_url == "https://github.com/Allira-Storn/emerit/releases/tag/v99.1.2"
     assert update.download(settings, release, client=client).read_bytes() == SETUP_BODY
-    assert server.requests == [LATEST_URL, github]
-    for manifest_url, asset_url in (
-        (LATEST_URL, github.replace("/emerit/", "/other/")),
-        (LATEST_URL, github.replace("/v99.1.2/", "/v99.1.1/")),
-        (LATEST_URL, github.replace("-setup.exe", "-other.exe")),
-        (LATEST_URL, github + "?mirror=1"),
+    assert server.requests == [manifest_url, github]
+    for source, asset_url in (
+        (manifest_url, github.replace("/emerit/", "/other/")),
+        (manifest_url, github.replace("/v99.1.2/", "/v99.1.1/")),
+        (manifest_url, github.replace("-setup.exe", "-other.exe")),
+        (manifest_url, github + "?mirror=1"),
         ("https://allira.space/other/latest.json", github),
     ):
         body = {**json.loads(manifest), "setup": asset_url}
-        server = _Server({manifest_url: json.dumps(body).encode()})
+        server = _Server({source: json.dumps(body).encode()})
         with pytest.raises(update.UpdateError):
-            update.read_latest(_client(settings, server), manifest_url)
-        assert server.requests == [manifest_url]
+            update.read_latest(_client(settings, server), source)
+        assert server.requests == [source]
 
 
 def test_the_setup_is_downloaded_and_its_hash_checked(settings: Settings) -> None:

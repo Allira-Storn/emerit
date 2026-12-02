@@ -7185,7 +7185,7 @@ class AppEngine:
         job.last_finished_at, job.last_status, job.last_ok_at = state.finished, state.status, state.succeeded
 
     def _job_update(self) -> str:
-        """Lit `latest.json` sur la page du projet ; une version plus récente est annoncée, jamais installée seule. Une
+        """Lit le manifeste de mise à jour ; une version plus récente est annoncée, jamais installée seule. Une
         tentative courte (`UPDATE_TIMEOUT`), hors du verrou des tâches, la requête journalisée après coup : une page
         qui ne répond pas ne retient ni les autres tâches ni la fermeture d'Emerit (D218)."""
         settings = self.settings
