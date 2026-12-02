@@ -8,7 +8,8 @@ Emerit runs on your machine and keeps your journals and database local. It reque
 checks for application updates. You can preview and send reports to Discord, and enable automatic public
 alerts or weekly reports in Settings. Automatic sharing starts switched off.
 
-> Status: beta (0.x). Windows 10/11, Elite Dangerous 4.x with journals enabled (the default).
+> [Download the latest stable release](https://github.com/Allira-Storn/emerit/releases/latest) for Windows 10 or 11.
+> Emerit supports Elite Dangerous 4.x with game journals enabled (the default).
 
 ## What it does
 
@@ -162,7 +163,7 @@ the address field is cleared; the connected status confirms that the saved link 
 
 ## Install
 
-For a private build, start with the portable folder or installer you received. The [project page](https://allira.space/emerit) links to the [Windows downloads on GitHub Releases](https://github.com/Allira-Storn/emerit/releases/latest).
+The [Emerit project page](https://allira.space/emerit) links to the Windows installer and portable ZIP on [GitHub Releases](https://github.com/Allira-Storn/emerit/releases/latest).
 
 - **`Emerit-X.Y.Z-setup.exe`** installs Emerit for your Windows account (no administrator rights), creates the Start
   menu shortcut and upgrades in place. The installer speaks English and French; its language becomes the
