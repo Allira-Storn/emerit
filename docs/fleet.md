@@ -30,9 +30,12 @@ or applied DPS; it is never converted into kills or merits by a fixed ratio.
 Fleet notifications are sent only after the corresponding journal batch commits.
 The existing live activity feed remains separate. A successful flush does not
 certify a failed batch. A retention replay is complete only after all its own
-batches and its retention signature commit. This release retains additional
-inventory, sale, transfer, naming and save-boundary events, so the usual automatic
-replay runs at the next start. The explicit equivalent is `emerit backfill --rescan`.
+batches and its retention signature commit. With the default journal settings, a
+new profile imports the available journals in order. It resumes an interrupted
+import at each file's saved position. Once all complete lines have been stored,
+the app confirms coverage. An unfinished line is picked up when the game completes it.
+Existing databases replay their journals when an update retains additional event
+types. The explicit equivalent is `emerit backfill --rescan`.
 Only raw journals are replayed; derived observations are not a substitute.
 
 Reads are bounded. The current configuration remains available when numerous

@@ -421,6 +421,20 @@ def test_only_an_explicit_false_retention_flag_requests_a_journal_re_read(retain
     assert any("Relecture des journaux nécessaire" in line for line in item["lines"]) is (retained is False)
 
 
+def test_running_initial_import_replaces_the_replay_advice_in_both_views(monkeypatch) -> None:
+    received = health(retention_ok=False, initial_import_active=True)
+    for code, expected in (
+        ("fr", "Import de l’historique des journaux en cours."),
+        ("en", "Importing journal history."),
+    ):
+        lang = i18n.lang(code)
+        card = frame_view.collection_health_view(received, NOW, language=lang)
+        assert expected in cards(card)["journals"]["lines"]
+        monkeypatch.setattr(frame_view, "tr", lang.tr)
+        tip = frame_view.health_view(received, NOW)["tip"]
+        assert expected in tip and lang.tr(frame_view.TIP_RETENTION) not in tip
+
+
 def test_task_counts_keep_running_failed_overdue_and_paused_separate() -> None:
     received = health(
         offline=True,

@@ -13,19 +13,22 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
+import sqlite3
+import stat
 import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from emerit import fleet, ground
 from emerit.catalog import commodity_symbol
 from emerit.config import Settings
 from emerit.journal import surface_sortie
-from emerit.journal.events import JournalContext, build_row, should_retain
+from emerit.journal.events import RETENTION_SIGNATURE, JournalContext, build_row, should_retain
 from emerit.journal.market_snapshot import MarketSnapshotter
 from emerit.journal.status import STATUS_FILE, StatusWatcher, SurfaceStatus
 from emerit.observations import ops_from_journal_event
@@ -58,6 +61,7 @@ REPLAY_ON_RESCAN = frozenset(
 )
 JOURNAL_GLOB = "Journal.*.log"
 CONTEXT_META_KEY = "journal_context"
+RETENTION_META_KEY = "retention_signature"
 RECENT_MARKET_WINDOW = timedelta(minutes=5)
 TAIL_BYTES = 65536  # la fin du journal le plus récent, lue au démarrage pour dater sa dernière ligne
 # A Rhino harvest produces a burst of MiningRefined events. Start a new harvest after a longer gap.
@@ -69,6 +73,44 @@ MAX_PENDING_LINES = 20000
 MAX_PENDING_BYTES = 32 * 1024 * 1024
 # ce qui finit une sortie du Rhino (D229) : un retour à bord, sa perte, une session de jeu qui commence ou s'arrête (le
 # jeu reprend dans le vaisseau)
+
+
+def _import_marker(settings: Settings) -> str:
+    directory = os.path.normcase(os.path.realpath(settings.journal_dir))
+    return f"initial:{RETENTION_SIGNATURE}:{hashlib.sha256(os.fsencode(directory)).hexdigest()}"
+
+
+def begin_initial_import(conn: sqlite3.Connection, settings: Settings) -> str | None:
+    """Claim empty journal history or resume our own cursors in the same journal directory."""
+    if not settings.journal_backfill:
+        return None
+    marker = _import_marker(settings)
+    stored = repo.get_meta(conn, RETENTION_META_KEY)
+    if stored == marker:
+        return marker
+    if stored is not None or conn.execute("SELECT 1 FROM journal_files LIMIT 1").fetchone():
+        return None
+    repo.set_meta(conn, RETENTION_META_KEY, marker)
+    return marker
+
+
+def _check_import_cursor(conn: sqlite3.Connection, marker: str) -> None:
+    # A CLI reader can skip or import another directory between runs or while the app starts.
+    conn.execute("DELETE FROM meta WHERE key=? AND value GLOB 'initial:*' AND value<>?", (RETENTION_META_KEY, marker))
+
+
+def _next_line(handle: BinaryIO) -> bytes:
+    """Read a complete record. Scan oversized unfinished records using bounded memory."""
+    line = handle.readline(MAX_PENDING_BYTES)
+    if len(line) < MAX_PENDING_BYTES or line.endswith(b"\n"):
+        return line
+    start = handle.tell() - len(line)
+    while line := handle.readline(MAX_PENDING_BYTES):
+        if line.endswith(b"\n"):
+            end = handle.tell()
+            handle.seek(start)
+            return handle.read(end - start)
+    return b""
 
 
 def last_timestamp(journal_dir: Path) -> str | None:
@@ -155,6 +197,8 @@ class JournalTailer:
         self._pending_files: dict[str, PendingFile] = {}
         self._submitted_rows: dict[str, dict[int, tuple[int, str]]] = {}
         self._submitted_lines: dict[str, int] = {}
+        self._partial_tails: dict[str, tuple[int, int, int]] = {}
+        self._cursor_marker = _import_marker(settings) if settings.journal_backfill else ""
         self.on_seen = on_seen
         self.rules = rules if rules is not None else load_rules(settings.rules_file)
         self.files: dict[str, FileState] = {}
@@ -220,10 +264,43 @@ class JournalTailer:
                 break
         return total
 
-    def run(self) -> None:
+    def _import_existing(self) -> bool:
+        """Drain the files present at discovery in order, through the ordinary writer and its receipts."""
+        if not self._state_loaded:
+            self.load_state()
+        # iterdir and stat surface directory/access errors that glob and is_file can suppress.
+        paths = sorted(path for path in self.settings.journal_dir.iterdir() if path.match(JOURNAL_GLOB))
+        for path in paths:
+            try:
+                status = path.stat()
+                if not stat.S_ISREG(status.st_mode):
+                    continue
+                while not self.stop.is_set():
+                    consumed = self._read_file(path)
+                    if not self._receive_file(path.name) or self._pending_files:
+                        return False
+                    state = self.files.get(path.name)
+                    offset = state.offset if state else 0
+                    partial = self._partial_tails.get(path.name)
+                    if offset >= status.st_size or (partial and partial[0] == offset and partial[1] >= status.st_size):
+                        break
+                    if not consumed:
+                        return False
+                if self.stop.is_set():
+                    return False
+            except OSError as exc:
+                log.warning("Initial journal import could not read %s: %s", path.name, exc)
+                return False
+        return not self._pending_files and not self.stop.is_set()
+
+    def run(self, on_initial_import: Callable[[], None] | None = None) -> None:
         while not self.stop.is_set():
             try:
-                self.run_once()
+                if on_initial_import is None:
+                    self.run_once()
+                elif self._import_existing():
+                    on_initial_import()
+                    on_initial_import = None
                 self.note_target()
             except Exception:  # noqa: BLE001 - le tailer ne doit jamais mourir
                 log.exception("erreur dans le tailer de journaux")
@@ -390,7 +467,8 @@ class JournalTailer:
                 return self._submit_file(path.name, pending)
             return 0
         state = self.files.get(path.name)
-        size = path.stat().st_size
+        status = path.stat()
+        size = status.st_size
         if state is None:
             if not self.settings.journal_backfill:
                 with path.open("rb") as handle:
@@ -399,29 +477,39 @@ class JournalTailer:
                 pending = PendingFile(
                     state,
                     [],
-                    ((repo.ingest_journal_batch, (path.name, [], state.offset, size, state.line_count, None)),),
+                    (
+                        (repo.ingest_journal_batch, (path.name, [], state.offset, size, state.line_count, None)),
+                        (_check_import_cursor, (self._cursor_marker,)),
+                    ),
                     0,
                 )
                 self._pending_files[path.name] = pending
                 return self._submit_file(path.name, pending)
             state = FileState()
-        if size < state.offset:
+        truncated = size < state.offset
+        if truncated:
             log.warning("%s a rétréci (%d < %d) : relecture depuis le début", path.name, size, state.offset)
             state = FileState()
-        if size == state.offset:
+        if not truncated and (
+            size == state.offset or self._partial_tails.get(path.name) == (state.offset, size, status.st_mtime_ns)
+        ):
             return 0
+        self._partial_tails.pop(path.name, None)
         with path.open("rb") as handle:
             handle.seek(state.offset)
-            data = handle.read(MAX_PENDING_BYTES)
-        cut = data.rfind(b"\n")
-        if cut < 0:
-            return 0
-        chunk = data[: cut + 1]
-        if chunk.count(b"\n") > MAX_PENDING_LINES:
-            end = 0
+            chunk = bytearray()
             for _ in range(MAX_PENDING_LINES):
-                end = chunk.index(b"\n", end) + 1
-            chunk = chunk[:end]
+                line = _next_line(handle)
+                if not line.endswith(b"\n"):
+                    if handle.tell() > state.offset + len(chunk):
+                        self._partial_tails[path.name] = (state.offset + len(chunk), handle.tell(), status.st_mtime_ns)
+                    break
+                chunk.extend(line)
+                # The byte budget applies between records. A single longer line still makes progress.
+                if len(chunk) >= MAX_PENDING_BYTES:
+                    break
+        if not chunk and not truncated:
+            return 0
         processed = FileState(state.offset, state.size, state.line_count, state.commander_scope)
         rows, ops, header, market_events, line_count, latest = self._process(chunk, processed)
         ops.extend(self._ground_ops(rows))
@@ -433,6 +521,7 @@ class JournalTailer:
             )
         ]
         batch.extend(ops)
+        batch.append((_check_import_cursor, (self._cursor_marker,)))
         batch.append((repo.set_meta, (CONTEXT_META_KEY, self.context.to_meta())))
         pending = PendingFile(
             FileState(offset=new_offset, size=size, line_count=line_count, commander_scope=processed.commander_scope),
@@ -663,7 +752,7 @@ class JournalTailer:
         return ops
 
     def _process(
-        self, chunk: bytes, state: FileState, context: JournalContext | None = None
+        self, chunk: bytes | bytearray, state: FileState, context: JournalContext | None = None
     ) -> tuple[list[EventRow], list[repo.Op], dict[str, Any] | None, list[tuple[int, str]], int, str | None]:
         """Les lignes d'un morceau de journal : événements retenus, opérations, en-tête, marchés, nombre de lignes, et
         l'horodatage le plus récent de toutes les lignes lues, retenues ou non."""

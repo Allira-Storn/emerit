@@ -114,7 +114,7 @@ from emerit.i18n import N_, Lang, Refusal, tr
 from emerit.journal import identity
 from emerit.journal.events import RETENTION_SIGNATURE
 from emerit.journal.status import STATUS_FILE, StatusWatcher, SurfaceStatus
-from emerit.journal.tailer import JOURNAL_GLOB, JournalTailer, last_timestamp
+from emerit.journal.tailer import JOURNAL_GLOB, RETENTION_META_KEY, JournalTailer, begin_initial_import, last_timestamp
 from emerit.net import RETRY_STATUSES, Cancelled, HttpClient, HttpError
 from emerit.observations import SQUADRON_LEFT_EVENTS
 from emerit.powerplay import canonical_power, cycle_id, cycle_start, iso_utc, parse_timestamp
@@ -375,7 +375,6 @@ _RANKING_OWNER_NAMES = (
     "interface_language",
     "game_terms_language",
 )
-RETENTION_META_KEY = "retention_signature"
 METHODS_META_KEY = repo.MINING_METHODS_META_KEY
 # ce qui ouvre une nouvelle période d'avantages d'escadron (l'historique, 2 octobre 2026) : les deux avantages et la
 # faction de l'escadron, où vaut celui de faction
@@ -979,6 +978,7 @@ class AppEngine:
         self._fresh_lock = threading.Lock()
         self._reference_override: str | None = None  # lieu de départ choisi, sinon la position du commandant
         self._retention_ok = True
+        self._initial_import_active = False
         self.background_writes = background_writes
         self._writes = _WindowWrites(settings.db_path, self._write_failed, self._write_done)
         self._status_watcher: StatusWatcher | None = None  # `Status.json`, lu pour la facette « Au sol » (D215)
@@ -1515,8 +1515,6 @@ class AppEngine:
             )
             lock.write_heartbeat(self.settings.data_dir, "app", now=self.clock())
             self._start_collection()
-        if not self._retention_ok:
-            self.request("rescan")  # la relecture que le lancement n'a pas faite, faute de collecter
         self._emit("started", {"collecting": True, "warnings": list(self.warnings), "took_over": True})
         return True
 
@@ -1527,10 +1525,16 @@ class AppEngine:
         with self._rare_source_lock:
             self.writer = writer
 
-        def begin(conn: sqlite3.Connection) -> None:
-            self.run_id = repo.begin_run(conn, __version__, self.settings.describe())
+        initial_marker = None
 
-        self.writer.submit(begin)
+        def begin(conn: sqlite3.Connection) -> None:
+            nonlocal initial_marker
+            self.run_id = repo.begin_run(conn, __version__, self.settings.describe())
+            if self.enable_journal:
+                self._retention_ok = repo.get_meta(conn, RETENTION_META_KEY) == RETENTION_SIGNATURE
+                initial_marker = begin_initial_import(conn, self.settings)
+
+        run_receipt = self.writer.submit_receipt(begin)
         # les lettres des gisements au sol d'une base qui n'en gardait pas encore (schéma 47) : gardées telles que la
         # facette les montrait, avant le premier lot des journaux (D232)
         rhino = self.rules.rhino
@@ -1558,9 +1562,18 @@ class AppEngine:
                 clock=self.clock,
             )
             self.tailer.load_state()
-            thread = threading.Thread(target=self.tailer.run, name="emerit-journal", daemon=True)
+            initial_import = run_receipt.wait(0) and initial_marker is not None
+            self._initial_import_active = initial_import
+            thread = threading.Thread(
+                target=self.tailer.run,
+                args=(lambda: self._finish_journal_import(initial_marker),) if initial_import else (),
+                name="emerit-journal",
+                daemon=True,
+            )
             thread.start()
             self.threads.append(thread)
+            if not self._retention_ok and not initial_import:
+                self.scheduler.request("rescan", trigger="relecture")
         if self.enable_eddn:
             from emerit.eddn.listener import EddnListener
 
@@ -1920,10 +1933,7 @@ class AppEngine:
             self._discord_orphan_not_before = self.clock() + NETWORK_FLOORS["discord"] if discord_interrupted else None
         add = self.scheduler.add
         add(Job("role_context", N_("paramètres des vaisseaux"), self._job_role_context), run_at_start=True)
-        add(
-            Job("rescan", "relecture des journaux", self._job_rescan),
-            run_at_start=self.collecting and not self._retention_ok,
-        )
+        add(Job("rescan", "relecture des journaux", self._job_rescan))
         add(Job("derive", "tables dérivées des journaux", self._job_derive), run_at_start=True)
         add(
             Job(
@@ -5439,15 +5449,39 @@ class AppEngine:
         lines, submitted = tailer.rescan()
         if not tailer.wait_rescan(600.0):
             raise RuntimeError("Journal replay did not commit completely")
-        receipt = self.writer.submit_receipt(repo.set_meta, RETENTION_META_KEY, RETENTION_SIGNATURE)
-        if not self.writer.barrier(60.0) or not receipt.wait(0):
-            raise RuntimeError("Journal retention signature did not commit")
-        self._retention_ok = True
-        self.scheduler.request("derive", trigger="relecture")
+        self._finish_journal_import()
         lang = i18n.interface()
         lines_read = lang.ntr("{0} ligne relue", "{0} lignes relues", lines).format(lang.num(lines))
         retained = lang.ntr("{0} événement retenu", "{0} événements retenus", submitted).format(lang.num(submitted))
         return lang.tr("{0}, {1}").format(lines_read, retained)
+
+    def _finish_journal_import(self, initial_marker: str | None = None) -> None:
+        writer = self.writer
+        if writer is None or self.stop_event.is_set():
+            raise RuntimeError("Journal import stopped before confirming coverage")
+        confirmed = True
+        if initial_marker is None:
+            receipt = writer.submit_receipt(repo.set_meta, RETENTION_META_KEY, RETENTION_SIGNATURE)
+        else:
+
+            def confirm(conn: sqlite3.Connection) -> None:
+                nonlocal confirmed
+                # Another reader can skip a file and invalidate this import's cursors.
+                stored = repo.get_meta(conn, RETENTION_META_KEY)
+                confirmed = stored in (initial_marker, RETENTION_SIGNATURE)
+                if stored == initial_marker:
+                    repo.set_meta(conn, RETENTION_META_KEY, RETENTION_SIGNATURE)
+
+            receipt = writer.submit_receipt(confirm)
+        if not writer.barrier(60.0) or not receipt.wait(0):
+            raise RuntimeError("Journal retention signature did not commit")
+        if initial_marker is not None:
+            self._initial_import_active = False
+        if not confirmed:
+            self.scheduler.request("rescan", trigger="relecture")
+            return
+        self._retention_ok = True
+        self.scheduler.request("derive", trigger="relecture")
 
     def _refresh_sale_law(self, conn: sqlite3.Connection) -> None:
         """Réajuste la loi des mérites d'une vente sur les ventes dérivées (`score.sale_law`) et la pose dans le suivi
@@ -7724,6 +7758,7 @@ class AppEngine:
             "warnings": list(self.warnings),
             "last_journal_at": self.live.last_journal_at,
             "retention_ok": self._retention_ok,
+            "initial_import_active": self._initial_import_active,
             "counters": self._counters(),
             "jobs": self.scheduler.describe(),
             "tick_settle_hours": TICK_SETTLE.total_seconds() / 3600.0,

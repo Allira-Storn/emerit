@@ -6,7 +6,10 @@ import threading
 from dataclasses import replace
 from datetime import UTC, datetime
 
+import pytest
+
 from emerit.config import Settings
+from emerit.journal import tailer as tailer_module
 from emerit.journal.tailer import JournalTailer
 from emerit.storage import db
 from emerit.storage.writer import Writer
@@ -30,6 +33,124 @@ def _writer(settings: Settings) -> Writer:
     writer.start()
     assert writer.wait_ready(10)
     return writer
+
+
+def test_initial_import_resumes_committed_chunks_and_completes_an_oversized_tail(settings, monkeypatch):
+    monkeypatch.setattr(tailer_module, "MAX_PENDING_LINES", 1)
+    monkeypatch.setattr(tailer_module, "MAX_PENDING_BYTES", 64)
+    first, following = sample_events()[2], sample_events()[-1]
+    following["padding"] = "x" * 2048
+    line = json.dumps(following)
+    path = write_journal(settings.journal_dir, "Journal.synthetic.01.log", [first], partial=line)
+    writer = _writer(settings)
+    try:
+        original = JournalTailer(settings, writer)
+        with db.connect(settings.db_path) as conn, db.write_transaction(conn):
+            marker = tailer_module.begin_initial_import(conn, settings)
+        assert marker
+        original.load_state()
+        assert original._read_file(path) == 1 and writer.barrier(10)
+    finally:
+        writer.stop()
+    writer = _writer(settings)
+    try:
+        with db.connect(settings.db_path) as conn, db.write_transaction(conn):
+            assert tailer_module.begin_initial_import(conn, settings) == marker
+        observed = []
+        reader = JournalTailer(settings, writer, on_rows=lambda rows: observed.extend(row.event for row in rows))
+        assert reader._import_existing() and not observed
+        with monkeypatch.context() as patch:
+
+            def no_read(*args):
+                raise AssertionError("An unchanged partial line was read again")
+
+            patch.setattr(tailer_module, "_next_line", no_read)
+            assert reader.run_once() == 0
+        with path.open("ab") as handle:
+            handle.write(b"\n")
+        assert reader.run_once() == 1 and writer.barrier(10)
+        assert observed == ["PowerplayMerits"]
+        with db.connect_readonly(settings.db_path) as conn:
+            assert conn.execute("SELECT count(*) FROM journal_events").fetchone()[0] == 2
+            event = conn.execute(
+                "SELECT system_address,payload FROM journal_events WHERE event='PowerplayMerits'"
+            ).fetchone()
+            assert event[0] == first["SystemAddress"] and json.loads(event[1])["padding"] == following["padding"]
+    finally:
+        writer.stop()
+
+
+def test_initial_import_waits_for_unreadable_predecessor_and_its_own_writes(settings, monkeypatch):
+    first = write_journal(settings.journal_dir, "Journal.synthetic.01.log", [sample_events()[2]])
+    write_journal(settings.journal_dir, "Journal.synthetic.02.log", [sample_events()[-1]])
+    writer = _writer(settings)
+    reader = JournalTailer(settings, writer)
+    try:
+        original = type(first).open
+        with monkeypatch.context() as patch:
+
+            def unreadable(path, *args, **kwargs):
+                if path == first:
+                    raise PermissionError("synthetic busy file")
+                return original(path, *args, **kwargs)
+
+            patch.setattr(type(first), "open", unreadable)
+            assert not reader._import_existing()
+        with db.connect_readonly(settings.db_path) as conn:
+            assert not conn.execute("SELECT 1 FROM journal_files").fetchone()
+        with monkeypatch.context() as patch:
+
+            def reject(*args, **kwargs):
+                ticket = tailer_module.WriteReceipt()
+                ticket.finish(False)
+                return ticket
+
+            patch.setattr(writer, "submit_many_receipt", reject)
+            assert not reader._import_existing()
+        assert reader._import_existing()
+        with db.connect_readonly(settings.db_path) as conn:
+            row = conn.execute("SELECT system_address FROM journal_events WHERE event='PowerplayMerits'").fetchone()
+            assert row[0] == 1001
+    finally:
+        writer.stop()
+
+
+@pytest.mark.parametrize("skip", [False, True])
+def test_unrelated_cli_cursor_revokes_the_pending_initial_import(settings, tmp_path, skip):
+    directory = settings.journal_dir if skip else tmp_path / "other-journals"
+    directory.mkdir(exist_ok=True)
+    other = replace(settings, journal_dir=directory, journal_backfill=not skip)
+    write_journal(directory, "Journal.synthetic.01.log", sample_events()[:2])
+    writer = _writer(settings)
+    try:
+        with db.connect(settings.db_path) as conn, db.write_transaction(conn):
+            assert tailer_module.begin_initial_import(conn, settings)
+        reader = JournalTailer(other, writer)
+        reader.run_once()
+        assert writer.barrier(10)
+        with db.connect(settings.db_path) as conn, db.write_transaction(conn):
+            assert tailer_module.begin_initial_import(conn, settings) is None
+    finally:
+        writer.stop()
+
+
+def test_initial_import_waits_for_the_rest_of_a_file_after_a_late_receipt(settings, monkeypatch):
+    monkeypatch.setattr(tailer_module, "MAX_PENDING_LINES", 1)
+    path = write_journal(settings.journal_dir, "Journal.synthetic.01.log", sample_events()[:2])
+    writer = _writer(settings)
+    try:
+        reader = JournalTailer(settings, writer)
+        reader.load_state()
+        assert reader._read_file(path) == 1 and writer.barrier(10)
+        # A poll that returned zero while waiting can receive its committed chunk just afterwards.
+        with monkeypatch.context() as patch:
+            patch.setattr(reader, "_read_file", lambda _path: 0)
+            assert not reader._import_existing()
+        assert 0 < reader.files[path.name].offset < path.stat().st_size
+        assert reader._import_existing()
+        assert reader.files[path.name].line_count == 2
+    finally:
+        writer.stop()
 
 
 def test_tailer_ingests_retained_events_and_resumes(settings: Settings) -> None:

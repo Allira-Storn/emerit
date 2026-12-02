@@ -479,6 +479,50 @@ def _wait(predicate, timeout: float = 20.0) -> bool:
     return False
 
 
+def test_initial_import_reads_once_and_an_upgrade_restores_a_missing_loadout(settings, monkeypatch):
+    settings = dataclasses.replace(settings, offline_mode=True, jobs_enabled=False)
+    events = [
+        {"timestamp": "2025-01-01T10:00:00Z", "event": "LoadGame", "FID": "F_SYNTHETIC", "ShipID": 3},
+        {"timestamp": "2025-01-01T10:00:01Z", "event": "GameModeChange", "GameMode": "MainGame"},
+        {"timestamp": "2025-01-01T10:00:02Z", "event": "Loadout", "ShipID": 3, "CargoCapacity": 192, "Modules": []},
+    ]
+    path = write_journal(settings.journal_dir, "Journal.synthetic.01.log", events)
+    decoded = []
+    process = engine_module.JournalTailer._process
+
+    def observe(self, chunk, *args):
+        decoded.extend(json.loads(line)["event"] for line in chunk.splitlines())
+        return process(self, chunk, *args)
+
+    monkeypatch.setattr(engine_module.JournalTailer, "_process", observe)
+    for launch in ("new", "restart", "upgrade"):
+        decoded.clear()
+        engine = AppEngine(settings, clock=lambda: NOW, enable_eddn=False)
+        engine.start()
+        try:
+            replay = engine.scheduler.get("rescan")
+            if launch == "upgrade":
+                assert replay.due_at is not None
+                assert engine.scheduler.run_job(replay) == "ok"
+            else:
+                assert replay.due_at is None
+            assert _wait(lambda current=engine: current._retention_ok)
+            if launch == "new":
+                assert decoded == ["LoadGame", "GameModeChange", "Loadout"]
+            elif launch == "restart":
+                assert not decoded
+            with db.connect_readonly(settings.db_path) as conn:
+                assert repo.get_meta(conn, engine_module.RETENTION_META_KEY) == engine_module.RETENTION_SIGNATURE
+                assert conn.execute("SELECT offset_bytes FROM journal_files").fetchone()[0] == path.stat().st_size
+                assert engine_module.fleet.load(conn, RULES, NOW)["selected"]["capacity"] == 192
+        finally:
+            engine.stop()
+        if launch == "restart":
+            with db.connect(settings.db_path) as conn, db.write_transaction(conn):
+                repo.set_meta(conn, engine_module.RETENTION_META_KEY, "old rules")
+                conn.execute("DELETE FROM journal_events WHERE event='Loadout'")
+
+
 def test_engine_collects_derives_and_serves_views(settings: Settings, monkeypatch) -> None:
     monkeypatch.setattr(engine_module, "DERIVE_DELAY", timedelta(0))
     monkeypatch.setattr(engine_module, "CANDIDATES_DELAY", timedelta(0))

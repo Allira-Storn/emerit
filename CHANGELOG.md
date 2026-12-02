@@ -5,6 +5,11 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The first launch imports each journal once and resumes an interrupted import from its saved position.
+  The reader handles complete lines larger than 32 MiB and waits for an unfinished line to be completed.
+
 ## [1.0.0] - 2026-11-29
 
 ### Added

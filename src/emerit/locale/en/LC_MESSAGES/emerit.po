@@ -15875,6 +15875,9 @@ msgstr "Retention of markets on player or squadron ships"
 msgid "Import de l’historique des journaux"
 msgstr "Journal history import"
 
+msgid "Import de l’historique des journaux en cours."
+msgstr "Importing journal history."
+
 #: src/emerit/app/settings_view.py:156
 msgid "Puissance configurée"
 msgstr "Configured power"

@@ -404,6 +404,7 @@ TIP_COLLECT = {
 }
 TIP_JOURNAL = N_("Journaux : {0} lignes lues, {1} événements retenus")
 TIP_JOURNAL_LAST = N_("dernier événement {0}")
+TIP_INITIAL_IMPORT = N_("Import de l’historique des journaux en cours.")
 TIP_EDDN = N_("EDDN : {0} messages reçus, {1} gardés, {2} reconnexions")
 TIP_WRITER = N_("Base : {0} écritures appliquées, {1} rejetées, {2} en attente")
 TIP_WRITE_FAILURE = N_(
@@ -600,7 +601,9 @@ def collection_health_view(
         language.tr("Cette session d’Emerit"),
         counts("journal", ("lines", "events"), N_("Journaux : {0} lignes lues, {1} événements retenus")),
     ]
-    if data.get("retention_ok") is False:
+    if data.get("initial_import_active") is True:
+        journal_lines.append(language.tr(TIP_INITIAL_IMPORT))
+    elif data.get("retention_ok") is False:
         journal_lines.append(language.tr("Relecture des journaux nécessaire : utilise « Relire les journaux »."))
     elif data.get("retention_ok") is not True:
         journal_lines.append(language.tr("État de la relecture des journaux inconnu"))
@@ -1125,7 +1128,9 @@ def health_view(health: Mapping[str, Any] | None, now: datetime) -> dict[str, An
                 thousands(writer.get("applied")), thousands(writer.get("failures")), thousands(writer.get("backlog"))
             )
         )
-    if health.get("retention_ok") is False:
+    if health.get("initial_import_active") is True:
+        lines.append(tr(TIP_INITIAL_IMPORT))
+    elif health.get("retention_ok") is False:
         lines.append(tr(TIP_RETENTION))
     listed = [job for job in jobs if _listed(job)]
     if listed:

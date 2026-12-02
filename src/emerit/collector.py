@@ -16,13 +16,12 @@ from emerit.config import Settings
 from emerit.eddn.listener import EddnListener
 from emerit.journal.events import RETENTION_SIGNATURE
 from emerit.journal.market_snapshot import MarketSnapshotter
-from emerit.journal.tailer import JournalTailer
+from emerit.journal.tailer import RETENTION_META_KEY, JournalTailer
 from emerit.storage import db, repo, schema
 from emerit.storage.writer import Writer
 
 log = logging.getLogger(__name__)
 REPORT_INTERVAL_SECONDS = 60.0
-RETENTION_META_KEY = "retention_signature"
 
 
 def prepare_database(settings: Settings) -> None:

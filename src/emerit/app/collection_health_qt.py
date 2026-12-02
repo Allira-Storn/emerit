@@ -187,6 +187,7 @@ class CollectionHealthMixin:
             "journal_missing",
             "last_journal_at",
             "retention_ok",
+            "initial_import_active",
             "counters",
             "eddn_enabled",
             "offline",
