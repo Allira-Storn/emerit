@@ -87,10 +87,6 @@ def run_update_scenario(out: Path, *, language: str, width: int, dark: bool, ful
             "Aucune adresse de vérification des mises à jour n'est configurée.",
             "No address is configured for update checks.",
         ),
-        (
-            "Les tâches automatiques sont désactivées : les mises à jour ne sont pas vérifiées.",
-            "Automatic tasks are disabled: updates are not checked.",
-        ),
         ("Mode hors ligne : les mises à jour ne sont pas vérifiées.", "Offline mode: updates are not checked."),
     )
 
@@ -139,9 +135,9 @@ def run_update_scenario(out: Path, *, language: str, width: int, dark: bool, ful
                 cases = [
                     (replace(allowed, update_check=False), 0),
                     (replace(allowed, update_url=""), 1),
-                    (replace(allowed, jobs_enabled=False), 2),
-                    (replace(allowed, offline_mode=True), 3),
-                    (replace(allowed, update_check=False, update_url="", jobs_enabled=False, offline_mode=True), 0),
+                    (replace(allowed, jobs_enabled=False), 0),
+                    (replace(allowed, offline_mode=True), 2),
+                    (replace(allowed, update_check=False, update_url="", jobs_enabled=False, offline_mode=True), 1),
                 ]
                 for effective, index in cases:
                     host = SimpleNamespace(
@@ -155,6 +151,9 @@ def run_update_scenario(out: Path, *, language: str, width: int, dark: bool, ful
                         assert effective.update_url not in host.update_label.text()
                     assert PROJECT_URL in host.update_label.text()
                     assert host.update_button.isHidden() and not host.update_button.isEnabled()
+                    assert host.check_update_button.isEnabled() == (
+                        bool(effective.update_url) and not effective.offline_mode
+                    )
                     box.deleteLater()
                 host = SimpleNamespace(
                     settings=allowed, engine=SimpleNamespace(available_update=None), install_update=forbidden
@@ -163,6 +162,20 @@ def run_update_scenario(out: Path, *, language: str, width: int, dark: bool, ful
                 box = qt.MainWindow._update_box(host)
                 scheduled = "cinq minutes" if language == "fr" else "five minutes"
                 assert scheduled in host.update_label.text() and host.update_button.isHidden()
+                host._check_for_updates = MethodType(qt.MainWindow._check_for_updates, host)
+                host.engine.request_update_check = lambda: True
+                assert host.check_update_button.text() == (
+                    "Rechercher des mises à jour" if language == "fr" else "Check for updates"
+                )
+                host.check_update_button.click()
+                assert not host.check_update_button.isEnabled() and not host.check_update_status.isHidden()
+                for status in ("failed", "recent", "ok"):
+                    qt.MainWindow._finish_update_check(host, {"status": status, "next": now})
+                    assert host.check_update_button.isEnabled() and host.check_update_status.isHidden() == (
+                        status == "ok"
+                    )
+                    if status == "recent":
+                        assert i18n.interface().date_time(now.astimezone()) in host.check_update_status.text()
                 box.deleteLater()
                 states.extend(["four_isolated_causes", "combined_priority", "scheduled_without_success"])
                 cached = make_window(release)

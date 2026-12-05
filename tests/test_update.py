@@ -8,6 +8,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
+import sys
+import threading
+import time
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -197,6 +201,136 @@ def test_the_engine_checks_daily_unless_the_check_is_off(settings: Settings) -> 
             quiet.scheduler.get("update")
     finally:
         quiet.stop()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell installer handoff")
+def test_hidden_helper_runs_a_harmless_installer_after_the_old_process_exits(tmp_path, monkeypatch):
+    marker = tmp_path / "handoff.complete"
+    script = tmp_path / "update check.py"
+    script.write_text(f"from pathlib import Path\nPath({str(marker)!r}).touch()\n", encoding="utf-8")
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    monkeypatch.setattr(update, "INSTALLER_SWITCHES", (f'"{script}"'.replace("'", "''"),))
+    with subprocess.Popen(
+        [sys.executable, "-c", "import sys; sys.stdin.buffer.read(1)"],
+        stdin=subprocess.PIPE,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    ) as old_app:
+        try:
+            update.launch_installer(pythonw, old_app.pid)
+            assert not marker.exists() and old_app.poll() is None
+        finally:
+            old_app.communicate(input=b"x", timeout=15)
+    deadline = time.monotonic() + 15
+    while not marker.is_file() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert marker.is_file()
+
+
+@pytest.mark.parametrize("automatic", [False, True])
+def test_manual_manifest_check_shares_deadlines_with_automatic_jobs(settings, conn, monkeypatch, automatic):
+    from emerit import net
+    from emerit.app.engine import AppEngine
+
+    seeded = replace(settings, update_check=automatic, jobs_enabled=automatic, update_url=LATEST_URL)
+    clock = [datetime(2026, 12, 4, 12, tzinfo=UTC)]
+    server = _Server(_published())
+    entered, proceed = threading.Event(), threading.Event()
+
+    def open_manifest(request, timeout):
+        entered.set()
+        assert proceed.wait(10)
+        return server(request, timeout)
+
+    monkeypatch.setattr(net, "_default_opener", open_manifest)
+    engine = AppEngine(seeded, enable_journal=False, enable_eddn=False, clock=lambda: clock[0])
+    events = []
+    engine.subscribe(lambda kind, data: events.append((kind, data)))
+    try:
+        engine._register_jobs()
+        assert engine.request_update_check() and entered.wait(10)
+        assert not engine.request_update_check()
+        proceed.set()
+        engine._manual_update_thread.join(10)
+        assert events[-1] == ("manual_update_check", {"status": "ok"})
+        assert engine.available_update.version == "99.1.2" and server.requests == [LATEST_URL]
+        if automatic:
+            job = engine.scheduler.get("update")
+            assert job.last_status == "ok" and job.due_at == clock[0] + timedelta(days=1)
+        assert engine.request_update_check()
+        engine._manual_update_thread.join(10)
+        assert events[-1] == ("manual_update_check", {"status": "recent", "next": clock[0] + timedelta(hours=6)})
+        assert server.requests == [LATEST_URL]
+        clock[0] += timedelta(hours=6)
+        server.files.clear()
+        assert engine.request_update_check()
+        engine._manual_update_thread.join(10)
+        assert events[-1] == ("manual_update_check", {"status": "failed"})
+        if automatic:
+            assert job.last_status == "erreur" and job.due_at == clock[0] + timedelta(hours=6)
+        assert engine.available_update.version == "99.1.2"
+        assert [tuple(row) for row in conn.execute("SELECT method,status FROM source_requests")] == [
+            ("GET", 200),
+            ("GET", 404),
+        ]
+    finally:
+        proceed.set()
+        engine.stop()
+    assert not engine.request_update_check()
+
+
+def test_manual_check_finishing_after_shutdown_does_not_announce_a_release(settings, conn, monkeypatch):
+    from emerit import net
+    from emerit.app.engine import AppEngine
+
+    moment = datetime(2026, 12, 4, 12, tzinfo=UTC)
+    engine = AppEngine(replace(settings, update_url=LATEST_URL), clock=lambda: moment)
+    entered, proceed = threading.Event(), threading.Event()
+    server = _Server(_published())
+    events = []
+    engine.subscribe(lambda kind, _: events.append(kind))
+
+    def open_manifest(request, timeout):
+        entered.set()
+        assert proceed.wait(10)
+        return server(request, timeout)
+
+    monkeypatch.setattr(net, "_default_opener", open_manifest)
+    try:
+        assert engine.request_update_check() and entered.wait(10)
+        engine.stop()
+    finally:
+        proceed.set()
+        engine._manual_update_thread.join(10)
+        engine.stop()
+    assert "stopped" in events and "update" not in events and "manual_update_check" not in events
+    assert engine.available_update is None
+
+
+def test_failed_installer_handoff_keeps_the_window_open(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from emerit.app import qt
+
+    setup = tmp_path / "synthetic-setup.exe"
+    actions = []
+    host = SimpleNamespace(
+        engine=SimpleNamespace(available_update=object()), pending_installer=None, quit=lambda: actions.append("quit")
+    )
+    dialog = SimpleNamespace(path=setup, exec=lambda: qt.QDialog.DialogCode.Accepted)
+    monkeypatch.setattr(qt, "UpdateDialog", lambda *_args: dialog)
+    monkeypatch.setattr(update, "installed_copy", lambda: True)
+    monkeypatch.setattr(qt.QMessageBox, "critical", lambda *_args: actions.append("error"))
+
+    def refuse(path):
+        assert path == setup
+        raise OSError("synthetic")
+
+    monkeypatch.setattr(update, "launch_installer", refuse)
+    qt.MainWindow.install_update(host)
+    assert actions == ["error"] and host.pending_installer is None
+    monkeypatch.setattr(update, "launch_installer", lambda path: actions.append(path))
+    qt.MainWindow.install_update(host)
+    assert actions == ["error", setup, "quit"] and host.pending_installer == setup
 
 
 def test_the_command_line_respects_the_floor(

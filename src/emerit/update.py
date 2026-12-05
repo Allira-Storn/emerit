@@ -221,7 +221,8 @@ def launch_installer(setup: Path, pid: int | None = None) -> None:
     """Start the helper detached from this process; the caller quits right after."""
     flags = 0
     if sys.platform == "win32":
-        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
+        # Windows PowerShell can exit successfully without executing -Command with DETACHED_PROCESS.
+        flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
     subprocess.Popen(  # noqa: S603 - our own command, no shell
         launch_command(setup, pid or os.getpid()),
         stdin=subprocess.DEVNULL,

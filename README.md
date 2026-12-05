@@ -188,7 +188,13 @@ If a check fails, the next automatic check waits at least six hours. Restarting 
 command-line check respects the same interval. The request carries Emerit's version in its User-Agent. A newer version shows up in
 Settings › Application and in the notification area; one click downloads the matching installer from the project’s GitHub release, checks its SHA-256 against the
 manifest, closes Emerit, upgrades in place and relaunches it. Nothing is installed without that click. The portable
-folder only gets the notice. `EMERIT_UPDATE_CHECK=false` stops the check.
+folder only gets the notice. In Settings › Application, **Check for updates** reads the manifest on demand,
+including when automatic checks are disabled. Checks share a six-hour minimum interval. If you have checked
+recently, the button shows when you can check again. `EMERIT_UPDATE_CHECK=false` disables automatic checks.
+
+If an older Windows installation closes during an update and still shows the previous version when reopened,
+close Emerit and run the installer from the [latest stable release](https://github.com/Allira-Storn/emerit/releases/latest)
+in your existing installation folder.
 
 **First launch.** Emerit reads the power you are pledged to from your journals and confirms it; you can type your
 squadron's minor faction (the game does not write it). When the local database is empty, it offers to download a

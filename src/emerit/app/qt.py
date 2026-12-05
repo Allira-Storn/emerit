@@ -3758,6 +3758,19 @@ class MainWindow(
         dialog = UpdateDialog(self.engine, self)
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.path is None:
             return
+        try:
+            update.launch_installer(dialog.path)
+        except OSError as exc:
+            log.error("Could not start the update helper: %s", exc)
+            QMessageBox.critical(
+                self,
+                tr("Mise à jour"),
+                tr("Lancement de l'installeur impossible ({0}). Il est téléchargé et vérifié ici : {1}").format(
+                    exc, dialog.path
+                ),
+            )
+            return
+        log.info("Installer helper started for %s", dialog.path)
         self.pending_installer = dialog.path
         self.quit()
 
@@ -4556,6 +4569,8 @@ class MainWindow(
         elif kind == "update":
             self._show_update(data.get("version"), data.get("notes"))
             self._show_health()  # la bannière l'annonce aussi
+        elif kind == "manual_update_check":
+            self._finish_update_check(data)
         elif kind == "terms":
             self.on_terms_changed()  # « Termes du jeu » changé dans Réglages : appliqué sans redémarrage
         if self.pending and not self.coalesce.isActive():
@@ -8078,19 +8093,6 @@ def run_ui(
             log.exception("redémarrage impossible")
             QMessageBox.critical(None, tr("Emerit"), tr("Redémarrage impossible. Relance Emerit manuellement."))
             return 1
-    elif window.pending_installer is not None:  # la mise à jour choisie : l'installeur prend la suite (D170)
-        log.info("installation de %s au sortir d'Emerit", window.pending_installer)
-        try:
-            update.launch_installer(window.pending_installer)
-        except OSError as exc:
-            log.error("lancement de l'installeur impossible : %s", exc)
-            QMessageBox.critical(
-                None,
-                tr("Mise à jour"),
-                tr("Lancement de l'installeur impossible ({0}). Il est téléchargé et vérifié ici : {1}").format(
-                    exc, window.pending_installer
-                ),
-            )
     return 0
 
 

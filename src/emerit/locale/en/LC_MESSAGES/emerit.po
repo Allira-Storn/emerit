@@ -15413,9 +15413,21 @@ msgstr "{0} contains Emerit's data folder: it cannot be the game's journal folde
 msgid "dossier des journaux : {0}, lu au prochain lancement"
 msgstr "journal folder: {0}, read at the next start"
 
-#: src/emerit/app/settings_qt.py:1188
-msgid "Les tâches automatiques sont désactivées : les mises à jour ne sont pas vérifiées."
-msgstr "Automatic tasks are disabled: updates are not checked."
+#: src/emerit/app/settings_qt.py:1204
+msgid "Rechercher des mises à jour"
+msgstr "Check for updates"
+
+#: src/emerit/app/settings_qt.py:1226
+msgid "Recherche de mises à jour en cours…"
+msgstr "Checking for updates…"
+
+#: src/emerit/app/settings_qt.py:1236
+msgid "Une vérification a déjà été tentée. Prochaine vérification possible le {0}."
+msgstr "Emerit recently tried to check for updates. You can try again from {0}."
+
+#: src/emerit/app/settings_qt.py:1238
+msgid "Impossible de vérifier les mises à jour. Vérifie ta connexion."
+msgstr "Could not check for updates. Check your connection."
 
 #: src/emerit/app/settings_qt.py:1394
 msgid "Messages publics : données du jeu et cibles d'escadron ; jamais ta position, tes distances, ton classement ou tes cibles personnelles."

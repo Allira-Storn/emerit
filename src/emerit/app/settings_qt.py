@@ -949,7 +949,9 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
             anchor = widget
             if widget is self.update_button and not (widget.isVisible() and widget.isEnabled()):
                 anchor = self.update_label
-                target = self.settings_page.navigation
+                target = (
+                    self.check_update_button if self.check_update_button.isEnabled() else self.settings_page.navigation
+                )
             else:
                 target = widget if widget.isEnabled() else self.settings_page.navigation
             self.settings_page.ensureWidgetVisible(anchor)
@@ -1180,14 +1182,12 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         layout = QVBoxLayout(box)
         self.pending_installer: Path | None = None
         self._update_announced: str | None = None
-        if not self.settings.update_check:
-            status = tr("La vérification automatique des mises à jour est désactivée.")
-        elif not self.settings.update_url:
+        if not self.settings.update_url:
             status = tr("Aucune adresse de vérification des mises à jour n'est configurée.")
-        elif not self.settings.jobs_enabled:
-            status = tr("Les tâches automatiques sont désactivées : les mises à jour ne sont pas vérifiées.")
         elif self.settings.offline_mode:
             status = tr("Mode hors ligne : les mises à jour ne sont pas vérifiées.")
+        elif not self.settings.update_check or not self.settings.jobs_enabled:
+            status = tr("La vérification automatique des mises à jour est désactivée.")
         else:
             status = tr(
                 "Emerit vérifie la version au plus tôt cinq minutes après le lancement, puis une fois par jour. "
@@ -1199,7 +1199,13 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         self.update_label.setOpenExternalLinks(True)
         self.update_label.setTextFormat(Qt.TextFormat.RichText)
         layout.addWidget(self.update_label)
-        bar = QHBoxLayout()
+        self.check_update_status = QLabel()
+        self.check_update_status.setWordWrap(True)
+        self.check_update_status.hide()
+        layout.addWidget(self.check_update_status)
+        self.check_update_button = QPushButton(tr("Rechercher des mises à jour"))
+        self.check_update_button.setEnabled(bool(self.settings.update_url) and not self.settings.offline_mode)
+        self.check_update_button.clicked.connect(lambda: self._check_for_updates())
         self.update_button = QPushButton(tr("Installer la mise à jour…"))
         self.update_button.setToolTip(
             tr(
@@ -1211,12 +1217,29 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         self.update_button.setEnabled(False)
         self.update_button.setVisible(False)
         self.update_button.clicked.connect(self.install_update)
-        bar.addWidget(self.update_button)
-        bar.addStretch(1)
-        layout.addLayout(bar)
+        layout.addWidget(_flow(self.check_update_button, self.update_button))
         if self.engine.available_update is not None:
             self._show_update(self.engine.available_update.version, self.engine.available_update.notes_url)
         return box
+
+    def _check_for_updates(self) -> None:
+        if self.engine.request_update_check():
+            self.check_update_button.setEnabled(False)
+            self.check_update_status.setText(tr("Recherche de mises à jour en cours…"))
+            self.check_update_status.show()
+
+    def _finish_update_check(self, result: Mapping[str, Any]) -> None:
+        self.check_update_button.setEnabled(bool(self.settings.update_url) and not self.settings.offline_mode)
+        if result["status"] == "ok":
+            self.check_update_status.hide()
+            return
+        if result["status"] == "recent":
+            due = i18n.interface().date_time(result["next"].astimezone())
+            text = tr("Une vérification a déjà été tentée. Prochaine vérification possible le {0}.").format(due)
+        else:
+            text = tr("Impossible de vérifier les mises à jour. Vérifie ta connexion.")
+        self.check_update_status.setText(text)
+        self.check_update_status.show()
 
     def _show_update(self, version: str | None, notes: str | None) -> None:
         had_focus = self.update_button.hasFocus()

@@ -964,6 +964,8 @@ class AppEngine:
         self._powerplay_interest: int | None = None
         self.available_update: update.Release | None = None  # la version publiée plus récente que celle-ci (D170)
         self._update_completed: tuple[datetime, str] | None = None
+        self._manual_update_lock = threading.Lock()
+        self._manual_update_thread: threading.Thread | None = None
         # systèmes à enrichir d'abord (fiche ouverte sans le corps de ses stations au sol), une fois par session
         self._enrich_lock = threading.Lock()
         self._enrich_pass_lock = threading.Lock()
@@ -1625,6 +1627,9 @@ class AppEngine:
         window_writer = self._writes.stop(timeout=60.0, final=True)
         if window_writer is not None:
             threads.append(window_writer)
+        with self._manual_update_lock:
+            if self._manual_update_thread is not None:
+                threads.append(self._manual_update_thread)
         draining = [thread for thread in threads if thread.is_alive()]
         remaining = max(0.0, jobs_deadline - time.monotonic())
         if jobs_stopped and not draining and self._job_lock.acquire(timeout=remaining):
@@ -2170,14 +2175,8 @@ class AppEngine:
         if job.name == "update" and self._update_completed is not None and status in ("ok", "erreur"):
             with closing(self._read()) as reader:
                 state = update_checks.load(reader)
-            with self.scheduler._lock:
-                self._restore_update_job(job, state, reported=self._update_completed)
-                status = state.status or status
-                if state.finished is not None and job.due_at is not None and job.interval is not None:
-                    if job.requested is None:
-                        delay = job.interval if status == "ok" else min(job.interval, ERROR_RETRY)
-                        job.due_at = state.finished + delay
-                    job.due_at = max(job.due_at, state.next_allowed(NETWORK_FLOORS["update"]) or job.due_at)
+            self._sync_update_schedule(state, reported=self._update_completed)
+            status = state.status or status
             self._update_completed = None
         if job.name == "powerplay" and status != "deferred":
             self._schedule_powerplay()
@@ -7184,19 +7183,66 @@ class AppEngine:
             job.last_summary = job.last_outcome = None
         job.last_finished_at, job.last_status, job.last_ok_at = state.finished, state.status, state.succeeded
 
-    def _job_update(self) -> str:
+    def request_update_check(self) -> bool:
+        """Check the manifest on a click, independently of automatic jobs. Repeated clicks share one worker."""
+        with self._manual_update_lock:
+            if self.stop_event.is_set() or self.settings.offline_mode or not self.settings.update_url:
+                return False
+            if self._manual_update_thread is not None and self._manual_update_thread.is_alive():
+                return False
+            self._manual_update_thread = threading.Thread(
+                target=self._manual_update_check, name="emerit-check-update", daemon=True
+            )
+            self._manual_update_thread.start()
+        return True
+
+    def _sync_update_schedule(
+        self, state: update_checks.CheckState, *, reported: tuple[datetime, str] | None = None
+    ) -> None:
+        with self.scheduler._lock:
+            job = next((entry for entry in self.scheduler.jobs if entry.name == "update"), None)
+            if job is None or job.running:
+                return
+            self._restore_update_job(job, state, reported=reported)
+            if job.due_at is None or job.interval is None:
+                return
+            if state.finished is not None:
+                if job.requested == "démarrage" and reported is None:
+                    job.requested = None
+                if job.requested is None:
+                    job.due_at = state.finished + job.retry_interval(failed=state.status == "erreur")
+            job.due_at = max(job.due_at, state.next_allowed(NETWORK_FLOORS["update"]) or job.due_at)
+
+    def _manual_update_check(self) -> None:
+        try:
+            self._job_update(manual=True)
+        except JobDeferred as exc:
+            result = {"status": "recent", "next": self.clock() + exc.delay}
+        except Exception as exc:  # noqa: BLE001 - report the failure without exposing the configured URL
+            log.warning("Manual update check failed (%s)", type(exc).__name__)
+            result = {"status": "failed"}
+        else:
+            result = {"status": "ok"}
+        if not self.stop_event.is_set():
+            self._emit("manual_update_check", result)
+
+    def _job_update(self, *, manual: bool = False) -> str:
         """Lit le manifeste de mise à jour ; une version plus récente est annoncée, jamais installée seule. Une
         tentative courte (`UPDATE_TIMEOUT`), hors du verrou des tâches, la requête journalisée après coup : une page
         qui ne répond pas ne retient ni les autres tâches ni la fermeture d'Emerit (D218)."""
         settings = self.settings
-        self._update_completed = None
+        if not manual:
+            self._update_completed = None
         with closing(db.connect(settings.db_path)) as conn:
             state, wait = update_checks.admit(conn, self.clock, NETWORK_FLOORS["update"])
-            with self.scheduler._lock:
-                job = next((entry for entry in self.scheduler.jobs if entry.name == "update"), None)
-                if job is not None:
-                    self._restore_update_job(job, state)
+            if not manual:
+                with self.scheduler._lock:
+                    job = next((entry for entry in self.scheduler.jobs if entry.name == "update"), None)
+                    if job is not None:
+                        self._restore_update_job(job, state)
             if wait is not None:
+                if manual:
+                    self._sync_update_schedule(state)
                 raise JobDeferred(wait)
 
             def log_transaction():
@@ -7212,7 +7258,12 @@ class AppEngine:
             finally:
                 finished = self.clock()
                 update_checks.finish(conn, finished, success=success)
-                self._update_completed = (finished, "ok" if success else "erreur")
+                if manual:
+                    self._sync_update_schedule(update_checks.load(conn))
+                else:
+                    self._update_completed = (finished, "ok" if success else "erreur")
+        if self.stop_event.is_set():
+            return ""
         self.available_update = release
         self._emit(
             "update",

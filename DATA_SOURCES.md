@@ -47,7 +47,7 @@ days and takes at most 20 systems per call.
 | Enrichment | Spansh | every hour, the sheets opened in the window first (once per system and session, within the same limit) | 5 min | five system dumps (`enrich_per_run`, capped at 20); a dump is not asked again for 30 days |
 | Community lists | GitHub (EliteMining, EDPM), Ardent | every 7 days, or when Emerit's list of sources changes | 24 h | five files, then at most 200 name lookups for systems still unknown locally |
 | Faction history | EDGalaxyData | every 12 h, one hour after the Thursday tick, when the followed faction, a target or a tracked power changes | 30 min | three archive files per missing day (`archive_days`, 30 by default), cached for 14 days |
-| Update check | GitHub Releases | five minutes after launch, then once a day | 6 h | one GET of `latest.json` (a few hundred bytes); the installer only on the player's click, its sha256 checked |
+| Update check | GitHub Releases | five minutes after launch, then once a day, or when the player checks in Settings | 6 h shared between checks | one GET of `latest.json` (a few hundred bytes); the installer only on the player's click, its sha256 checked |
 
 During scheduled enrichment, opening a system sheet puts it at the front of the queue. The job checks this queue
 before choosing each destination. It searches for promising markets on its own read-only SQLite snapshot. Before

@@ -5,6 +5,14 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Check for updates from Settings › Application, including when automatic checks are disabled.
+
+### Fixed
+
+- Windows can now start the verified installer after Emerit exits during an in-app update.
+
 ## [1.0.2] - 2026-12-02
 
 ### Changed
