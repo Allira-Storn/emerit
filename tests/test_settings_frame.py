@@ -313,6 +313,74 @@ def test_restored_advanced_first_exposure_uses_current_engine_settings_with_one_
     }
 
 
+def test_inline_startup_preferences_validate_save_and_apply_on_the_next_launch(window: Any) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from emerit import startup_preferences
+
+    window.show_settings("application")
+    bar = window.startup_preferences
+    update = bar.update_choice
+    assert update.isChecked() and window.engine.settings.update_check
+    update.setFocus()
+    QTest.keyClick(update, Qt.Key.Key_Space)
+    window.show_settings("advanced")
+    assert not bar.editors["update_check"].isChecked()
+    assert bar.dirty == {"update_check"}
+    assert not window.rules.state_prices.demand_limits_sale
+    assert set(bar.editors) == set(startup_preferences.OPTIONS) - window.engine.settings.locked_startup_options - {
+        "min_demand"
+    }
+    window._session_config_group_buttons["markets"].click()
+    watchlist = bar.editors["commodity_watchlist"]
+    assert "platinum" in watchlist.text() and "commodity_watchlist" not in bar.dirty
+    market = bar.editors["market_radius_ly"]
+    market.setText("501")
+    bar.save.click()
+    assert "500" in bar.note.text() and market.isEnabled()
+    assert window.engine.startup_options()["update_check"]
+    market.setText("225,5")
+    age = bar.editors["market_fresh_hours"]
+    age.setText("721")
+    bar.save.click()
+    assert bar.dirty == {"update_check", "market_radius_ly", "market_fresh_hours"}
+    assert "anciens" in bar.note.text()
+    age.setText("60")
+    bar.save.click()
+    assert window.engine.flush_writes()
+    bar._settled()
+    QApplication.instance().processEvents()
+    assert bar.restart.isVisible() and not bar.dirty
+    assert window.engine.settings.update_check and window.engine.settings.market_radius_ly == 500
+    following = startup_preferences.for_launch(window.engine.settings)
+    assert (
+        following.update_check is False and following.market_radius_ly == 225.5 and following.market_fresh_hours == 60
+    )
+    assert window._session_config_snapshot.rows == tuple(window.engine.settings_view().items())
+    window.show_settings("application")
+    assert not update.isChecked() and bar.restart.isVisible()
+    update.click()
+    bar.cancel.click()
+    assert not update.isChecked() and not bar.editors["update_check"].isChecked() and not bar.dirty
+
+
+def test_rejected_inline_write_preserves_draft_and_retry(window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    window.show_settings("application")
+    bar = window.startup_preferences
+    bar.update_choice.click()
+    failure = SimpleNamespace(done=SimpleNamespace(is_set=lambda: True), committed=False, error=OSError())
+    monkeypatch.setattr(window.engine, "save_startup_options", lambda _changes: failure)
+    bar.save.click()
+    assert bar.dirty == {"update_check"} and bar.save.isEnabled() and "réessayer" in bar.note.text()
+    assert window.engine.startup_options()["update_check"] and not bar.update_choice.isChecked()
+    bar.cancel.click()
+    assert bar.update_choice.isChecked() and bar.isHidden()
+
+
 @pytest.mark.parametrize("route", ["section", "tab", "direct", "window"])
 def test_advanced_exposure_routes_receive_current_engine_settings_without_rewriting_other_preferences(
     window: Any, monkeypatch: pytest.MonkeyPatch, route: str
@@ -368,15 +436,13 @@ def test_advanced_exposure_routes_receive_current_engine_settings_without_rewrit
     [
         (
             "fr",
-            "La configuration avancée par variables EMERIT_* ou fichier .env est facultative (voir .env.example). "
-            "La fenêtre propose aussi des réglages de profil et des préférences. Redémarre Emerit après une "
-            "modification manuelle de cette configuration ou d’un fichier TOML de règles personnalisé.",
+            "Les chemins des fichiers, les adresses des services et les identifiants reconnus sont affichés "
+            "pour le diagnostic. Les options de lancement et les variables EMERIT_* ont priorité sur les préférences.",
         ),
         (
             "en",
-            "Advanced configuration through EMERIT_* variables or a .env file is optional (see .env.example). "
-            "The window also offers profile settings and preferences. Restart Emerit after manually changing "
-            "this configuration or a custom TOML rules file.",
+            "File paths, service addresses and recognised identifiers are shown for troubleshooting. "
+            "Launch options and EMERIT_* variables take precedence over saved preferences.",
         ),
     ],
 )

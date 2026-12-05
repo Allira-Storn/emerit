@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from emerit import __version__, contribution, profile, terms
+from emerit import __version__, contribution, i18n, profile, terms
 from emerit.app import frame_view
 from emerit.app.jobs import ERROR_RETRY, Job, Scheduler
 from emerit.config import Settings
@@ -812,7 +812,7 @@ NUI = 777
 
 
 @pytest.fixture
-def window(engine: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
+def window(engine: Any, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> Any:
     """La fenêtre sur le moteur des deux jours de journaux ; tu es à Cible LYR (Exploité de Li Yong-Rui)."""
     from PySide6.QtCore import QCoreApplication, QEvent
     from PySide6.QtWidgets import QApplication, QMessageBox
@@ -832,7 +832,7 @@ def window(engine: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
         monkeypatch.setattr(QMessageBox, name, modal)
     engine._job_role_context()
     assert engine.role_snapshot() is not None
-    main = MainWindow(engine, engine.settings)
+    main = MainWindow(engine, engine.settings, journal_choice_allowed=getattr(request, "param", None))
     main.refresh_context(names=True)
     yield main
     main.timer.stop()
@@ -844,6 +844,25 @@ def window(engine: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
     main.deleteLater()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     app.processEvents()
+
+
+@pytest.mark.parametrize("window", [False], indirect=True)
+def test_fixed_journal_folder_explains_how_to_change_it_without_opening_a_picker(window, monkeypatch):
+    _shown(window)
+    engine = window.engine
+    missing = {"reading": False, "why": "missing", "path": str(engine.settings.journal_dir)}
+    monkeypatch.setattr(engine, "journal_status", lambda: dict(missing))
+    engine.journal_missing = True
+    engine.journal_choice = "Synthetic saved folder"
+    window.refresh_frame()
+    entry = window.banner.button("journal_missing")
+    assert entry.text() == i18n.tr("Réglages des journaux")
+    entry.click()
+    assert not window.journal_button.isVisible() and window.journal_label.hasFocus()
+    assert "--journal-dir" in window.journal_label.text() and engine.journal_choice not in window.journal_label.text()
+    monkeypatch.setattr(window, "_pick_directory", lambda *_args: pytest.fail("The launch option is authoritative"))
+    window.choose_journal_dir()
+    assert engine.journal_choice == "Synthetic saved folder"
 
 
 def _shown(window: Any, width: int = 1520, height: int = 793) -> None:

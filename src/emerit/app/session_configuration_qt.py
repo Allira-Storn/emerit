@@ -21,12 +21,17 @@ from PySide6.QtWidgets import (
 from emerit import i18n
 from emerit.app import session_configuration, settings_view
 from emerit.app.fit import WrapLabel
+from emerit.app.startup_preferences_qt import StartupPreferencesBar
 
 
 class SessionConfigurationMixin:
     """Keep the existing selectable rows, without periodic acquisition."""
 
-    def _build_session_configuration(self, value_factory: Callable[[str], QWidget]) -> QGroupBox:
+    def _build_session_configuration(
+        self,
+        value_factory: Callable[[str], QWidget],
+        preferences: StartupPreferencesBar | None = None,
+    ) -> QGroupBox:
         self._session_config_generation = getattr(self, "_session_config_generation", 0) + 1
         self._session_config_stopped = getattr(self, "_session_config_stopped", False)
         self._session_config_engine = self.engine
@@ -43,9 +48,19 @@ class SessionConfigurationMixin:
         self._session_config_language = i18n.interface()
         self._session_config_render_generation = 0
         self._session_config_factory = value_factory
+        self._session_preferences = preferences
+        self._session_config_rows = {}
         box = QGroupBox()
         self.session_configuration_box = box
         layout = QVBoxLayout(box)
+        if preferences is not None:
+            help_text = WrapLabel(
+                i18n.tr(
+                    "Déplie une rubrique pour modifier ses préférences. "
+                    "Enregistre tes choix puis redémarre Emerit pour les appliquer."
+                )
+            )
+            layout.addWidget(help_text)
         status = WrapLabel()
         status.setTextFormat(Qt.TextFormat.PlainText)
         status.setWordWrap(True)
@@ -55,15 +70,12 @@ class SessionConfigurationMixin:
         source_help.setTextFormat(Qt.TextFormat.PlainText)
         source_help.setWordWrap(True)
         self.session_configuration_source_help = source_help
-        layout.addWidget(source_help)
         self.session_configuration_copy_button = QPushButton()
         self.session_configuration_copy_button.clicked.connect(self._copy_session_configuration)
-        layout.addWidget(self.session_configuration_copy_button, 0, Qt.AlignmentFlag.AlignLeft)
         copy_help = WrapLabel()
         copy_help.setTextFormat(Qt.TextFormat.PlainText)
         copy_help.setWordWrap(True)
         self.session_configuration_copy_help = copy_help
-        layout.addWidget(copy_help)
         content = QWidget()
         self._session_config_content = content
         form = QFormLayout(content)
@@ -78,6 +90,9 @@ class SessionConfigurationMixin:
         self._session_config_group_open = {}
         self._session_config_group_tokens = {}
         layout.addWidget(content)
+        layout.addWidget(source_help)
+        layout.addWidget(self.session_configuration_copy_button, 0, Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(copy_help)
         self._session_config_owner = (id(self), id(box), id(form), self._session_config_generation)
         self._render_session_configuration()
         return box
@@ -170,12 +185,18 @@ class SessionConfigurationMixin:
             return False
 
         try:
-            self.session_configuration_box.setTitle(values["title"])
+            self.session_configuration_box.setTitle(
+                language.tr("Préférences de démarrage") if self._session_preferences is not None else values["title"]
+            )
             status = self.session_configuration_status
             if status.text() != values["status"]:
                 status.setText(values["status"])
             status.setVisible(bool(values["status"]))
             compatible = self._session_config_previous_compatible()
+            if self._session_preferences is not None:
+                self._session_preferences.set_available(
+                    compatible and state == "received" and self._session_config_exposed()
+                )
             self._session_config_content.setVisible(compatible)
             copy_help = self.session_configuration_copy_help
             if copy_help.text() != values["copy_help"]:
@@ -213,6 +234,9 @@ class SessionConfigurationMixin:
                         key, language, term=term, chosen_in_window=key in chosen
                     )
                     tooltip = settings_view.session_configuration_tip(key, language, term=term)
+                    if self._session_preferences is not None and key in self._session_preferences.editors:
+                        text = text.splitlines()[0]
+                        tooltip = key
                     displayed = settings_view.session_configuration_value(
                         key, raw, language, built_in_rules=snapshot.settings.rules_file is None
                     )
@@ -317,8 +341,7 @@ class SessionConfigurationMixin:
             if move_focus and not opened:
                 focused = QApplication.focusWidget()
                 if focused is not None and any(
-                    focused is self.session_configuration_values[key]
-                    or self.session_configuration_values[key].isAncestorOf(focused)
+                    focused is self._session_config_rows[key] or self._session_config_rows[key].isAncestorOf(focused)
                     for key in members
                 ):
                     # Move only the field about to be hidden; never steal a later focus.
@@ -328,7 +351,7 @@ class SessionConfigurationMixin:
             for key in members:
                 if not current():
                     return
-                self.session_configuration_form.setRowVisible(self.session_configuration_values[key], opened)
+                self.session_configuration_form.setRowVisible(self._session_config_rows[key], opened)
         except RuntimeError:
             return  # A detached/deleted owner cannot continue its old visibility pass.
 
@@ -436,15 +459,25 @@ class SessionConfigurationMixin:
                 form.takeRow(0)
             for key in tuple(fields):
                 if key not in keys:
-                    field = fields.pop(key)
+                    fields.pop(key)
+                    row = self._session_config_rows.pop(key)
+                    if self._session_preferences is not None:
+                        self._session_preferences.forget(key)
                     label = labels.pop(key)
-                    field.hide()
+                    row.hide()
                     label.hide()
-                    field.deleteLater()
+                    row.deleteLater()
                     label.deleteLater()
             for key, _value in snapshot.rows:
                 if key not in fields:
                     fields[key], labels[key] = additions[key]
+                    row = (
+                        fields[key]
+                        if self._session_preferences is None
+                        else self._session_preferences.row(key, fields[key])
+                    )
+                    self._session_config_rows[key] = row
+                    labels[key].setBuddy(row.focusProxy() or fields[key])
             self.session_configuration_values = {key: fields[key] for key in keys}
             self._session_config_labels = {key: labels[key] for key in keys}
             group_buttons = {}
@@ -465,7 +498,7 @@ class SessionConfigurationMixin:
                 self._session_config_group_open.setdefault(group, False)
                 form.addRow(button)
                 for key in members:
-                    form.addRow(labels[key], fields[key])
+                    form.addRow(labels[key], self._session_config_rows[key])
                 group_buttons[group] = button
             for group, button in old_buttons.items():
                 if group not in group_buttons:

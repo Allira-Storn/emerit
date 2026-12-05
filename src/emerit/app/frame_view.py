@@ -446,6 +446,7 @@ BANNER_JOURNAL_CHOSEN = N_(
 )
 BANNER_JOURNAL_BACK = N_("Le dossier des journaux ({0}) manquait au lancement : relance Emerit pour qu'il soit lu.")
 BANNER_JOURNAL_ACTION = N_("Choisir le dossier…")
+JOURNAL_SETTINGS_ACTION = N_("Réglages des journaux")
 BANNER_OTHER = N_(
     "Un autre Emerit collecte déjà (processus {0}) : cette fenêtre n'écoute ni les journaux ni EDDN. Elle lit ce"
     " qu'il écrit dans la base ; ferme-le puis relance Emerit pour collecter ici."
@@ -615,7 +616,7 @@ def collection_health_view(
         and journal_fact.get("reading") is False
         and journal_fact.get("why") == "missing"
     ):
-        journal_action = {"key": ACTION_JOURNAL, "label": language.tr("Réglages des journaux")}
+        journal_action = {"key": ACTION_JOURNAL, "label": language.tr(JOURNAL_SETTINGS_ACTION)}
     enabled, offline = data.get("eddn_enabled"), data.get("offline")
     eddn_status = language.tr("État de réception EDDN inconnu")
     if enabled is False:
@@ -942,7 +943,9 @@ def _listed(job: Mapping[str, Any]) -> bool:
     )
 
 
-def banners(health: Mapping[str, Any] | None, *, job_targets: bool = False) -> list[dict[str, Any]]:
+def banners(
+    health: Mapping[str, Any] | None, *, job_targets: bool = False, journal_choice_allowed: bool = True
+) -> list[dict[str, Any]]:
     """Les avertissements à tenir sous les yeux jusqu'à leur résolution, du plus grave au moins grave : `key`
     (stable), `tone` (« danger », « warn », « info »), `text`, et le bouton (`action`, `action_label`) quand un geste y
     remédie. Aucun ne se ferme à la main : il disparaît quand sa cause disparaît."""
@@ -965,9 +968,10 @@ def banners(health: Mapping[str, Any] | None, *, job_targets: bool = False) -> l
     # le moteur l'a constaté au lancement (`journal_missing`, son avertissement) : un dossier absent alors que la
     # lecture des journaux est coupée exprès (--no-journal) n'est pas une erreur, la santé dit « Collecte coupée »
     if health.get("journal_missing") and not journal.get("reading") and journal.get("why") == "missing":
-        chosen = str(health.get("journal_choice") or "")
+        chosen = health.get("journal_choice") if journal_choice_allowed else None
         text = tr(BANNER_JOURNAL_CHOSEN).format(path, chosen) if chosen else tr(BANNER_JOURNAL_MISSING).format(path)
-        add("journal_missing", "danger", text, ACTION_JOURNAL, BANNER_JOURNAL_ACTION)
+        action = BANNER_JOURNAL_ACTION if journal_choice_allowed else JOURNAL_SETTINGS_ACTION
+        add("journal_missing", "danger", text, ACTION_JOURNAL, action)
         covered += 1
     elif health.get("journal_missing") and not journal.get("reading"):
         add("journal_back", "warn", tr(BANNER_JOURNAL_BACK).format(path))

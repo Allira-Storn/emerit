@@ -17,9 +17,8 @@ from emerit.i18n import N_, Lang, tr
 SECTION_KEY = "settings_section"
 
 ADVANCED_CONFIGURATION_NOTE = N_(
-    "La configuration avancée par variables EMERIT_* ou fichier .env est facultative (voir .env.example). "
-    "La fenêtre propose aussi des réglages de profil et des préférences. Redémarre Emerit après une "
-    "modification manuelle de cette configuration ou d’un fichier TOML de règles personnalisé."
+    "Les chemins des fichiers, les adresses des services et les identifiants reconnus sont affichés "
+    "pour le diagnostic. Les options de lancement et les variables EMERIT_* ont priorité sur les préférences."
 )
 
 _SESSION_BOOLEAN_KEYS = frozenset(

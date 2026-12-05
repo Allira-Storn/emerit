@@ -5,6 +5,14 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Edit startup preferences directly in Settings, including collection intervals, market coverage, history retention
+  and automatic update checks. Save changes together and restart when ready.
+- Settings shows when the launch command fixes the journals folder or the game supplies the squadron name.
+  Players can record or withdraw a no-squadron declaration directly in the Squadron section.
+  Discord message language becomes available when its channel is linked.
+
 ## [1.0.3] - 2026-12-05
 
 ### Added

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 from emerit import SOURCE_URL
@@ -34,6 +34,8 @@ class ConfigError(ValueError):
 # manifeste de la base de départ servie par la page du projet (décision D169) ; `seed.sqlite3.gz` est à côté
 DEFAULT_SEED_URL = "https://allira.space/emerit/seed/seed.json"
 DEFAULT_UPDATE_URL = f"{SOURCE_URL}/releases/latest/download/latest.json"
+ENRICH_MAX_PER_RUN = 20
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 
 
 def default_journal_dir() -> Path:
@@ -94,6 +96,7 @@ class Settings:
     powerplay_interval_hours: float = 12.0
     sites_interval_days: float = 7.0
     enrich_per_run: int = 5
+    locked_startup_options: frozenset[str] = field(default_factory=frozenset, repr=False)
 
     @property
     def db_path(self) -> Path:
@@ -107,6 +110,8 @@ class Settings:
         """Représentation lisible, sans secret (il n'y en a aucun dans cette configuration)."""
         out: dict[str, str] = {}
         for item in fields(self):
+            if item.name == "locked_startup_options":
+                continue
             value = getattr(self, item.name)
             if isinstance(value, frozenset):
                 text = ", ".join(sorted(value))
@@ -173,7 +178,7 @@ def _as_int(value: str | None, default: int, name: str) -> int:
         raise ConfigError(f"{name} : entier attendu, reçu {value!r}") from exc
 
 
-def _parse_watchlist(value: str | None) -> frozenset[str] | None:
+def parse_watchlist(value: str | None) -> frozenset[str] | None:
     if value is None or value.strip() == "":
         return MINEABLE_COMMODITIES
     if value.strip().lower() in ("*", "all", "toutes"):
@@ -268,7 +273,7 @@ def load_settings(
         raise ConfigError("EMERIT_DATA_DIR ne doit jamais se trouver dans le dossier des journaux du jeu")
 
     log_level = (get("LOG_LEVEL") or "INFO").upper()
-    if log_level not in ("DEBUG", "INFO", "WARNING", "ERROR"):
+    if log_level not in LOG_LEVELS:
         raise ConfigError(f"EMERIT_LOG_LEVEL invalide : {log_level}")
 
     return Settings(
@@ -286,7 +291,7 @@ def load_settings(
             get("EDDN_IDLE_RECONNECT_SECONDS"), 300.0, "EMERIT_EDDN_IDLE_RECONNECT_SECONDS"
         ),
         bubble_radius_ly=_as_float(get("BUBBLE_RADIUS_LY"), 1000.0, "EMERIT_BUBBLE_RADIUS_LY"),
-        commodity_watchlist=_parse_watchlist(get("COMMODITY_WATCHLIST")),
+        commodity_watchlist=parse_watchlist(get("COMMODITY_WATCHLIST")),
         keep_carrier_markets=_as_bool(get("KEEP_CARRIER_MARKETS"), False),
         market_history_days=_as_int(get("MARKET_HISTORY_DAYS"), 60, "EMERIT_MARKET_HISTORY_DAYS"),
         pp_sample_interval_minutes=_as_int(get("PP_SAMPLE_INTERVAL_MINUTES"), 60, "EMERIT_PP_SAMPLE_INTERVAL_MINUTES"),
@@ -316,4 +321,5 @@ def load_settings(
         powerplay_interval_hours=_as_float(get("POWERPLAY_INTERVAL_HOURS"), 12.0, "EMERIT_POWERPLAY_INTERVAL_HOURS"),
         sites_interval_days=_as_float(get("SITES_INTERVAL_DAYS"), 7.0, "EMERIT_SITES_INTERVAL_DAYS"),
         enrich_per_run=_as_int(get("ENRICH_PER_RUN"), 5, "EMERIT_ENRICH_PER_RUN"),
+        locked_startup_options=frozenset(item.name for item in fields(Settings) if get(item.name.upper()) is not None),
     )

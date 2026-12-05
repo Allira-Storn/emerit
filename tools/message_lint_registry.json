@@ -309,6 +309,7 @@
     "src/emerit/app/ship_role_view.py": {},
     "src/emerit/app/ship_roles_qt.py": {},
     "src/emerit/app/squad_qt.py": {},
+    "src/emerit/app/startup_preferences_qt.py": {},
     "src/emerit/app/strategy_bar.py": {},
     "src/emerit/app/strategy_board.py": {},
     "src/emerit/app/strategy_qt.py": {
@@ -895,6 +896,7 @@
       "{} hotspot(s), relevé {}": 1
     },
     "src/emerit/sources/spansh.py": {},
+    "src/emerit/startup_preferences.py": {},
     "src/emerit/storage/__init__.py": {},
     "src/emerit/storage/archive_repair.py": {},
     "src/emerit/storage/collection_pass.py": {},

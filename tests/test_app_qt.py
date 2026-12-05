@@ -22,6 +22,65 @@ from tests.test_trials import journey
 pytest.importorskip("PySide6")
 
 
+@pytest.mark.parametrize("command", ["installed", "cli"])
+def test_window_entry_points_apply_preferences_once_after_previous_exit_before_logging_and_welcome(
+    settings, conn, monkeypatch, command
+):
+    from emerit import cli, logging_setup, startup_preferences
+    from emerit.app import qt
+    from emerit.storage import db
+
+    with db.write_transaction(conn):
+        startup_preferences.save(conn, settings, {"offline_mode": True, "log_level": "WARNING", "update_check": False})
+    calls = []
+    read = startup_preferences.for_launch
+
+    def restore(initial):
+        calls.append("preferences")
+        return read(initial)
+
+    def welcome(effective, **_kwargs):
+        calls.append(effective)
+        return SimpleNamespace(kind="close")
+
+    monkeypatch.setattr(qt.restart, "wait_for_previous", lambda: calls.append("previous") is None)
+    monkeypatch.setattr(qt.lock, "other_app", lambda path: calls.append("peer"))
+    monkeypatch.setattr(startup_preferences, "for_launch", restore)
+    monkeypatch.setattr(
+        logging_setup if command == "installed" else cli,
+        "configure_logging",
+        lambda level, path: calls.append((level, path)),
+    )
+    monkeypatch.setattr(qt.welcome_qt, "FirstLaunchSession", lambda *a, **kw: SimpleNamespace(close=lambda: None))
+    monkeypatch.setattr(qt.welcome_qt, "run_first_launch", welcome)
+    args = ["--no-env-file", "--data-dir", str(settings.data_dir)]
+    if command == "cli":
+        args.append("ui")
+    assert (qt.main if command == "installed" else cli.main)([*args, "--no-eddn"]) == 1
+    effective = calls[-1]
+    assert calls[:-1] == ["previous", "peer", "preferences", ("WARNING", settings.log_dir)]
+    assert effective.offline_mode and not effective.update_check and not effective.eddn_enabled
+    assert "eddn_enabled" in effective.locked_startup_options
+
+
+@pytest.mark.parametrize("command", ["installed", "cli"])
+def test_secondary_window_launch_raises_existing_window_before_any_database_read(settings, conn, monkeypatch, command):
+    from emerit import cli
+    from emerit.app import qt
+    from emerit.storage import db
+
+    calls = []
+    monkeypatch.setattr(qt.restart, "wait_for_previous", lambda: calls.append("previous") is None)
+    monkeypatch.setattr(qt.lock, "other_app", lambda path: {"pid": 42} if path == settings.data_dir else None)
+    monkeypatch.setattr(qt, "_raise_existing_window", lambda: calls.append("raise") is None)
+    monkeypatch.setattr(db, "connect_readonly", lambda *a, **kw: pytest.fail("Touched the existing instance database"))
+    args = ["--no-env-file", "--data-dir", str(settings.data_dir)]
+    if command == "cli":
+        args.append("ui")
+    assert (qt.main if command == "installed" else cli.main)(args) == 0
+    assert calls == ["previous", "raise"]
+
+
 @pytest.mark.parametrize("frozen", [False, True])
 def test_restart_preserves_the_current_command_and_waits_for_its_parent(monkeypatch, frozen):
     from emerit.app import restart

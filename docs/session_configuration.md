@@ -1,5 +1,25 @@
 # Session configuration in Advanced Settings
 
+## Editing preferences
+
+Expand a section to edit its values directly. **Save changes** stores all edited preferences together in the local
+database. **Discard changes** restores the last saved choices. After saving, the player can restart immediately or
+continue with the current settings. The installed app and CLI read the saved values on the next launch.
+The **Application** section also offers the automatic update check. Both controls edit the same preference.
+
+The editable settings cover offline mode, EDDN reception, automatic tasks and update checks, journal history
+import, carrier markets, logging, the commodity list, market and observation radii, freshness thresholds,
+collection intervals and history retention. Time and distance fields show their units. The editor enforces the
+network service intervals and the market radius limit. Reducing retention affects the next scheduled cleanup.
+Increasing the archive window increases the amount of history to collect for each tracked power.
+
+Launch options, explicit environment variables and the optional configuration file take priority over saved
+preferences. A value fixed this way shows its effective value and the reason it is read-only. File paths and
+service addresses remain available for troubleshooting. The profile and journals folder have their own controls.
+**Copy configuration** always copies the values in use for the current session, even with edits pending.
+
+## Current session values
+
 The Advanced section of the Settings screen reads the current engine's session
 configuration when that section is exposed. Opening it through navigation, a
 direct Settings link, a tab return, or showing the retained window uses the same
@@ -106,7 +126,7 @@ status and local token before acting. A newer pass of the same group retires the
 old one; independent groups do not cancel each other. Reconciliation temporarily
 withdraws active buttons until the form and accepted snapshot agree.
 
-The complete copy button and its explanation stay above these groups and copy
+The complete copy button and its explanation appear below these groups and copy
 every raw pair, including collapsed rows. Individual fields keep their normal
 displayed-selection copy when open. Grouping makes the detail easier to navigate;
 it does not certify performance, complete provenance or a service's current state.
@@ -114,8 +134,8 @@ it does not certify performance, complete provenance or a service's current stat
 ## Duration labels and units
 
 Fifteen known duration settings have a human-readable title and an explicit unit
-in their existing label. The exact technical key stays visible on the next logical
-line. Titles wrap naturally; the canonical value keeps its exact text and unit
+in their label. For editable values the label's tooltip gives the technical key.
+Read-only rows keep it on a second line. Titles wrap naturally; the canonical value keeps its exact text and unit
 metadata does not change it. Unknown keys keep their original raw label without
 inferring a unit from a suffix.
 
@@ -128,8 +148,8 @@ values retain their selections.
 
 ## Other setting labels and the recognised-carrier term
 
-The other twenty-five known settings also have a human-readable title followed
-by their exact key. The two radius labels carry AL in French or LY in English;
+The other twenty-five known settings also have a human-readable title.
+The complete diagnostic copy includes their exact keys. The two radius labels carry AL in French or LY in English;
 their canonical values are neither converted nor reformatted. The observation
 radius is explicitly around Sol. The market-reading radius and demand threshold
 remain configured inputs, whose consumers can apply caps or conditional rules.

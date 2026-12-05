@@ -85,3 +85,116 @@ def test_describe_has_no_surprises(tmp_path: Path) -> None:
     described = settings.describe()
     assert described["journal_dir"] == str(tmp_path / "j")
     assert "platinum" in described["commodity_watchlist"]
+
+
+def test_window_choices_apply_on_restart_with_explicit_launch_options_taking_precedence(settings, conn, monkeypatch):
+    from emerit import cli
+    from emerit import startup_preferences as prefs
+    from emerit.app.engine import AppEngine
+
+    engine = AppEngine(settings)
+    original = engine.startup_options()
+    changes = {
+        "offline_mode": True,
+        "eddn_enabled": True,
+        "journal_backfill": True,
+        "update_check": False,
+        "jobs_enabled": False,
+        "keep_carrier_markets": True,
+        "commodity_watchlist": "Painite, $platinum_name;",
+        "log_level": "DEBUG",
+        "archive_days": 3,
+        "markets_interval_hours": 1.5,
+    }
+    try:
+        handle = engine.save_startup_options(changes)
+        handle.result(10)
+        assert handle.committed and not handle.error
+        assert handle.receipt["commodity_watchlist"] == "painite, platinum"
+        assert engine.startup_options() == {**original, **handle.receipt}
+        assert not engine.settings.offline_mode
+        monkeypatch.setenv("EMERIT_UPDATE_CHECK", "true")
+        args = cli.build_parser().parse_args(
+            [
+                "--no-env-file",
+                "--data-dir",
+                str(settings.data_dir),
+                "--journal-dir",
+                str(settings.journal_dir),
+                "--log-level",
+                "WARNING",
+                "ui",
+                "--no-eddn",
+                "--no-journal",
+            ]
+        )
+        restarted = prefs.for_launch(cli.settings_from_args(args))
+        assert restarted.offline_mode and restarted.keep_carrier_markets and restarted.update_check
+        assert not restarted.eddn_enabled and not restarted.journal_backfill and not restarted.jobs_enabled
+        assert restarted.markets_interval_hours == 1.5 and restarted.archive_days == 3
+        assert restarted.log_level == "WARNING" and restarted.commodity_watchlist == {"painite", "platinum"}
+        assert {"log_level", "update_check", "eddn_enabled", "journal_backfill"} <= restarted.locked_startup_options
+        assert "locked_startup_options" not in restarted.describe()
+        locked = AppEngine(restarted)
+        try:
+            with pytest.raises(ValueError):
+                locked.save_startup_options({"update_check": False, "offline_mode": False})
+        finally:
+            locked.stop()
+        assert prefs.for_launch(settings).log_level == "DEBUG"
+    finally:
+        engine.stop()
+
+
+def test_startup_preferences_reject_bad_edits_and_merge_independent_changes(settings, conn):
+    from dataclasses import replace
+
+    from emerit import startup_preferences as prefs
+    from emerit.app.engine import AppEngine
+    from emerit.storage import db, repo
+
+    engine = AppEngine(settings)
+    try:
+        original = engine.startup_options()
+        for changes in (
+            {"market_max_age_hours": settings.market_fresh_hours - 1},
+            {"markets_interval_hours": 0.1},
+            {"offline_mode": 1},
+            {"journal_poll_seconds": float("nan")},
+            {"archive_days": 0.5},
+            {"reference_system": "new"},
+            {"update_url": "https://example.invalid"},
+        ):
+            with pytest.raises(ValueError):
+                engine.save_startup_options(changes)
+        assert engine.startup_options() == original
+        # Another committed edit makes a draft inconsistent just before this save.
+        with db.write_transaction(conn):
+            prefs.save(conn, settings, {"market_fresh_hours": 300.0})
+        refused = engine.save_startup_options({"market_max_age_hours": 200.0, "offline_mode": True})
+        with pytest.raises(ValueError):
+            refused.result(10)
+        assert not refused.committed and engine.startup_options() == original
+        assert repo.get_meta(conn, prefs.META_PREFIX + "offline_mode") is None
+        handle = engine.save_startup_options({"enrich_per_run": 0, "commodity_watchlist": "*"})
+        handle.result(10)
+        restarted = prefs.for_launch(settings)
+        assert restarted.enrich_per_run == 0 and restarted.commodity_watchlist is None
+        assert restarted.market_fresh_hours == 300
+        with db.write_transaction(conn):
+            prefs.save(conn, settings, {"commodity_watchlist": "", "market_max_age_hours": 10, "market_fresh_hours": 1})
+        assert prefs.for_launch(settings).commodity_watchlist == MINEABLE_COMMODITIES
+        with db.write_transaction(conn):
+            repo.set_meta(conn, prefs.META_PREFIX + "offline_mode", "damaged")
+            repo.set_meta(conn, prefs.META_PREFIX + "log_level", '"unknown level"')
+        recovered = prefs.for_launch(settings)
+        assert recovered.offline_mode and recovered.log_level == settings.log_level
+        assert recovered.enrich_per_run == 0 and recovered.market_max_age_hours == 10
+        explicit = replace(settings, locked_startup_options=frozenset({"offline_mode"}), offline_mode=False)
+        assert not prefs.for_launch(explicit).offline_mode
+        with db.write_transaction(conn):
+            prefs.save(conn, settings, {"offline_mode": False, "log_level": "WARNING"})
+        repaired = prefs.for_launch(settings)
+        assert not repaired.offline_mode and repaired.log_level == "WARNING"
+    finally:
+        engine.stop()

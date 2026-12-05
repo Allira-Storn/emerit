@@ -30,12 +30,17 @@ def test_declaring_no_squadron_and_rejoining_updates_the_same_settings_view(ui):
     host.refresh_squadron()
     assert not host.squadron_save_button.isEnabled()
     assert not host.squadron_name.isEnabled() and not host.squadron_name.text()
+    assert host.squadron_membership_button.isVisible() and host.squadron_membership_button.isEnabled()
+    assert not host.squadron_name.isVisible() and not host.squadron_faction.isVisible()
+    assert not host.squadron_details.isVisible() and not host.squadron_save_button.isVisible()
     assert "10:00 UTC" in host.squadron_info.text()
     assert "sans escadron" in host._squad_section_label(host.engine.state)
     assert ui.present.default_target_kind(host.engine.state) == "perso"
     host.engine.state = {**state, "joined_at": "2026-10-25T12:00:00Z", "faction": "Orbits Society"}
     host.refresh_squadron()
     assert host.squadron_save_button.isEnabled() and host.squadron_name.isReadOnly()
+    assert host.squadron_name.isHidden() and host.observed_squadron_name.isVisible()
+    assert host.observed_squadron_name.text() == "Orbits"
     assert host.squadron_name.text() == "Orbits" and host.squadron_faction.text() == "Orbits Society"
     assert ui.present.default_target_kind(host.engine.state) == "squad"
     assert host.engine.writes == []
@@ -43,6 +48,43 @@ def test_declaring_no_squadron_and_rejoining_updates_the_same_settings_view(ui):
 
 def empty_state():
     return dict.fromkeys(STATE_KEYS, "")
+
+
+def test_squadron_membership_can_be_saved_and_corrected_in_place_after_a_failed_write(ui):
+    import threading
+
+    host = ui.make()
+    attempts = []
+    done = threading.Event()
+    handle = SimpleNamespace(done=done, committed=False, error=None, receipt=False, settlement_error=None)
+
+    def submit(absent, expected):
+        assert expected == host.engine.state
+        attempts.append(absent)
+        done.clear()
+        return handle
+
+    host.engine.set_squadron_absence = submit
+    host.squadron_membership_button.setFocus()
+    ui.QTest.keyClick(host.squadron_membership_button, ui.Qt.Key.Key_Space)
+    assert attempts == [True] and not host.squadron_membership_button.isEnabled()
+    assert host.squadron_fields.isVisible() and not host.squadron_fields.isEnabled()
+    done.set()
+    host._finish_squadron_membership()
+    assert host.squadron_fields.isEnabled() and host.squadron_membership_button.isEnabled()
+    assert "réessayer" in host.squadron_membership_status.text()
+    for absent in (True, False):
+        host.squadron_membership_button.click()
+        host.engine.state = empty_state()
+        if absent:
+            host.engine.state["declared_absent_at"] = "2026-10-25T12:34:56Z"
+        host.refresh_squadron()
+        handle.committed = handle.receipt = True
+        done.set()
+        host._finish_squadron_membership()
+        assert host.squadron_fields.isVisible() is not absent
+        assert host.squadron_membership_status.text() == ui.i18n.tr("Déclaration enregistrée.")
+    assert attempts == [True, True, False] and not host.engine.writes
 
 
 @pytest.fixture

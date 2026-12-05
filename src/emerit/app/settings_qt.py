@@ -16,7 +16,7 @@ from pathlib import Path
 from threading import Event
 from typing import Any
 
-from PySide6.QtCore import QDateTime, QLocale, QStringListModel, Qt, QTimeZone, Signal
+from PySide6.QtCore import QDateTime, QLocale, QStringListModel, Qt, QTimer, QTimeZone, Signal
 from PySide6.QtGui import QAction, QColor, QPalette, QTextOption
 from PySide6.QtWidgets import (
     QApplication,
@@ -79,6 +79,7 @@ from emerit.app.settings_view import (
     WEBHOOK_LANGUAGE_UNLINKED,
     auto_kept,
 )
+from emerit.app.startup_preferences_qt import StartupPreferencesBar
 from emerit.i18n import N_, ntr, tr
 from emerit.powerplay import iso_utc, parse_timestamp
 from emerit.rules import squadron_periods
@@ -350,7 +351,14 @@ class SettingsPage(QWidget):
 
     section_changed = Signal(str)
 
-    def __init__(self, sections: Mapping[str, QWidget], selected: str, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        sections: Mapping[str, QWidget],
+        selected: str,
+        parent: QWidget | None = None,
+        *,
+        advanced_footer: QWidget | None = None,
+    ) -> None:
         super().__init__(parent)
         self.keys = tuple(key for key, _title in settings_view.SECTIONS)
         self.contents = dict(sections)
@@ -384,7 +392,11 @@ class SettingsPage(QWidget):
         row = QHBoxLayout(self)
         row.setContentsMargins(8, 8, 8, 8)
         row.addWidget(self.navigation)
-        row.addWidget(self.stack, 1)
+        column = QVBoxLayout()
+        column.addWidget(self.stack, 1)
+        if advanced_footer is not None:
+            column.addWidget(advanced_footer)
+        row.addLayout(column, 1)
         index = self.keys.index(settings_view.section_key(selected))
         self.stack.setCurrentIndex(index)
         self.navigation.setCurrentRow(index)
@@ -547,7 +559,10 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         self.data_folder_button.clicked.connect(lambda: self._open_path(self.settings.data_dir))
         sections["data"].layout().addWidget(self.data_folder_button, 0, Qt.AlignmentFlag.AlignLeft)
         sections["data"].layout().addWidget(self._starter_data_box())
-        sections["application"].layout().addWidget(self._update_box())
+        self.startup_preferences = StartupPreferencesBar(self)
+        update_box = self._update_box()
+        self.startup_preferences.add_update_choice(update_box.layout())
+        sections["application"].layout().addWidget(update_box)
         sections["application"].layout().addWidget(guide_qt.settings_box(self))
         self.about_button = QPushButton(tr("À propos d'Emerit…"))
         self.about_button.setToolTip(tr("Version, licence, sources et provenance des données"))
@@ -556,12 +571,16 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         self.quit_application_button = QPushButton(tr("Quitter (arrête la collecte)"))
         self.quit_application_button.clicked.connect(self.quit)
         sections["application"].layout().addWidget(self.quit_application_button, 0, Qt.AlignmentFlag.AlignLeft)
-        sections["advanced"].layout().addWidget(self._build_session_configuration(ConfigValue))
+        sections["advanced"].layout().addWidget(
+            self._build_session_configuration(ConfigValue, self.startup_preferences)
+        )
         self.advanced_configuration_note = QLabel(tr(settings_view.ADVANCED_CONFIGURATION_NOTE))
         self.advanced_configuration_note.setTextFormat(Qt.TextFormat.PlainText)
         self.advanced_configuration_note.setWordWrap(True)
         sections["advanced"].layout().addWidget(self.advanced_configuration_note)
-        self.settings_page = SettingsPage(sections, self._ui_state(settings_view.SECTION_KEY) or "profile")
+        self.settings_page = SettingsPage(
+            sections, self._ui_state(settings_view.SECTION_KEY) or "profile", advanced_footer=self.startup_preferences
+        )
         self.settings_page.section_changed.connect(lambda key: self._persist(settings_view.SECTION_KEY, key))
         self.settings_page.section_changed.connect(lambda _key: self._sync_recognised_commander_visibility())
         self.settings_page.section_changed.connect(lambda _key: self._sync_database_file_size_visibility())
@@ -572,6 +591,8 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         self.discord_channels.currentChanged.connect(lambda _index: self._sync_deferred_settings(scope=True))
         self.settings_page.section_changed.connect(lambda _key: self._sync_language_confirmation())
         self.settings_page.section_changed.connect(lambda _key: self._sync_session_configuration())
+        self.settings_page.section_changed.connect(self.startup_preferences.select_section)
+        self.startup_preferences.select_section(self.settings_page.section)
         self.add_screen("settings", self.settings_page)
 
     def _sync_deferred_settings(self, *, scope: bool = False) -> None:
@@ -946,6 +967,12 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
                 edit = self.webhook_edits[field]
                 fields[("discord", field)] = self.discord_channels.tabBar() if edit.isHidden() else edit
             widget = fields[(self.settings_page.section, field)]
+            if widget is self.journal_button and self._journal_choice_allowed is False:
+                widget = self.journal_label
+            if widget in (self.squadron_name, self.squadron_faction) and self.squadron_fields.isHidden():
+                widget = self.squadron_membership_button
+            elif widget is self.squadron_name and self.squadron_name.isReadOnly():
+                widget = self.observed_squadron_name
             anchor = widget
             if widget is self.update_button and not (widget.isVisible() and widget.isEnabled()):
                 anchor = self.update_label
@@ -1071,7 +1098,9 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         key = (context, path, choice, self._journal_refusal_note, i18n.current())
         if key != self._journal_document_key:
             lines = [tr("Dossier actuel des journaux : {0}").format(path if path is not None else "—")]
-            if choice is not None:
+            if self._journal_choice_allowed is False:
+                lines.append(tr("Le dossier est fixé par l’option --journal-dir. Modifie cette option au lancement."))
+            elif choice is not None:
                 lines.append(tr("Dossier choisi : {0}. Il sera lu au prochain lancement d'Emerit.").format(choice))
             if self._journal_refusal_note:
                 lines.append(self._journal_refusal_note)
@@ -1115,7 +1144,7 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         self.journal_label = JournalValue()
         layout.addWidget(self.journal_label)
         bar = QHBoxLayout()
-        self.journal_button = QPushButton(tr(frame_view.BANNER_JOURNAL_ACTION))
+        self.journal_button = QPushButton(tr(frame_view.BANNER_JOURNAL_ACTION), box)
         self.journal_button.setToolTip(
             tr(
                 "Le dossier où Elite Dangerous écrit ses journaux (Journal.*.log), d'ordinaire « Parties "
@@ -1124,6 +1153,7 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
             )
         )
         self.journal_button.clicked.connect(self.choose_journal_dir)
+        self.journal_button.setVisible(self._journal_choice_allowed is not False)
         bar.addWidget(self.journal_button)
         bar.addStretch(1)
         layout.addLayout(bar)
@@ -1152,6 +1182,8 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
     def choose_journal_dir(self) -> None:
         """Choose a journal folder and explain any rejection. It must exist and must not contain Emerit's data
         folder."""
+        if self._journal_choice_allowed is False:
+            return
         current = self.settings.journal_dir
         start = str(current if current.is_dir() else current.parent if current.parent.is_dir() else Path.home())
         folder = self._pick_directory(start)
@@ -1294,9 +1326,35 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         already include them."""
         state = self.engine.squadron()
         box = QGroupBox(tr("Escadron"))
-        form = QFormLayout(box)
+        layout = QVBoxLayout(box)
+        self._squadron_membership_handle = None
+        self._squadron_membership_timer = QTimer(box)
+        self._squadron_membership_timer.setInterval(100)
+        self._squadron_membership_timer.timeout.connect(self._finish_squadron_membership)
+        self.squadron_membership_button = QPushButton()
+        self.squadron_membership_button.clicked.connect(self._change_squadron_membership)
+        layout.addWidget(self.squadron_membership_button, 0, Qt.AlignmentFlag.AlignLeft)
+        self.squadron_membership_help = WrapLabel()
+        layout.addWidget(self.squadron_membership_help)
+        self.squadron_membership_status = WrapLabel()
+        self.squadron_membership_status.hide()
+        layout.addWidget(self.squadron_membership_status)
+        self.squadron_fields = QWidget()
+        layout.addWidget(self.squadron_fields)
+        form = QFormLayout(self.squadron_fields)
+        form.setContentsMargins(0, 0, 0, 0)
         self.squadron_name = QLineEdit(state.get("name", ""))
         self.squadron_name.setPlaceholderText(tr("nom de ton escadron"))
+        form.addRow(tr("Escadron"), self.squadron_name)
+        self.observed_squadron_name = QLabel()
+        self.observed_squadron_name.setTextFormat(Qt.TextFormat.PlainText)
+        self.observed_squadron_name.setWordWrap(True)
+        self.observed_squadron_name.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.TextSelectableByKeyboard
+        )
+        self.observed_squadron_name.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.observed_squadron_name.setAccessibleName(tr("Nom lu dans les journaux"))
+        form.addRow(tr("Nom lu dans les journaux"), self.observed_squadron_name)
         self.squadron_faction = QLineEdit(state.get("faction", ""))
         self.squadron_faction.setPlaceholderText(tr("faction mineure soutenue (avantage de faction)"))
         self.squadron_faction.setToolTip(tr(present.SQUADRON_FACTION_HELP))
@@ -1330,7 +1388,6 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         save = QPushButton(tr("Enregistrer l'escadron"))
         self.squadron_save_button = save
         save.clicked.connect(self.save_squadron)
-        form.addRow(tr("Escadron"), self.squadron_name)
         form.addRow(tr("Faction"), self.squadron_faction)
         form.addRow(self._build_faction_preview())
         self.squadron_details = QWidget()
@@ -1357,7 +1414,8 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         form.addRow(self.squadron_details_note)
         self.squadron_info = QLabel(present.squadron_text(state, self.rules))
         self.squadron_info.setWordWrap(True)
-        form.addRow(save, self.squadron_info)
+        form.addRow(save)
+        layout.addWidget(self.squadron_info)
         self._squadron_details_state = dict(state)
         self._show_squadron_membership(state)
         self.squadron_name.textChanged.connect(self._sync_squadron_details)
@@ -1440,6 +1498,7 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         self.webhook_edits: dict[str, QLineEdit] = {}
         self.webhook_states: dict[str, QLabel] = {}
         self.webhook_languages: dict[str, QComboBox] = {}
+        self._webhook_language_forms: dict[str, QFormLayout] = {}
         self._webhook_actions: dict[str, tuple[QPushButton, QPushButton, QPushButton]] = {}
         self._webhook_replace_buttons: dict[str, QPushButton] = {}
         self._webhook_replacing: set[str] = set()
@@ -1497,7 +1556,7 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
             state.setStyleSheet(theme.muted_style())
             form.addRow("", state)
             form.addRow(tr("Webhook"), _line(edit, save, test, replace_button, clear, stretch=False))
-            form.addRow(tr("Langue des messages"), _line(self._language_box(kind), stretch=True))
+            self._add_webhook_language(form, kind)
             self.webhook_edits[kind] = edit
             self.webhook_states[kind] = state
             self._webhook_replace_buttons[kind] = replace_button
@@ -1804,22 +1863,25 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         where.setStyleSheet(theme.muted_style())
         form.addRow("", state)
         form.addRow(tr("Webhook"), _line(edit, save, test, replace_button, clear, stretch=False))
-        form.addRow(tr("Langue des messages"), _line(self._language_box(kind), stretch=True))
+        self._add_webhook_language(form, kind)
         form.addRow(tr("Rapport"), _line(preview, where))
         return group
 
-    def _language_box(self, kind: str) -> QComboBox:
+    def _add_webhook_language(self, form: QFormLayout, kind: str) -> None:
         """Build a channel's message-language selector (C3, D226), enabled once connected. Its first option
         follows the game client's language."""
         box = QComboBox()
         box.addItem(tr(GAME_LANGUAGE_UNKNOWN).format(i18n.LANGUAGES[i18n.current()]), "")
         for code, name in i18n.LANGUAGES.items():
             box.addItem(name, code)
+        box.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         box.setToolTip(tr(WEBHOOK_LANGUAGE_TIP))
         box.setEnabled(False)
         box.currentIndexChanged.connect(lambda _index, k=kind: self.save_webhook_language(k))
+        form.addRow(tr("Langue des messages"), box)
+        form.setRowVisible(box, False)
+        self._webhook_language_forms[kind] = form
         self.webhook_languages[kind] = box
-        return box
 
     def save_webhook_language(self, kind: str) -> None:
         """Confirm a channel language only after its write settles."""
@@ -2004,6 +2066,7 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
             )
         box = self.webhook_languages.get(kind)
         if box is not None:
+            self._webhook_language_forms[kind].setRowVisible(box, bool(linked))
             box.setEnabled(bool(usable))
             box.setToolTip(
                 tr(WEBHOOK_LANGUAGE_TIP)
@@ -2801,10 +2864,15 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
     def _apply_squadron_journal(self, state: dict[str, str]) -> datetime | None:
         """Fill the squadron name and joining date from the journals and return the joining-date floor for
         advantages. Journal replay may finish after the window opens."""
-        if state.get("source") == "journal":
-            self.squadron_name.setText(state.get("name", ""))
-            self.squadron_name.setReadOnly(True)
-            self.squadron_name.setToolTip(tr(present.SQUADRON_NAME_HELP))
+        observed = state.get("source") == "journal"
+        self.squadron_fields.layout().setRowVisible(self.squadron_name, not observed)
+        self.squadron_fields.layout().setRowVisible(self.observed_squadron_name, observed)
+        self.squadron_name.setReadOnly(observed)
+        if observed:
+            name = state.get("name", "")
+            self.squadron_name.setText(name)
+            self.observed_squadron_name.setText(name)
+            self.observed_squadron_name.setToolTip(tr(present.SQUADRON_NAME_HELP))
         joined = state.get("joined_at") or ""
         floor = parse_timestamp(joined) if joined else None
         if floor is not None:
@@ -2853,11 +2921,76 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
 
     def _show_squadron_membership(self, state: Mapping[str, str]) -> None:
         absent = bool(state.get("declared_absent_at"))
-        for widget in (self.squadron_name, self.squadron_faction, self.squadron_details, self.squadron_save_button):
-            widget.setEnabled(not absent)
+        saving = self._squadron_membership_handle is not None
+        self.squadron_membership_button.setText(
+            tr("Retirer ma déclaration d’absence") if absent else tr("Déclarer que je n’ai pas d’escadron")
+        )
+        self.squadron_membership_button.setEnabled(not saving)
+        self.squadron_membership_help.setText(
+            tr("Tu pourras renseigner ton escadron et ses avantages après avoir retiré ta déclaration.")
+            if absent
+            else tr(
+                "Les avantages cessent à la date de ta déclaration. Une adhésion ultérieure relevée dans tes journaux "
+                "prend effet à la date indiquée par le jeu."
+            )
+        )
+        focused = QApplication.focusWidget()
+        if absent and focused is not None and self.squadron_fields.isAncestorOf(focused):
+            self.squadron_membership_button.setFocus(Qt.FocusReason.OtherFocusReason)
+        self.squadron_fields.setEnabled(not absent and not saving)
+        self.squadron_fields.setVisible(not absent)
         squad_section = getattr(self, "auto_controls", {}).get("powerplay", {}).get("squad_section")
         if squad_section is not None:
             squad_section.setText(self._squad_section_label(state))
+
+    def _change_squadron_membership(self) -> None:
+        if self._squadron_membership_handle is not None:
+            return
+        observed = self._squadron_details_state
+        self._squadron_membership_goal = not bool(observed.get("declared_absent_at"))
+        self.squadron_membership_status.show()
+        try:
+            self._squadron_membership_handle = self.engine.set_squadron_absence(
+                self._squadron_membership_goal, observed
+            )
+        except (ValueError, RuntimeError, OSError):
+            self.squadron_membership_status.setText(
+                tr("Les modifications n’ont pas été enregistrées. Tu peux réessayer.")
+            )
+            return
+        self._show_squadron_membership(observed)
+        self.squadron_membership_status.setText(tr("Enregistrement en cours…"))
+        self._squadron_membership_timer.start()
+        self._finish_squadron_membership()
+
+    def _finish_squadron_membership(self) -> None:
+        handle = self._squadron_membership_handle
+        if handle is None or not handle.done.is_set():
+            return
+        self._squadron_membership_timer.stop()
+        self._squadron_membership_handle = None
+        if not handle.committed or handle.error is not None:
+            text = tr("Les modifications n’ont pas été enregistrées. Tu peux réessayer.")
+        elif handle.receipt is not True:
+            text = tr("L’escadron a changé depuis son affichage. Vérifie les informations avant de réessayer.")
+        elif handle.settlement_error is not None:
+            text = tr(
+                "Tes choix sont enregistrés, mais Emerit ne peut pas confirmer que tous les changements ont pris effet."
+                " Redémarre Emerit."
+            )
+        else:
+            text = tr("Déclaration enregistrée.")
+        if handle.committed and (
+            handle.receipt is not True
+            or self._squadron_membership_goal != bool(self._squadron_details_state.get("declared_absent_at"))
+        ):
+            try:
+                self.refresh_squadron()
+            except (OSError, sqlite3.Error, ValueError):
+                text = tr("Impossible de lire les choix enregistrés. Redémarre Emerit.")
+        self._show_squadron_membership(self._squadron_details_state)
+        self.squadron_membership_status.setText(text)
+        self.squadron_membership_status.show()
 
     def refresh_squadron(self) -> None:
         """Refresh squadron information from the journals without overwriting player choices."""
@@ -2869,6 +3002,8 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
             and previous["joined_at"] != state["joined_at"]
         )
         if changed:
+            if self._squadron_membership_handle is None:
+                self.squadron_membership_status.hide()
             self.squadron_name.setText(state.get("name", ""))
             self.squadron_name.setReadOnly(False)
             self.squadron_faction.setText(state.get("faction", ""))

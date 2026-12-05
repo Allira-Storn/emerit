@@ -15691,10 +15691,6 @@ msgstr "Weekly report for cycle {0} marked missing: resumption requires webhook 
 msgid "Rapport hebdomadaire du cycle {0}, envoi incertain du {1}, webhook {2}. Vérifie Discord avant de choisir."
 msgstr "Weekly report for cycle {0}, unconfirmed send on {1}, webhook {2}. Check Discord before choosing."
 
-#: src/emerit/app/settings_view.py:19
-msgid "La configuration avancée par variables EMERIT_* ou fichier .env est facultative (voir .env.example). La fenêtre propose aussi des réglages de profil et des préférences. Redémarre Emerit après une modification manuelle de cette configuration ou d’un fichier TOML de règles personnalisé."
-msgstr "Advanced configuration through EMERIT_* variables or a .env file is optional (see .env.example). The window also offers profile settings and preferences. Restart Emerit after manually changing this configuration or a custom TOML rules file."
-
 #: src/emerit/app/settings_view.py:102
 msgid "Autres réglages"
 msgstr "Other settings"
@@ -30864,3 +30860,131 @@ msgstr "Player observations on the Frontier forums, 2024–2025: 6 merits per un
 msgctxt "rules.loops.transport.quota.source"
 msgid "Les relevés publiés sur les forums Frontier en 2024-2025 donnent 15 unités au départ, 250 au rang 100 et environ 15 unités supplémentaires tous les six rangs. Les journaux attestent au moins 500 unités retirées en onze minutes à haut rang. Le plafond reste inconnu."
 msgstr "Player observations on the Frontier forums in 2024–2025 give 15 units initially, 250 at rank 100 and about 15 extra units every six ranks. Game journals record at least 500 units collected in eleven minutes at high rank. The upper limit is unknown."
+
+#: src/emerit/app/session_configuration_qt.py:58
+msgid "Déplie une rubrique pour modifier ses préférences. Enregistre tes choix puis redémarre Emerit pour les appliquer."
+msgstr "Expand a section to change its preferences. Save your changes and restart Emerit to apply them."
+
+#: src/emerit/app/session_configuration_qt.py:189
+msgid "Préférences de démarrage"
+msgstr "Startup preferences"
+
+#: src/emerit/app/settings_qt.py:1356 src/emerit/app/settings_qt.py:1357
+msgid "Nom lu dans les journaux"
+msgstr "Squadron name from the journals"
+
+#: src/emerit/app/settings_qt.py:2973 src/emerit/app/settings_qt.py:2958 src/emerit/app/startup_preferences_qt.py:333
+msgid "Les modifications n’ont pas été enregistrées. Tu peux réessayer."
+msgstr "Your changes could not be saved. You can try again."
+
+#: src/emerit/app/settings_qt.py:2926
+msgid "Retirer ma déclaration d’absence"
+msgstr "Withdraw my declaration"
+
+#: src/emerit/app/settings_qt.py:2926
+msgid "Déclarer que je n’ai pas d’escadron"
+msgstr "Report that I’m not in a squadron"
+
+#: src/emerit/app/settings_qt.py:2930
+msgid "Tu pourras renseigner ton escadron et ses avantages après avoir retiré ta déclaration."
+msgstr "You can enter your squadron and its perks after withdrawing your declaration."
+
+#: src/emerit/app/settings_qt.py:2932
+msgid "Les avantages cessent à la date de ta déclaration. Une adhésion ultérieure relevée dans tes journaux prend effet à la date indiquée par le jeu."
+msgstr "Emerit stops applying squadron perks from the date of your declaration. If your journals later record that you joined a squadron, your membership takes effect on the date recorded by the game."
+
+#: src/emerit/app/settings_qt.py:2975
+msgid "L’escadron a changé depuis son affichage. Vérifie les informations avant de réessayer."
+msgstr "Your squadron details have changed. Check them before trying again."
+
+#: src/emerit/app/settings_qt.py:1102
+msgid "Le dossier est fixé par l’option --journal-dir. Modifie cette option au lancement."
+msgstr "The --journal-dir launch option sets this folder. Change that option to use a different folder."
+
+#: src/emerit/app/settings_qt.py:2982
+msgid "Déclaration enregistrée."
+msgstr "Declaration saved."
+
+#: src/emerit/app/settings_qt.py:2990
+msgid "Impossible de lire les choix enregistrés. Redémarre Emerit."
+msgstr "Emerit could not read your saved choices. Restart Emerit."
+
+#: src/emerit/app/settings_view.py:19
+msgid "Les chemins des fichiers, les adresses des services et les identifiants reconnus sont affichés pour le diagnostic. Les options de lancement et les variables EMERIT_* ont priorité sur les préférences."
+msgstr "File paths, service addresses and recognised identifiers are shown for troubleshooting. Launch options and EMERIT_* variables take precedence over saved preferences."
+
+#: src/emerit/app/startup_preferences_qt.py:37
+msgid "Enregistrer les modifications"
+msgstr "Save changes"
+
+#: src/emerit/app/startup_preferences_qt.py:38
+msgid "Annuler les modifications"
+msgstr "Discard changes"
+
+#: src/emerit/app/startup_preferences_qt.py:61
+msgid "Vérifier automatiquement les mises à jour"
+msgstr "Check for updates automatically"
+
+#: src/emerit/app/startup_preferences_qt.py:277
+msgid "Modifications en attente d’enregistrement."
+msgstr "You have unsaved changes."
+
+#: src/emerit/app/startup_preferences_qt.py:316
+msgid "Le seuil des prix à confirmer doit être inférieur ou égal au seuil des prix anciens."
+msgstr "The price age threshold for confirmation must be no higher than the old price threshold."
+
+#: src/emerit/app/startup_preferences_qt.py:58
+msgid "La vérification automatique est imposée au lancement."
+msgstr "A launch setting controls automatic update checks."
+
+#: src/emerit/app/startup_preferences_qt.py:73
+msgid "Pour vérifier automatiquement la version, active aussi les tâches automatiques dans la rubrique Avancé."
+msgstr "To check for updates automatically, also enable automatic tasks in the Advanced section."
+
+#: src/emerit/app/startup_preferences_qt.py:98
+msgid "Choisir le dossier des journaux…"
+msgstr "Choose the journals folder…"
+
+#: src/emerit/app/startup_preferences_qt.py:98
+msgid "Accéder au profil de jeu"
+msgstr "Go to Game profile"
+
+#: src/emerit/app/startup_preferences_qt.py:109 src/emerit/app/startup_preferences_qt.py:95
+msgid "Valeur imposée au lancement."
+msgstr "Set by the launch configuration."
+
+#: src/emerit/app/startup_preferences_qt.py:112
+msgid "Les règles actuelles autorisent la vente quelle que soit la demande."
+msgstr "The current rules allow sales at any demand level."
+
+#: src/emerit/app/startup_preferences_qt.py:141
+msgid "Symboles séparés par des virgules. Vide : minerais par défaut. * : toutes les marchandises."
+msgstr "Separate commodity symbols with commas. Leave blank for the default minerals, or enter * for all commodities."
+
+#: src/emerit/app/startup_preferences_qt.py:146
+msgid "Une durée plus courte supprime les relevés plus anciens lors du prochain nettoyage."
+msgstr "A shorter retention period removes older records during the next cleanup."
+
+#: src/emerit/app/startup_preferences_qt.py:150
+msgid "Chaque journée ajoutée étend le rattrapage des archives pour chaque puissance suivie."
+msgstr "Each additional day adds a day of archives to download for every tracked power."
+
+#: src/emerit/app/startup_preferences_qt.py:279
+msgid "Préférences enregistrées. Elles prendront effet au prochain lancement."
+msgstr "Preferences saved. They will take effect the next time Emerit starts."
+
+#: src/emerit/app/startup_preferences_qt.py:321
+msgid "Enregistrement impossible. Vérifie les valeurs puis réessaie."
+msgstr "Could not save your changes. Check the values and try again."
+
+#: src/emerit/app/startup_preferences_qt.py:136
+msgid "De {0} à {1}"
+msgstr "From {0} to {1}"
+
+#: src/emerit/app/startup_preferences_qt.py:246
+msgid "Valeur de la session en cours : {0}"
+msgstr "Current session value: {0}"
+
+#: src/emerit/app/startup_preferences_qt.py:304
+msgid "{0} : saisis une valeur entre {1} et {2}."
+msgstr "{0}: enter a value from {1} to {2}."

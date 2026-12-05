@@ -21,7 +21,7 @@ alerts or weekly reports in Settings. Automatic sharing starts switched off.
 | **Recap** | Three tabs. *Merits and factions*: what you did over a period (today, yesterday, last 24 hours, since the tick, previous cycle, 7 or 30 days), in three tiles (merits by kind with the control points they are worth and your shares, work for the followed faction, squadron targets) and a table by system, with both personal report parts beside it, each identified by destination and language; a click on the faction tile keeps the rows where you worked for it. Send one part after a preview, where you pick its period, data filter and displayed part. *Mining sessions*: your sessions, mineral sales and paired merits, checked against the measured merit law; your measured loops (limpets bought, synthesised and launched, reconnections, where the time went, the loop redone with a hold full of limpets); predictions versus reality: four sortable tables in your time, each header with its help, filtered by a period of their own (the whole history by default), a system and a commodity. *Factions (BGS)* shows recorded work for each faction over the selected Recap period and lets you filter the rows locally. |
 | **Rules** | The catalogue of Powerplay activities with what they pay, where, and what Emerit measured from your journals. |
 | **Collection** | The state of the collection (journals, Market.json, EDDN), the automatic tasks and their last run, the technical log. |
-| **Settings** | Six sections: Game profile (language and game terms), Squadron (faction and advantages), Discord (Powerplay, BGS and Recap channels, each with its own language; separate scopes for Powerplay and BGS), Data (journal and data folders), Application (updates, guidance window and About), and Advanced (effective configuration). The last section opened is remembered; links from other screens open the relevant control directly. Strategy filters never change what is sent to Discord. |
+| **Settings** | Six sections: Game profile (language and game terms), Squadron (membership, faction and advantages), Discord (Powerplay, BGS and Recap channels, each with its own language; separate scopes for Powerplay and BGS), Data (journal and data folders), Application (updates, guidance window and About), and Advanced (editable startup preferences and a copy of the current session configuration). The last section opened is remembered; links from other screens open the relevant control directly. Strategy filters never change what is sent to Discord. |
 
 In the Collection screen, **Copy for a bug report…** previews the received technical-log excerpt with the
 selected filter, line counts and receipt date. Recognised absolute paths are masked in full, but other personal
@@ -208,7 +208,8 @@ The snapshot prepared on 28 November 2026 covers 131,930 systems within 800 ly o
 2,782,268 latest quotes, including 2,776,675 from EDDN, and 2,207 complete EDDN ring surveys. Public observations
 supplement the 15 September Spansh map through 28 November for prices, Powerplay and rings, and through 27 November
 for faction rosters. The package is 348 MB compressed and occupies 1.58 GB after decompression.
-Advanced settings are available in the optional configuration file described in `.env.example`.
+In **Settings → Advanced**, expand a section to change collection intervals, market coverage or history retention.
+Save your changes and restart Emerit to apply them. Shortening retention removes older records during the next cleanup.
 
 On the **Your game** step, check the journals folder and commander, then confirm your power. This example uses a fictional commander.
 
@@ -270,7 +271,9 @@ as a file (for example shared within a squadron before a public release).
 
 ## Configuration (optional)
 
-Advanced configuration through `EMERIT_*` environment variables or a `.env` file next to the executable is optional (template: `.env.example`). The window also offers profile settings and preferences. Common variables:
+The installed app and the CLI use startup preferences saved in the local database. Explicit launch options,
+`EMERIT_*` environment variables and values in the optional `.env` file take precedence, in that order.
+The window identifies settings controlled at launch. See `.env.example` for the template. Common variables include
 
 | Variable | Role | Default |
 |---|---|---|

@@ -5,7 +5,7 @@ import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -117,6 +117,48 @@ def test_withdrawing_a_declaration_is_idempotent_and_does_not_restore_perks(conn
         repo.squadron_state(conn), "2026-09-14T12:00:00Z", system_faction=FACTION
     ) == pytest.approx(0.10)
     assert RULES.merit_advantage(repo.squadron_state(conn), AFTER, system_faction=FACTION) == 0
+
+
+def test_window_changes_membership_without_a_power_or_changes_to_other_profile_choices(conn, settings, monkeypatch):
+    from dataclasses import replace
+
+    from emerit.app.engine import AppEngine
+
+    configure(conn, settings)
+    repo.set_mining_methods(conn, {"laser"})
+    repo.set_meta(conn, "ui:journal_dir", "synthetic journal folder")
+    engine = AppEngine(replace(settings, power=""), enable_journal=False, enable_eddn=False, clock=lambda: ABSENT)
+    unrelated = dict(conn.execute("SELECT key,value FROM meta WHERE key NOT LIKE 'squadron:%'"))
+    requests = []
+    monkeypatch.setattr(engine, "_request_safely", lambda name, *args: requests.append(name))
+    try:
+        old_epoch = engine.ranking_epoch()
+        observed = engine.squadron()
+        first = engine.set_squadron_absence(True, observed)
+        first.result(5)
+        assert first.committed and first.receipt is True and requests == ["candidates"]
+        assert engine.ranking_epoch() != old_epoch
+        absent = engine.squadron()
+        assert absent["declared_absent_at"] == "2026-09-15T12:00:00.500000Z"
+        assert RULES.fragments_advantage(
+            absent, ABSENT - timedelta(seconds=1), system_faction=FACTION
+        ) == pytest.approx(0.20)
+        repo.apply_many(conn, operations(settings, event("JoinedSquadron", JOIN)))
+        rejoined = engine.squadron()
+        assert not rejoined.get("declared_absent_at") and rejoined["principal"] == "powerplay_merits"
+        stale = engine.set_squadron_absence(False, absent)
+        stale.result(5)
+        assert stale.committed and stale.receipt is False and engine.squadron() == rejoined
+        assert requests == ["candidates"]
+        engine.clock = lambda: AFTER
+        engine.set_squadron_absence(True, rejoined).result(5)
+        correction = engine.set_squadron_absence(False, engine.squadron())
+        correction.result(5)
+        assert correction.committed and correction.receipt is True
+        assert not engine.squadron().get("declared_absent_at") and not engine.squadron()["principal"]
+        assert dict(conn.execute("SELECT key,value FROM meta WHERE key NOT LIKE 'squadron:%'")) == unrelated
+    finally:
+        engine.stop()
 
 
 def test_startup_of_a_different_team_does_not_inherit_any_perk(conn, settings):

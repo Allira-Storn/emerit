@@ -25,15 +25,14 @@ from pathlib import Path
 from typing import Any
 
 from emerit import __version__
-from emerit.config import ConfigError, Settings, load_settings
+from emerit.config import ENRICH_MAX_PER_RUN, LOG_LEVELS, ConfigError, Settings, load_settings
 from emerit.i18n import N_, tr
 from emerit.logging_setup import configure_logging
 from emerit.storage import collection_pass
 
-LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 EXIT_OFFLINE = 3
 EXIT_PACED = 4  # passage réseau refusé : le précédent est trop récent (plancher partagé avec l'application)
-ENRICH_CLI_MAX = 20  # systèmes enrichis au plus par appel de `enrich` ou `candidates --enrich` (D168)
+ENRICH_CLI_MAX = ENRICH_MAX_PER_RUN
 
 
 def _env_file_from_args(args: argparse.Namespace) -> Path | None:
@@ -258,8 +257,10 @@ def settings_from_args(args: argparse.Namespace) -> Settings:
         "EMERIT_JOURNAL_DIR": args.journal_dir,
         "EMERIT_LOG_LEVEL": args.log_level,
     }
-    if getattr(args, "no_backfill", False):
+    if getattr(args, "no_backfill", False) or getattr(args, "no_journal", False):
         overrides["EMERIT_JOURNAL_BACKFILL"] = "false"
+    if getattr(args, "no_eddn", False):
+        overrides["EMERIT_EDDN_ENABLED"] = "false"
     if getattr(args, "reference", None):
         overrides["EMERIT_REFERENCE_SYSTEM"] = args.reference
     if getattr(args, "radius", None) is not None:
@@ -1730,6 +1731,30 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         settings = settings_from_args(args)
+        if args.command == "ui":
+            try:
+                from emerit.app.qt import run_ui
+            except ImportError as exc:
+                print(f"interface indisponible ({exc}) : installer PySide6, par exemple `pip install -e .[ui]`")
+                return 5
+
+            def prepare_session(effective: Settings) -> Settings:
+                profiled = complete_profile(effective)
+                configure_logging(profiled.log_level, profiled.log_dir)
+                install_terms(profiled)
+                return profiled
+
+            return run_ui(
+                settings,
+                enable_eddn=not args.no_eddn,
+                enable_journal=not args.no_journal,
+                smoke=args.smoke,
+                chosen_journal_dir=args.journal_dir is None,
+                prepare_session=prepare_session,
+            )
+        from emerit import startup_preferences
+
+        settings = startup_preferences.for_launch(settings)
     except ConfigError as exc:
         parser.error(str(exc))
         return 2
@@ -1819,19 +1844,5 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_seed(settings, args)
     if args.command == "update":
         return cmd_update(settings, args.url, args.download)
-    if args.command == "ui":
-        try:
-            from emerit.app.qt import run_ui
-        except ImportError as exc:
-            print(f"interface indisponible ({exc}) : installer PySide6, par exemple `pip install -e .[ui]`")
-            return 5
-        return run_ui(
-            settings,
-            enable_eddn=not args.no_eddn,
-            enable_journal=not args.no_journal,
-            smoke=args.smoke,
-            # le dossier des journaux choisi dans la fenêtre vaut pour elle, sauf `--journal-dir`
-            chosen_journal_dir=args.journal_dir is None,
-        )
     parser.error("commande inconnue")
     return 2

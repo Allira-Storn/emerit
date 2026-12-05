@@ -14,8 +14,10 @@ A squadron name observed in journals remains separate from the faction you
 enter. Neither the observed name nor a local faction match confirms current
 squadron membership or affiliation.
 
-Choose **I'm not in a squadron** on the welcome screen, or reopen it from
-Settings › Game profile › Revisit welcome. Saving starts a period without
+In the Squadron section, select **Report that I’m not in a squadron** to record
+your status. **Withdraw my declaration** lets you enter the squadron
+again. Both actions work before you choose a power or activities in Emerit.
+The same declaration is available on the welcome screen. Saving starts a period without
 squadron advantages. Existing gains retain the advantages of their own
 period. A subsequent `JoinedSquadron` event in your game journals reactivates
 membership at the recorded time. Rejoining the same squadron restores its

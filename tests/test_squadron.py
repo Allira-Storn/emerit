@@ -27,6 +27,64 @@ VALE = {
 }
 
 
+def test_settings_confirm_only_a_committed_membership_change_without_an_assigned_power(settings, conn, monkeypatch):
+    from dataclasses import replace
+
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+
+    from emerit.app.engine import AppEngine
+    from emerit.app.qt import MainWindow
+
+    local = replace(settings, power="", offline_mode=True, jobs_enabled=False)
+    engine = AppEngine(
+        local,
+        enable_journal=False,
+        enable_eddn=False,
+        background_writes=True,
+        clock=lambda: datetime(2026, 12, 5, 12, tzinfo=UTC),
+    )
+    app = QApplication.instance() or QApplication([])
+    window = MainWindow(engine, local)
+    window.timer.stop()
+    window.show()
+    window.show_settings("squadron")
+    declare = repo.declare_no_squadron
+    before = engine.squadron()
+
+    def fail_after_writing(writer, now):
+        declare(writer, now)
+        raise sqlite3.OperationalError("Synthetic transaction failure")
+
+    def click_and_settle():
+        window.squadron_membership_button.click()
+        assert engine.flush_writes()
+        app.processEvents()
+        window._finish_squadron_membership()
+        app.processEvents()
+        assert window.squadron_membership_button.isEnabled() and window.squadron_membership_status.isVisible()
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(repo, "declare_no_squadron", fail_after_writing)
+            click_and_settle()
+        assert engine.squadron() == before and window.squadron_fields.isVisible()
+        assert "réessayer" in window.squadron_membership_status.text()
+        click_and_settle()
+        assert engine.squadron().get("declared_absent_at") and not window.squadron_fields.isVisible()
+        click_and_settle()
+        assert not engine.squadron().get("declared_absent_at") and window.squadron_fields.isVisible()
+        assert window.squadron_membership_status.text() == i18n.tr("Déclaration enregistrée.")
+        assert repo.get_meta(conn, "ui:power") is None
+    finally:
+        window.quitting = True
+        window.close()
+        window.stop_views()
+        engine.unsubscribe(window.listener)
+        engine.stop()
+        window.deleteLater()
+
+
 def test_no_squadron_changes_nothing() -> None:
     effect = squadron_effects(None, RULES, system_faction="MA Faction Corp")
     assert (effect.fragments, effect.merits, effect.notes) == (0.0, 0.0, ())

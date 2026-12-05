@@ -208,8 +208,11 @@ def test_language_change_refuses_a_stale_displayed_channel(settings, monkeypatch
 @pytest.mark.parametrize("kind", tuple(HOOKS))
 def test_language_choice_waits_for_its_real_commit(settings, monkeypatch, kind):
     with window(settings, monkeypatch) as (app, engine, host, events, _armed):
-        save(app, engine, host, monkeypatch, kind)
         box = host.webhook_languages[kind]
+        host.show_settings("discord", kind)
+        assert not box.isVisibleTo(host.discord_channels)
+        save(app, engine, host, monkeypatch, kind)
+        assert box.isVisibleTo(host.discord_channels)
         with held(engine):
             box.setCurrentIndex(box.findData("en"))
             assert not box.isEnabled() and host.webhook_states[kind].text() == "Enregistrement en cours…"

@@ -5542,7 +5542,12 @@ class MainWindow(
         self.health.show_health(frame_view.health_view(health, self.engine.clock()))
         self._receive_collection_health(health, collection_stamp)
         self.banner.show_banners(
-            frame_view.banners(health, job_targets=True), job_routes=self._collection_job_routes(collection_stamp)
+            frame_view.banners(
+                health,
+                job_targets=True,
+                journal_choice_allowed=getattr(self, "_journal_choice_allowed", None) is not False,
+            ),
+            job_routes=self._collection_job_routes(collection_stamp),
         )
         self._receive_data_locations_health(health, owner=owner, context=context)
 
@@ -7942,6 +7947,7 @@ def run_ui(
     enable_journal: bool = True,
     smoke: float | None = None,
     chosen_journal_dir: bool = True,
+    prepare_session: Callable[[Settings], Settings] | None = None,
 ) -> int:
     """Run the window and engine until shutdown; smoke exits after N real seconds.
 
@@ -7961,6 +7967,28 @@ def run_ui(
         _report_startup_failure(tr("L'ancienne instance d'Emerit ne s'est pas arrêtée. Redémarre-la manuellement."))
         return 1
 
+    app = QApplication.instance() or QApplication(sys.argv[:1])
+    app.setApplicationName("Emerit")
+    app.setQuitOnLastWindowClosed(False)
+    other = lock.other_app(settings.data_dir)
+    if other is not None:
+        log.info("Emerit est déjà ouvert (processus %s) : cette instance s'efface", other.get("pid"))
+        if not _raise_existing_window() and smoke is None:
+            i18n.install(i18n.choose(None))
+            QMessageBox.information(
+                None,
+                tr("Emerit"),
+                tr("Emerit est déjà ouvert (processus {0}) : regarde la zone de notification.").format(
+                    other.get("pid")
+                ),
+            )
+        return 0
+
+    from emerit import startup_preferences
+
+    settings = startup_preferences.for_launch(settings)
+    if prepare_session is not None:
+        settings = prepare_session(settings)
     journal_selection = None
 
     def receive_journal_selection(selection: profile.JournalSelection) -> None:
@@ -7970,22 +7998,7 @@ def run_ui(
 
     if chosen_journal_dir:
         settings = _with_chosen_journal_dir(settings, received=receive_journal_selection)
-    app = QApplication.instance() or QApplication(sys.argv[:1])
-    app.setApplicationName("Emerit")
     i18n.install(i18n.choose(_stored_language(settings)))  # avant le moindre libellé (D167)
-    app.setQuitOnLastWindowClosed(False)
-    other = lock.other_app(settings.data_dir)
-    if other is not None:  # un double clic de trop : on ramène la fenêtre existante au lieu d'en ouvrir une seconde
-        log.info("Emerit est déjà ouvert (processus %s) : cette instance s'efface", other.get("pid"))
-        if not _raise_existing_window() and smoke is None:
-            QMessageBox.information(
-                None,
-                tr("Emerit"),
-                tr("Emerit est déjà ouvert (processus {0}) : regarde la zone de notification.").format(
-                    other.get("pid")
-                ),
-            )
-        return 0
     startup = None
     startup_outcome = None
     opening = None
@@ -8118,7 +8131,7 @@ def _report_startup_failure(text: str, log_dir: Path | None = None) -> None:
 def main(argv: list[str] | None = None) -> int:
     """Point d'entrée de `emerit-ui` et de l'exécutable empaqueté."""
     from emerit.cli import settings_from_args
-    from emerit.config import ConfigError
+    from emerit.config import LOG_LEVELS, ConfigError
     from emerit.logging_setup import configure_logging
 
     parser = argparse.ArgumentParser(prog="emerit-ui", description="Emerit : application de bureau")
@@ -8126,7 +8139,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-env-file", action="store_true")
     parser.add_argument("--data-dir")
     parser.add_argument("--journal-dir")
-    parser.add_argument("--log-level", choices=("DEBUG", "INFO", "WARNING", "ERROR"))
+    parser.add_argument("--log-level", choices=LOG_LEVELS)
     parser.add_argument("--no-eddn", action="store_true")
     parser.add_argument("--no-journal", action="store_true")
     parser.add_argument("--smoke", type=float, metavar="S")
@@ -8134,22 +8147,27 @@ def main(argv: list[str] | None = None) -> int:
     args.no_backfill = False
     args.reference = None
     args.radius = None
+
+    def prepare_session(effective: Settings) -> Settings:
+        configure_logging(effective.log_level, effective.log_dir)
+        return effective
+
+    settings = None
     try:
         settings = settings_from_args(args)
-    except ConfigError as exc:
-        _report_startup_failure(f"configuration invalide : {exc}")
-        return 2
-    try:
-        configure_logging(settings.log_level, settings.log_dir)
         return run_ui(
             settings,
             enable_eddn=not args.no_eddn,
             enable_journal=not args.no_journal,
             smoke=args.smoke,
             chosen_journal_dir=args.journal_dir is None,  # un dossier donné sur la ligne de commande l'emporte
+            prepare_session=prepare_session,
         )
+    except ConfigError as exc:
+        _report_startup_failure(f"configuration invalide : {exc}")
+        return 2
     except Exception:  # noqa: BLE001 - sans console, une erreur non rattrapée serait invisible
-        _report_startup_failure(traceback.format_exc(), settings.log_dir)
+        _report_startup_failure(traceback.format_exc(), settings.log_dir if settings else None)
         return 1
 
 

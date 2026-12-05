@@ -71,6 +71,7 @@ from emerit import (
     ship_activity_estimates,
     ship_role_reader,
     ship_roles,
+    startup_preferences,
     terms,
     trials,
     update,
@@ -109,7 +110,7 @@ from emerit.app.jobs import (
 from emerit.app.live import SESSION_RECENT, LiveTracker
 from emerit.catalog import PAD_RANK, ship_name
 from emerit.collector import prepare_database, start_writer
-from emerit.config import Settings
+from emerit.config import ENRICH_MAX_PER_RUN, Settings
 from emerit.i18n import N_, Lang, Refusal, tr
 from emerit.journal import identity
 from emerit.journal.events import RETENTION_SIGNATURE
@@ -409,7 +410,6 @@ SESSION_MARKETS_DELAY = timedelta(seconds=20)  # une session de jeu commence : d
 SESSION_WINDOW = timedelta(minutes=5)  # un LoadGame plus vieux vient d'un rattrapage de journaux, pas d'une session
 UPDATE_INTERVAL = timedelta(hours=24)  # une lecture de `latest.json` par jour (D170)
 UPDATE_START_DELAY = timedelta(minutes=5)  # et une cinq minutes après le lancement, derrière le plancher
-ENRICH_MAX_PER_RUN = 20  # borne de `enrich_per_run`, quel que soit le réglage : au plus autant de dumps par passage
 JOURNAL_FILE_COUNT_ENTRY_LIMIT = 100_000
 FRESH_SECONDS = 60.0  # l'évaluation à l'instant d'une destination (« Mieux ailleurs ») se garde une minute
 # These events invalidate a system's ground observations, including scans that identify a body or its sites.
@@ -809,6 +809,10 @@ class AppEngine:
         """`background_writes` : les écritures de la fenêtre partent sans l'attendre (l'application) ; sinon elles
         sont attendues, erreurs comprises (tests, ligne de commande)."""
         self.settings = settings
+        self._startup_options_lock = threading.Lock()
+        self._startup_options_next = {
+            key: startup_preferences.value_for(settings, key) for key in startup_preferences.OPTIONS
+        }
         self._configuration_source_lock = threading.RLock()
         self._configuration_source_generation = 0
         initial_sources = (
@@ -2700,6 +2704,34 @@ class AppEngine:
             return repo.squadron_state(conn)
         finally:
             conn.close()
+
+    def set_squadron_absence(self, absent: bool, expected: Mapping[str, str]) -> _WriteHandle:
+        """Change only the displayed membership, dated at the player's click."""
+        if type(absent) is not bool or self.stop_event.is_set():
+            raise ValueError("Invalid squadron membership request")
+        observed = dict(expected)
+        now = self.clock()
+
+        def write(conn: sqlite3.Connection) -> bool:
+            keys = (*repo.SQUADRON_META_KEYS.values(), repo.SQUADRON_HISTORY_META_KEY, repo.SQUADRON_ABSENT_META_KEY)
+            current = first_launch._strict_squadron(first_launch._read_fields(conn, keys))
+            if current != observed or absent == bool(current.get("declared_absent_at")):
+                return False
+            if absent:
+                repo.declare_no_squadron(conn, now)
+            else:
+                repo.clear_declared_squadron_absence(conn, now)
+            # A newer dated journal observation may supersede this request.
+            return bool(repo.get_meta(conn, repo.SQUADRON_ABSENT_META_KEY)) == absent
+
+        def settled(handle: _WriteHandle) -> None:
+            if handle.committed and handle.receipt is True:
+                self._local_inputs_revision = uuid4().hex
+                self._advance_ranking_inputs()
+                self._request_safely("candidates", "escadron", timedelta(seconds=2))
+                self._emit("squadron", {"membership": True})
+
+        return self._writes.submit(tr("Escadron"), write, on_settled=settled)
 
     def set_squadron(self, values: dict[str, str]) -> str | None:
         """Mémorise l'escadron et ses deux avantages, puis relance les candidats.
@@ -5260,6 +5292,28 @@ class AppEngine:
                 handle.result(WINDOW_WRITE_TIMEOUT)
         else:
             self._write(label, write, on_settled=settled)
+
+    def startup_options(self) -> dict[str, startup_preferences.Value]:
+        """Return confirmed next-launch choices without querying SQLite on the window thread."""
+        with self._startup_options_lock:
+            return self._startup_options_next.copy()
+
+    def save_startup_options(self, changes: Mapping[str, object]) -> _WriteHandle:
+        """Queue one atomic preference edit without changing the running services."""
+        settings = self.settings
+        if self.stop_event.is_set() or not changes or changes.keys() & settings.locked_startup_options:
+            raise ValueError("Cannot save these startup preferences")
+        requested = startup_preferences.validate(changes, self.startup_options())
+
+        def write(conn: sqlite3.Connection) -> dict[str, startup_preferences.Value]:
+            return startup_preferences.save(conn, settings, requested)
+
+        def settled(handle: _WriteHandle) -> None:
+            if handle.committed:
+                with self._startup_options_lock:
+                    self._startup_options_next.update(handle.receipt)
+
+        return self._writes.submit(tr("Réglages"), write, on_settled=settled)
 
     def save_interface_language(self, code: str, *, expected_settings: Settings, token: int) -> _WriteHandle:
         """Submit one language choice without a foreground wait or optimistic cache."""
