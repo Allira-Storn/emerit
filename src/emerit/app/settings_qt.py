@@ -1265,12 +1265,7 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         if result["status"] == "ok":
             self.check_update_status.hide()
             return
-        if result["status"] == "recent":
-            due = i18n.interface().date_time(result["next"].astimezone())
-            text = tr("Une vérification a déjà été tentée. Prochaine vérification possible le {0}.").format(due)
-        else:
-            text = tr("Impossible de vérifier les mises à jour. Vérifie ta connexion.")
-        self.check_update_status.setText(text)
+        self.check_update_status.setText(tr("Impossible de vérifier les mises à jour. Vérifie ta connexion."))
         self.check_update_status.show()
 
     def _show_update(self, version: str | None, notes: str | None) -> None:

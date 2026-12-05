@@ -231,13 +231,13 @@ def test_hidden_helper_runs_a_harmless_installer_after_the_old_process_exits(tmp
 
 
 @pytest.mark.parametrize("automatic", [False, True])
-def test_manual_manifest_check_shares_deadlines_with_automatic_jobs(settings, conn, monkeypatch, automatic):
+def test_manual_manifest_check_finds_new_releases_between_automatic_checks(settings, conn, monkeypatch, automatic):
     from emerit import net
     from emerit.app.engine import AppEngine
 
     seeded = replace(settings, update_check=automatic, jobs_enabled=automatic, update_url=LATEST_URL)
     clock = [datetime(2026, 12, 4, 12, tzinfo=UTC)]
-    server = _Server(_published())
+    server = _Server(_published(__version__))
     entered, proceed = threading.Event(), threading.Event()
 
     def open_manifest(request, timeout):
@@ -251,20 +251,26 @@ def test_manual_manifest_check_shares_deadlines_with_automatic_jobs(settings, co
     engine.subscribe(lambda kind, data: events.append((kind, data)))
     try:
         engine._register_jobs()
+        if automatic:
+            proceed.set()
+            assert engine.scheduler.run_job(engine.scheduler.get("update")) == "ok"
+            assert server.requests == [LATEST_URL] and engine.available_update is None
+            proceed.clear()
+            entered.clear()
+        clock[0] += timedelta(minutes=11)
+        server.files.update(_published())
         assert engine.request_update_check() and entered.wait(10)
         assert not engine.request_update_check()
         proceed.set()
         engine._manual_update_thread.join(10)
         assert events[-1] == ("manual_update_check", {"status": "ok"})
-        assert engine.available_update.version == "99.1.2" and server.requests == [LATEST_URL]
+        assert engine.available_update.version == "99.1.2"
+        checks = 2 if automatic else 1
+        assert server.requests == [LATEST_URL] * checks
         if automatic:
             job = engine.scheduler.get("update")
             assert job.last_status == "ok" and job.due_at == clock[0] + timedelta(days=1)
-        assert engine.request_update_check()
-        engine._manual_update_thread.join(10)
-        assert events[-1] == ("manual_update_check", {"status": "recent", "next": clock[0] + timedelta(hours=6)})
-        assert server.requests == [LATEST_URL]
-        clock[0] += timedelta(hours=6)
+        clock[0] += timedelta(minutes=1)
         server.files.clear()
         assert engine.request_update_check()
         engine._manual_update_thread.join(10)
@@ -272,14 +278,75 @@ def test_manual_manifest_check_shares_deadlines_with_automatic_jobs(settings, co
         if automatic:
             assert job.last_status == "erreur" and job.due_at == clock[0] + timedelta(hours=6)
         assert engine.available_update.version == "99.1.2"
-        assert [tuple(row) for row in conn.execute("SELECT method,status FROM source_requests")] == [
-            ("GET", 200),
-            ("GET", 404),
-        ]
+        server.files.update(_published("99.1.3"))
+        assert engine.request_update_check()
+        engine._manual_update_thread.join(10)
+        assert events[-1] == ("manual_update_check", {"status": "ok"})
+        assert engine.available_update.version == "99.1.3"
+        assert [tuple(row) for row in conn.execute("SELECT method,status FROM source_requests ORDER BY rowid")] == (
+            [("GET", 200)] * checks + [("GET", 404), ("GET", 200)]
+        )
     finally:
         proceed.set()
         engine.stop()
     assert not engine.request_update_check()
+
+
+@pytest.mark.parametrize("manual_first", [False, True])
+@pytest.mark.parametrize("available", [False, True])
+def test_click_and_scheduled_check_share_one_manifest(settings, conn, monkeypatch, manual_first, available):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from emerit import net
+    from emerit.app.engine import AppEngine
+
+    moment = datetime(2026, 12, 4, 12, tzinfo=UTC)
+    engine = AppEngine(replace(settings, update_check=True, update_url=LATEST_URL), clock=lambda: moment)
+    server = _Server(_published() if available else {})
+    entered, joined, proceed = threading.Event(), threading.Event(), threading.Event()
+    events = []
+    engine.subscribe(lambda kind, data: events.append((kind, data)))
+
+    def open_manifest(request, timeout):
+        entered.set()
+        assert proceed.wait(10)
+        return server(request, timeout)
+
+    monkeypatch.setattr(net, "_default_opener", open_manifest)
+    try:
+        engine._register_jobs()
+        job = engine.scheduler.get("update")
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            if manual_first:
+                assert engine.request_update_check()
+            else:
+                scheduled = pool.submit(engine.scheduler.run_job, job)
+            try:
+                assert entered.wait(10)
+                pending = engine._manifest_in_flight.result
+                wait = pending.result
+
+                def wait_for_shared_result():
+                    joined.set()
+                    return wait(timeout=10)
+
+                monkeypatch.setattr(pending, "result", wait_for_shared_result)
+                if manual_first:
+                    scheduled = pool.submit(engine.scheduler.run_job, job)
+                else:
+                    assert engine.request_update_check()
+                assert joined.wait(10)
+            finally:
+                proceed.set()
+            assert scheduled.result(timeout=10) == ("ok" if available else "erreur")
+        engine._manual_update_thread.join(10)
+        assert ("manual_update_check", {"status": "ok" if available else "failed"}) in events
+        assert [data["version"] for kind, data in events if kind == "update"] == (["99.1.2"] if available else [])
+        assert server.requests == [LATEST_URL]
+        assert job.due_at == moment + (timedelta(days=1) if available else timedelta(hours=6))
+    finally:
+        proceed.set()
+        engine.stop()
 
 
 def test_manual_check_finishing_after_shutdown_does_not_announce_a_release(settings, conn, monkeypatch):
@@ -472,7 +539,7 @@ def test_old_ledger_keeps_its_later_error_when_the_clock_moves_back(conn):
     conn.commit()
     floor = timedelta(hours=6)
     moved_back = early + timedelta(hours=1)
-    assert update_checks.admit(conn, lambda: moved_back, floor, explicit_download=True)[1] is None
+    assert update_checks.admit(conn, lambda: moved_back, floor, on_demand=True)[1] is None
     update_checks.finish(conn, moved_back, success=True)
     state = update_checks.load(conn)
     assert (state.finished, state.status, state.succeeded) == (latest, "erreur", moved_back)

@@ -74,15 +74,15 @@ def load(conn: sqlite3.Connection) -> CheckState:
 
 
 def admit(
-    conn: sqlite3.Connection, clock: Callable[[], datetime], floor: timedelta, *, explicit_download: bool = False
+    conn: sqlite3.Connection, clock: Callable[[], datetime], floor: timedelta, *, on_demand: bool = False
 ) -> tuple[CheckState, timedelta | None]:
-    """Reserve the GET before releasing the writer. A crashed check still counts for the floor."""
+    """Reserve the GET. Explicit requests can run immediately and still count toward the automatic floor."""
     conn.execute("BEGIN IMMEDIATE")
     with conn:
         state = load(conn)
         now = clock()
         due = state.next_allowed(floor)
-        if not explicit_download and due is not None and now < due:
+        if not on_demand and due is not None and now < due:
             return state, due - now
         if state.started is None or now > state.started:
             repo.set_meta(conn, STARTED, _stamp(now))

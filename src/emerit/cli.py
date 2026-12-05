@@ -1624,7 +1624,7 @@ def cmd_update(settings: Settings, url: str | None, download: bool) -> int:
     conn = _open_database(settings)
     try:
         floor = NETWORK_FLOORS["update"]
-        _state, wait = update_checks.admit(conn, lambda: datetime.now(UTC), floor, explicit_download=download)
+        _state, wait = update_checks.admit(conn, lambda: datetime.now(UTC), floor, on_demand=download)
         if wait is not None:
             return _report_paced("update", floor, wait)
         client = _client(settings, conn)

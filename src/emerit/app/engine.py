@@ -25,6 +25,7 @@ import threading
 import time
 import weakref
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from concurrent.futures import Future
 from contextlib import AbstractContextManager, ExitStack, closing, contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
@@ -780,6 +781,12 @@ class _RankingDatedOwner:
     versions: tuple[Any, ...]
 
 
+@dataclass(slots=True)
+class _ManifestCheck:
+    result: Future[str]
+    completed: tuple[datetime, str] | None = None
+
+
 class AppEngine:
     @property
     def rules(self):
@@ -970,6 +977,8 @@ class AppEngine:
         self._update_completed: tuple[datetime, str] | None = None
         self._manual_update_lock = threading.Lock()
         self._manual_update_thread: threading.Thread | None = None
+        self._update_admission_lock = threading.Lock()
+        self._manifest_in_flight: _ManifestCheck | None = None
         # systèmes à enrichir d'abord (fiche ouverte sans le corps de ses stations au sol), une fois par session
         self._enrich_lock = threading.Lock()
         self._enrich_pass_lock = threading.Lock()
@@ -7270,8 +7279,6 @@ class AppEngine:
     def _manual_update_check(self) -> None:
         try:
             self._job_update(manual=True)
-        except JobDeferred as exc:
-            result = {"status": "recent", "next": self.clock() + exc.delay}
         except Exception as exc:  # noqa: BLE001 - report the failure without exposing the configured URL
             log.warning("Manual update check failed (%s)", type(exc).__name__)
             result = {"status": "failed"}
@@ -7284,38 +7291,53 @@ class AppEngine:
         """Lit le manifeste de mise à jour ; une version plus récente est annoncée, jamais installée seule. Une
         tentative courte (`UPDATE_TIMEOUT`), hors du verrou des tâches, la requête journalisée après coup : une page
         qui ne répond pas ne retient ni les autres tâches ni la fermeture d'Emerit (D218)."""
-        settings = self.settings
         if not manual:
             self._update_completed = None
-        with closing(db.connect(settings.db_path)) as conn:
-            state, wait = update_checks.admit(conn, self.clock, NETWORK_FLOORS["update"])
-            if not manual:
-                with self.scheduler._lock:
-                    job = next((entry for entry in self.scheduler.jobs if entry.name == "update"), None)
-                    if job is not None:
-                        self._restore_update_job(job, state)
-            if wait is not None:
-                if manual:
-                    self._sync_update_schedule(state)
-                raise JobDeferred(wait)
-
-            def log_transaction():
-                conn.execute("BEGIN IMMEDIATE")
-                return conn
-
-            client = self._client(conn, request_scope=log_transaction)
-            client.timeout = UPDATE_TIMEOUT
-            success = False
+        with closing(db.connect(self.settings.db_path)) as conn:
+            with self._update_admission_lock:
+                check = self._manifest_in_flight
+                owner = check is None
+                if check is None:
+                    state, wait = update_checks.admit(conn, self.clock, NETWORK_FLOORS["update"], on_demand=manual)
+                    if not manual:
+                        with self.scheduler._lock:
+                            job = next((entry for entry in self.scheduler.jobs if entry.name == "update"), None)
+                            if job is not None:
+                                self._restore_update_job(job, state)
+                    if wait is not None:
+                        raise JobDeferred(wait)
+                    check = self._manifest_in_flight = _ManifestCheck(Future())
             try:
-                release = update.check(settings, client)
-                success = True
+                if owner:
+                    try:
+                        check.result.set_result(self._read_update_manifest(conn, check, manual=manual))
+                    except BaseException as exc:
+                        check.result.set_exception(exc)
+                return check.result.result()
             finally:
-                finished = self.clock()
-                update_checks.finish(conn, finished, success=success)
-                if manual:
-                    self._sync_update_schedule(update_checks.load(conn))
-                else:
-                    self._update_completed = (finished, "ok" if success else "erreur")
+                if not manual:
+                    self._update_completed = check.completed
+                if owner:
+                    with self._update_admission_lock:
+                        self._manifest_in_flight = None
+
+    def _read_update_manifest(self, conn: sqlite3.Connection, check: _ManifestCheck, *, manual: bool) -> str:
+        def log_transaction():
+            conn.execute("BEGIN IMMEDIATE")
+            return conn
+
+        client = self._client(conn, request_scope=log_transaction)
+        client.timeout = UPDATE_TIMEOUT
+        success = False
+        try:
+            release = update.check(self.settings, client)
+            success = True
+        finally:
+            finished = self.clock()
+            update_checks.finish(conn, finished, success=success)
+            check.completed = (finished, "ok" if success else "erreur")
+            if manual:
+                self._sync_update_schedule(update_checks.load(conn))
         if self.stop_event.is_set():
             return ""
         self.available_update = release

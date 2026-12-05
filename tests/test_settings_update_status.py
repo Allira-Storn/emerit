@@ -169,13 +169,11 @@ def run_update_scenario(out: Path, *, language: str, width: int, dark: bool, ful
                 )
                 host.check_update_button.click()
                 assert not host.check_update_button.isEnabled() and not host.check_update_status.isHidden()
-                for status in ("failed", "recent", "ok"):
-                    qt.MainWindow._finish_update_check(host, {"status": status, "next": now})
+                for status in ("failed", "ok"):
+                    qt.MainWindow._finish_update_check(host, {"status": status})
                     assert host.check_update_button.isEnabled() and host.check_update_status.isHidden() == (
                         status == "ok"
                     )
-                    if status == "recent":
-                        assert i18n.interface().date_time(now.astimezone()) in host.check_update_status.text()
                 box.deleteLater()
                 states.extend(["four_isolated_causes", "combined_priority", "scheduled_without_success"])
                 cached = make_window(release)

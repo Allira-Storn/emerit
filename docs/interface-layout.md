@@ -315,8 +315,9 @@ the matching GitHub release, or to the project page for older manifests. The upd
 reveals the status and focuses section navigation when installation is absent.
 Removing a focused installation action returns focus to that navigation; an
 update callback otherwise leaves focus and the current screen alone. Opening
-the section adds no update request or presentation I/O. Scheduling, download
-verification, cancellation and shutdown keep their existing owners.
+the section adds no update request or presentation I/O. **Check for updates**
+reads the release manifest immediately or joins a check already in progress.
+The next automatic check uses the recorded result.
 
 About presents three translated blocks: presentation and privacy, licence and
 independence, then data sources and components. An announced release adds its

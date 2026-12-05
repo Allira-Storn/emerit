@@ -15421,10 +15421,6 @@ msgstr "Check for updates"
 msgid "Recherche de mises à jour en cours…"
 msgstr "Checking for updates…"
 
-#: src/emerit/app/settings_qt.py:1236
-msgid "Une vérification a déjà été tentée. Prochaine vérification possible le {0}."
-msgstr "Emerit recently tried to check for updates. You can try again from {0}."
-
 #: src/emerit/app/settings_qt.py:1238
 msgid "Impossible de vérifier les mises à jour. Vérifie ta connexion."
 msgstr "Could not check for updates. Check your connection."
