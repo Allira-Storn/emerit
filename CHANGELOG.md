@@ -5,6 +5,8 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-05
+
 ### Added
 
 - Check for updates from Settings › Application, including when automatic checks are disabled.
