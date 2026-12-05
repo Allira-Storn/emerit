@@ -11,7 +11,6 @@ import json
 import subprocess
 import sys
 import threading
-import time
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -205,25 +204,30 @@ def test_the_engine_checks_daily_unless_the_check_is_off(settings: Settings) -> 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell installer handoff")
 def test_hidden_helper_runs_a_harmless_installer_after_the_old_process_exits(tmp_path, monkeypatch):
-    marker = tmp_path / "handoff.complete"
+    import _winapi
+    from uuid import uuid4
+
+    name = "Local\\emerit-handoff-" + uuid4().hex
     script = tmp_path / "update check.py"
-    script.write_text(f"from pathlib import Path\nPath({str(marker)!r}).touch()\n", encoding="utf-8")
+    # EVENT_MODIFY_STATE is all the child needs to signal the waiting test.
+    script.write_text(f"import _winapi\n_winapi.SetEvent(_winapi.OpenEventW(2, False, {name!r}))\n", encoding="utf-8")
     pythonw = Path(sys.executable).with_name("pythonw.exe")
     monkeypatch.setattr(update, "INSTALLER_SWITCHES", (f'"{script}"'.replace("'", "''"),))
-    with subprocess.Popen(
-        [sys.executable, "-c", "import sys; sys.stdin.buffer.read(1)"],
-        stdin=subprocess.PIPE,
-        creationflags=subprocess.CREATE_NO_WINDOW,
-    ) as old_app:
-        try:
-            update.launch_installer(pythonw, old_app.pid)
-            assert not marker.exists() and old_app.poll() is None
-        finally:
-            old_app.communicate(input=b"x", timeout=15)
-    deadline = time.monotonic() + 15
-    while not marker.is_file() and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert marker.is_file()
+    launched = _winapi.CreateEventW(0, True, False, name)
+    try:
+        with subprocess.Popen(
+            [sys.executable, "-c", "import sys; sys.stdin.buffer.read(1)"],
+            stdin=subprocess.PIPE,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        ) as old_app:
+            try:
+                update.launch_installer(pythonw, old_app.pid)
+                assert _winapi.WaitForSingleObject(launched, 0) == _winapi.WAIT_TIMEOUT and old_app.poll() is None
+            finally:
+                old_app.communicate(input=b"x", timeout=15)
+        assert _winapi.WaitForSingleObject(launched, 15_000) == _winapi.WAIT_OBJECT_0
+    finally:
+        _winapi.CloseHandle(launched)
 
 
 @pytest.mark.parametrize("automatic", [False, True])
