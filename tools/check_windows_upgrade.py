@@ -56,7 +56,7 @@ def run(args: argparse.Namespace) -> None:
     if sys.platform != "win32" or os.environ.get("EMERIT_RUNNER_ENVIRONMENT") != "github-hosted":
         raise RuntimeError("The installer rehearsal requires a disposable GitHub-hosted Windows runner.")
     sys.path.insert(0, str(args.previous_src.resolve()))
-    from emerit import __version__, config, update
+    from emerit import __version__, config, seed, update
     from emerit.storage import db, repo, schema
 
     if __version__ != args.previous:
@@ -66,7 +66,12 @@ def run(args: argparse.Namespace) -> None:
     for path in (settings.data_dir, settings.journal_dir):
         if not path.resolve().is_relative_to(sandbox) or path.resolve() == sandbox:
             raise ValueError("The rehearsal needs isolated journals and data under the runner's temp folder.")
-    preferences = {"ui:welcomed": args.previous, "ui:language": "en", "ui:journal_dir": str(settings.journal_dir)}
+    preferences = {
+        "ui:welcomed": args.previous,
+        "ui:language": "en",
+        "ui:journal_dir": str(settings.journal_dir),
+        seed.DECLINED_META_KEY: "2020-01-01T00:00:00Z",
+    }
     if args.phase == "prepare":
         verify_setup(args.folder, args.previous)
         if settings.db_path.exists():

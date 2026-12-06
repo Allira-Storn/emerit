@@ -68,7 +68,10 @@ function Wait-InstalledWindow([string]$Version, [int]$OldPid = 0) {
         }
         Start-Sleep -Milliseconds 250
     }
-    throw "The window for Emerit $Version did not start in its installation and take ownership of the synthetic profile."
+    $running = @(Get-Process -Name Emerit -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $executable })
+    $titles = @($running | ForEach-Object { "$($_.Id) '$($_.MainWindowTitle)'" }) -join ', '
+    $hasHeartbeat = Test-Path -LiteralPath $heartbeat
+    throw "Emerit $Version did not open its main window. Installed processes: [$titles]. Synthetic profile heartbeat: $hasHeartbeat."
 }
 
 function Close-InstalledWindow($Window) {

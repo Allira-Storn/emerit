@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from emerit import __version__, config, update
+from emerit import __version__, config, seed, update
 from emerit.storage import db, repo
 from tools.check_windows_upgrade import ReleaseFiles, run, verify_setup
 
@@ -87,6 +87,7 @@ def test_rehearsal_reads_back_the_same_profile_and_reports_a_lost_preference(can
         folder=previous,
     )
     run(args)
+    assert not seed.offer_wanted(data_dir / "emerit.sqlite3")
     args.phase = "check"
     run(args)
     with closing(db.connect(data_dir / "emerit.sqlite3")) as conn:
