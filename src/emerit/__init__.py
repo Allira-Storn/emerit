@@ -7,6 +7,6 @@ Everything runs on the player's machine: game journals are read, never written; 
 Spansh and Ardent; nothing personal leaves the machine except what the player explicitly shares.
 """
 
-__version__ = "1.0.5"
+__version__ = "1.1.0"
 PROJECT_URL = "https://allira.space/emerit"
 SOURCE_URL = "https://github.com/Allira-Storn/emerit"

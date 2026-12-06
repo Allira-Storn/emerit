@@ -5,6 +5,8 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-06
+
 ### Added
 
 - Follow a destination from its ranking row. Destinations and Here show the saved estimate before departure and let you stop tracking. Selecting another destination offers to replace the tracked trip. Mining sessions can compare the estimate with a later sale when the journals identify the trip, ship, site, method and buyer.
