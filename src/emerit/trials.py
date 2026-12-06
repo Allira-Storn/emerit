@@ -44,17 +44,19 @@ from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from fractions import Fraction
+from functools import cache
 from itertools import zip_longest
 from statistics import median
 from typing import Any, Protocol
 
-from emerit import mining_attribution, pledge, terms
+from emerit import i18n, mining_attribution, outings, pledge, terms
 from emerit.catalog import (
     DROP_SITE_CLASSES,
     RES_SIGNAL_CLASSES,
     classify_signal,
     commodity_symbol,
     mining_tool_signature,
+    ship_name,
 )
 from emerit.config import Settings
 from emerit.i18n import N_, Lang
@@ -63,7 +65,15 @@ from emerit.powerplay import activity_for, canonical_power, cycle_id, iso_utc, p
 from emerit.prospect_aggregate import MAX_EVENTS, ProspectAggregate
 from emerit.prospect_aggregate import from_json as prospect_aggregate_from_json
 from emerit.prospect_event import interpret as interpret_prospect
-from emerit.rules import CONVERSION_EPSILON, GameRules, RhinoRules, merits_before_advantage, merits_with_advantage
+from emerit.rules import (
+    CONVERSION_EPSILON,
+    METHOD_LABELS,
+    GameRules,
+    RhinoRules,
+    load_rules,
+    merits_before_advantage,
+    merits_with_advantage,
+)
 from emerit.storage import repo
 
 # Derivation revisions for persisted aggregates:
@@ -4196,7 +4206,12 @@ def _meta_cargo(conn: sqlite3.Connection, key: str) -> dict[str, int]:
 
 
 def prediction_ledger(
-    conn: sqlite3.Connection, address: int | None = None, *, limit: int = 10, since: str | None = None
+    conn: sqlite3.Connection,
+    address: int | None = None,
+    *,
+    limit: int = 10,
+    since: str | None = None,
+    rules: GameRules | None = None,
 ) -> list[dict[str, Any]]:
     """Measured loops; prediction comparison is unavailable without a trusted publication timeline.
 
@@ -4210,7 +4225,8 @@ def prediction_ledger(
         params.append(since)
     params.append(limit if limit > 0 else -1)
     rows = conn.execute(
-        "SELECT s.session_id, s.system_address, s.star_system, s.started_at, s.body_name, s.tons, s.duration_s,"
+        "SELECT s.session_id, s.system_address, s.star_system, s.started_at, s.ended_at, s.ship,"
+        " s.tools,s.vehicle,s.body_name,s.tons,s.duration_s,"
         " MAX(v.loop_s) AS loop_s, SUM(v.merits) AS merits FROM mining_sessions s"
         " JOIN sales v ON v.session_id = s.session_id"
         f" WHERE v.merits IS NOT NULL AND v.loop_s >= 60{where} GROUP BY s.session_id"
@@ -4218,8 +4234,21 @@ def prediction_ledger(
         params,
     ).fetchall()
     out: list[dict[str, Any]] = []
+    owner = outings.owner(conn) if rows and repo.get_meta(conn, outings.PREFIX + "exists") else None
+
+    @cache
+    def origins():
+        return mining_attribution.single_origin_sales(
+            conn, lambda s: s["session_id"], lambda origin: origin is not None
+        )
+
+    if owner and rules is None:
+        rules = load_rules()
     for row in rows:
         measured = round(float(row["merits"]) / (float(row["loop_s"]) / 3600.0), 1)
+        comparison = outings.match(conn, row, owner, origins, rules) if owner else {}
+        if comparison.get("prediction_status") == "tracked_outing" and comparison["predicted_per_hour"] > 0:
+            comparison["ratio"] = measured / comparison["predicted_per_hour"]
         out.append(
             {
                 "session_id": row["session_id"],
@@ -4239,9 +4268,36 @@ def prediction_ledger(
                 "predicted_at": None,
                 "ratio": None,
                 "prediction_status": "timeline_unconfirmed",
+                **comparison,
             }
         )
     return out
+
+
+def tracked_prediction(row: Mapping[str, Any], lang: Lang) -> tuple[str, str] | None:
+    if row.get("prediction_status") not in {"tracked_outing", "changed_outing"}:
+        return None
+    predicted = lang.tr(N_("{0}/h prévus le {1}")).format(
+        lang.num(row["predicted_per_hour"]),
+        lang.date_time(parse_timestamp(row["predicted_at"]).astimezone(), year=True),
+    )
+    if row["prediction_status"] == "changed_outing":
+
+        def fact(prefix: str) -> str:
+            return " · ".join(
+                (
+                    ship_name(row[f"{prefix}_ship"]) or "?",
+                    row[f"{prefix}_site"],
+                    lang.tr(METHOD_LABELS.get(row[f"{prefix}_method"], "?")),
+                    row.get(f"{prefix}_station") or "?",
+                )
+            )
+
+        changes = lang.tr(N_("Prévu · {0}. Observé · {1}.")).format(fact("planned"), fact("actual"))
+        if row.get("different_hull"):
+            changes += " " + lang.tr(N_("Autre exemplaire du vaisseau."))
+        return predicted, changes
+    return predicted, lang.pct(row.get("ratio"), digits=0) if row.get("ratio") is not None else "-"
 
 
 def render_ledger(rows: list[dict[str, Any]]) -> list[str]:
@@ -4249,6 +4305,13 @@ def render_ledger(rows: list[dict[str, Any]]) -> list[str]:
     lines: list[str] = []
     for row in rows:
         where = row.get("body_name") or row.get("star_system") or "?"
+        comparison = tracked_prediction(row, i18n.interface())
+        if comparison:
+            lines.append(
+                f"{fmt_stamp(row['started_at'])} {where} · {comparison[0]} · "
+                f"{row['measured_per_hour']}/h · {comparison[1]}"
+            )
+            continue
         lines.append(
             N_("{0} {1} : prédiction indisponible, mesuré {2}/h ({3} mérites en {4})")
             .format(

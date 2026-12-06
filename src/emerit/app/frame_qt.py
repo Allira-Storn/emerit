@@ -205,6 +205,15 @@ class ContextBar(QFrame):
         self.actions_menu = QMenu(self.actions_button)
         self.actions_button.setMenu(self.actions_menu)
         row.addWidget(self.actions_button)
+        self.split = QToolButton()
+        self.split.setText(tr("Côte à côte"))
+        self.split.setToolTip(
+            tr("Choisis un onglet à afficher à droite, ou fais-le glisser vers un côté de la fenêtre.")
+        )
+        self.split.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.split.setMenu(QMenu(self.split))
+        self.split.setAutoRaise(True)
+        row.addWidget(self.split)
         row.addStretch(1)
         self.left = left
         flow.addWidget(left, 1)
@@ -239,7 +248,7 @@ class ContextBar(QFrame):
 
     def _fit_control_height(self) -> None:
         height = self.tick.sizeHint().height()
-        for widget in (self.tick, self.merits, self.actions_button, self.search):
+        for widget in (self.tick, self.merits, self.actions_button, self.split, self.search):
             widget.setFixedHeight(height)
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt API

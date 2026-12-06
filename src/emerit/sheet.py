@@ -529,7 +529,7 @@ def build(
         "hidden_buyers": hidden,
         "res_counts": _res_counts(conn, visits[0]) if visits else None,
         "verdict": _verdict(row, visits, rules) if rules is not None and visits else None,
-        "ledger": trials.prediction_ledger(conn, address, limit=5),
+        "ledger": trials.prediction_ledger(conn, address, limit=5, rules=rules),
         "donations": trials.list_donations(conn, address),
     }
 
@@ -6127,6 +6127,8 @@ def _sale_row(row: dict[str, Any], *, lang: Lang | None = None, terms_code: str 
 
 def _ledger_row(row: dict[str, Any], system_name: str, *, lang: Lang | None = None) -> list[str]:
     predicted, ratio = ("Indisponible" if lang is None else lang.tr(N_("Indisponible"))), "-"
+    if comparison := trials.tracked_prediction(row, lang or i18n.interface()):
+        predicted, ratio = comparison
     measured = (
         f"{fmt_merits(row['measured_per_hour'])} ({row['merits']} mérites en {trials.fmt_duration(row['loop_s'])})"
         if lang is None
@@ -6532,11 +6534,10 @@ def _trials_section(
             if lang is None
             else lang.tr(N_("Prédictions contre réalité, une ligne par boucle mesurée :"))
         )
-        section.note(
-            N_("Comparaison indisponible : chronologie des prédictions non confirmée.")
-            if lang is None
-            else lang.tr(N_("Comparaison indisponible : chronologie des prédictions non confirmée."))
-        )
+        note = N_("Comparaison indisponible : chronologie des prédictions non confirmée.")
+        if any(row.get("prediction_status") in {"tracked_outing", "changed_outing"} for row in ledger):
+            note = N_("Les prévisions datent du choix de la sortie dans l’écran Destinations.")
+        section.note(note if lang is None else lang.tr(note))
         section.table(
             Table(
                 (

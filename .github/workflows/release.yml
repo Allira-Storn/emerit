@@ -6,9 +6,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing version tag to build and publish
+        description: Existing version tag to build and verify
         required: true
         type: string
+      publish:
+        description: Publish verified files to GitHub Releases
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,6 +43,8 @@ jobs:
           ref: ${{ github.sha }}
           path: build-tools
           sparse-checkout: |
+            tools/check_windows_upgrade.ps1
+            tools/check_windows_upgrade.py
             tools/package_windows.py
             tools/release.py
           sparse-checkout-cone-mode: false
@@ -75,6 +81,14 @@ jobs:
           python -X utf8 tools/release.py --notes $env:RELEASE_TAG | Set-Content -LiteralPath "dist/release-$version/notes.md" -Encoding utf8
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "folder=source/dist/release-$version" >> $env:GITHUB_OUTPUT
+      - name: Verify the installed upgrade and automatic relaunch
+        shell: pwsh
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EMERIT_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          ./build-tools/tools/check_windows_upgrade.ps1 -Source source -Downloads "${{ steps.package.outputs.folder }}" -Tag $env:RELEASE_TAG
       - uses: actions/upload-artifact@v7
         with:
           name: windows-release
@@ -84,6 +98,7 @@ jobs:
           compression-level: 0
 
   publish:
+    if: github.event_name == 'push' || inputs.publish
     needs: build
     runs-on: ubuntu-latest
     permissions:

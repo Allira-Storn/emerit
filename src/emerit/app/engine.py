@@ -57,6 +57,7 @@ from emerit import (
     mineral_search_reader,
     mining_loops,
     mining_presence,
+    outings,
     profile,
     rank_prose,
     ranking_admission,
@@ -73,6 +74,7 @@ from emerit import (
     ship_role_reader,
     ship_roles,
     startup_preferences,
+    strategy_follow,
     terms,
     trials,
     update,
@@ -83,6 +85,7 @@ from emerit import markets as markets_engine
 from emerit import score as scoring
 from emerit import strategy as strategy_engine
 from emerit.app import (
+    destination_inspection,
     faction_preview,
     first_launch,
     interface_language,
@@ -974,6 +977,7 @@ class AppEngine:
         self._powerplay_lock = threading.Lock()
         self._powerplay_interest: int | None = None
         self.available_update: update.Release | None = None  # la version publiée plus récente que celle-ci (D170)
+        self.update_history: update_checks.CheckState | None = None
         self._update_completed: tuple[datetime, str] | None = None
         self._manual_update_lock = threading.Lock()
         self._manual_update_thread: threading.Thread | None = None
@@ -995,6 +999,7 @@ class AppEngine:
         self._retention_ok = True
         self._initial_import_active = False
         self.background_writes = background_writes
+        self.outing_revision = 0
         self._writes = _WindowWrites(settings.db_path, self._write_failed, self._write_done)
         self._status_watcher: StatusWatcher | None = None  # `Status.json`, lu pour la facette « Au sol » (D215)
         # le guidage au sol (D220) : l'itinéraire (méta `ground:route`, lue à la première demande), tes dernières
@@ -1938,7 +1943,8 @@ class AppEngine:
             completed = {name: repo.collection_result(conn, name) for name in repo.COMMUNITY_COLLECTIONS}
             archive_schedule = repo.get_meta(conn, "job:history:local_schedule")
             archive_zone_request = archive_zones.requested_check(repo.get_meta(conn, archive_zones.REQUEST_KEY))
-            update_state = update_checks.load(conn) if settings.update_check and settings.update_url else None
+            self.update_history = update_checks.load(conn)
+            update_state = self.update_history if settings.update_check and settings.update_url else None
             sites_stale = repo.get_meta(conn, SITES_META_KEY) != sources_signature()
             factions_missing = self._galaxy_dump().is_file() and not repo.get_meta(conn, FACTIONS_IMPORT_META_KEY)
             if repo.get_meta(conn, POWERPLAY_GENERAL_META_KEY) is None:
@@ -1949,6 +1955,8 @@ class AppEngine:
             self._discord_orphan_marker = repo.get_meta(conn, "job:discord:unfinished") or None
             discord_interrupted = self._discord_orphan_marker is not None
             self._discord_orphan_not_before = self.clock() + NETWORK_FLOORS["discord"] if discord_interrupted else None
+        if self.update_history.finished:
+            self._emit("update_history", {})
         add = self.scheduler.add
         add(Job("role_context", N_("paramètres des vaisseaux"), self._job_role_context), run_at_start=True)
         add(Job("rescan", "relecture des journaux", self._job_rescan))
@@ -2231,6 +2239,74 @@ class AppEngine:
     def _write_failed(self, label: str, exc: BaseException) -> None:
         self.write_failure = {"label": label, "error": str(exc), "at": iso_utc(self.clock())}
         self._emit("write_error", {"label": label, "error": str(exc)})
+
+    def follow_outing(self, plan: dict | None, expected_owner: str | None) -> None:
+        at = plan["selected"] if plan else iso_utc(self.clock())
+
+        def save(conn: sqlite3.Connection) -> dict | None:
+            identity = outings.owner(conn)
+            if not identity or identity != expected_owner:
+                raise Refusal(N_("Emerit doit d’abord identifier ton commandant dans les journaux du jeu."))
+            ship = plan.get("ship_key") if plan else None
+            if ship and (len(ship) != 4 or f"{ship[0]}:{ship[1]}" != identity):
+                raise Refusal(N_("Le profil de vaisseau a changé. Sélectionne à nouveau la sortie."))
+            return outings.select(conn, identity, plan, at)
+
+        def settled(handle: _WriteHandle) -> None:
+            if handle.committed:
+                self.outing_revision += 1
+                self._emit(
+                    "tracked_outing",
+                    {
+                        "owner": expected_owner,
+                        "revision": self.outing_revision,
+                        "plan": handle.receipt,
+                        "name": plan["name"] if plan else None,
+                    },
+                )
+            else:
+                reason = (
+                    i18n.reason(handle.error)
+                    if isinstance(handle.error, Refusal)
+                    else tr("Impossible d’enregistrer le suivi.")
+                )
+                self._emit("outing_error", {"owner": expected_owner, "reason": reason})
+
+        self._write(N_("Sortie suivie"), save, on_settled=settled)
+
+    def follow_instruction(
+        self, card, expected_owner: str | None, action: str = "", faction: str | None = None
+    ) -> None:
+        now = self.clock()
+        plan = (
+            None
+            if card is None
+            else {
+                "at": iso_utc(now),
+                "until": strategy_follow.deadline(card, now),
+                "kind": card["kind"],
+                "margin": card.get("bgs_tick_margin"),
+                "cycle": cycle_id(now),
+                "name": card["name"],
+                "address": card["address"],
+                "action": action,
+                "faction": faction if card["kind"] == "bgs" else None,
+                "power": self.power,
+                "owner_power": card.get("power"),
+            }
+        )
+
+        def save(conn):
+            identity = outings.owner(conn)
+            if not identity or identity != expected_owner:
+                raise ValueError(tr("Emerit doit d’abord identifier ton commandant dans les journaux du jeu."))
+            strategy_follow.save(conn, plan, identity)
+
+        self._write(N_("Consigne suivie"), save, lambda: self._emit("strategy_instruction", {}))
+
+    def instruction_progress(self):
+        with closing(self._read()) as conn, repo.fleet_read_snapshot(conn):
+            return strategy_follow.progress(conn, self.rules, self.clock())
 
     def _write_done(self) -> None:
         """Une écriture de la fenêtre est validée : l'erreur d'écriture, s'il y en avait une, est résolue."""
@@ -4967,6 +5043,68 @@ class AppEngine:
         finally:
             stack.close()
 
+    def inspect_destinations(self, systems, filters, *, local_request=None):
+        if not 1 <= len(systems) <= 3:
+            raise ValueError("Select one to three systems")
+        context = self.ranking_prose()
+        if local_request is not None:
+            try:
+                with terms.using(context.terms_code):
+                    data = self._local_ranking.inspect(
+                        local_request, systems, filters, self.clock(), self.rules, context
+                    )
+                    missing = [row for row in data["rows"] if "absent" in row]
+                    if missing:
+                        conn = self._read()
+                        try:
+                            for row in missing:
+                                row["absent"] = destination_inspection.absence_evidence(
+                                    conn, row["address"], row["name"], self.rules, context.lang, context.terms_code
+                                )
+                        finally:
+                            conn.close()
+                return data if self._local_ranking.is_request_current(local_request) else None
+            except (ValueError, sqlite3.Error, repo.CandidateWriteError):
+                return None
+        dated_owner = []
+        try:
+            acquired = self._ranking_acquire("destinations", prose=context, _dated_owner=dated_owner)
+        except (RankingReadBusy, ValueError, sqlite3.Error):
+            return None
+        if acquired is None:
+            return None
+        stack, current, decision, epoch, publication = acquired
+        try:
+            if decision.state not in ("current", "dated"):
+                return None
+            conn = current.reader.connection
+            reference = (
+                candidate_engine._reference_position(conn, self.reference_system)
+                if decision.state == "current"
+                else None
+            )
+            with terms.using(context.terms_code):
+                rows = destination_inspection.inspect(
+                    conn,
+                    current.head.run_id,
+                    systems,
+                    filters,
+                    self.clock(),
+                    self.rules,
+                    context.lang,
+                    context.terms_code,
+                    reference,
+                )
+            final = self._ranking_destinations_finish(current, decision, epoch, publication, dated_owner[0])
+            if final.state != decision.state or rows is None:
+                return None
+            return {"rows": rows, "at": final.snapshot_at}
+        except (ValueError, sqlite3.Error, repo.CandidateWriteError):
+            log.warning("Could not inspect selected destinations", exc_info=True)
+            return None
+        finally:
+            stack.close()
+
     def historical_candidates_page(
         self,
         spec: Any,
@@ -7335,9 +7473,12 @@ class AppEngine:
         finally:
             finished = self.clock()
             update_checks.finish(conn, finished, success=success)
+            self.update_history = update_checks.load(conn)
+            if not self.stop_event.is_set():
+                self._emit("update_history", {})
             check.completed = (finished, "ok" if success else "erreur")
             if manual:
-                self._sync_update_schedule(update_checks.load(conn))
+                self._sync_update_schedule(self.update_history)
         if self.stop_event.is_set():
             return ""
         self.available_update = release
@@ -7936,6 +8077,10 @@ class AppEngine:
             return data
         try:
             conn.execute("SAVEPOINT context_snapshot")
+            data["outing_revision"] = self.outing_revision
+            data["tracking_owner"] = outings.owner(conn)
+            plan = outings.current(conn, identity=data["tracking_owner"]) if data["tracking_owner"] else None
+            data["active_outing"] = plan
             system = data["system"]
             if system is not None and system["address"] is not None:
                 row = conn.execute(
@@ -7948,6 +8093,9 @@ class AppEngine:
                     if row[2]:  # l'état connu de la base : celui que l'écran Ici évalue
                         system["state"], system["owner"] = str(row[2]), canonical_power(row[1])
                 system["target"] = repo.target_systems(conn).get(system["address"])
+                data["outing"] = (
+                    plan if plan and system["address"] in {plan["address"], plan["extraction_address"]} else None
+                )
                 focus = repo.system_focus(conn, system["address"], data["focus_day"])
                 system["focused"] = bool(
                     focus is not None

@@ -22,6 +22,7 @@ from emerit import i18n
 from emerit.app import session_configuration, settings_view
 from emerit.app.fit import WrapLabel
 from emerit.app.startup_preferences_qt import StartupPreferencesBar
+from emerit.app.tab_workspace import exposed
 
 
 class SessionConfigurationMixin:
@@ -125,7 +126,7 @@ class SessionConfigurationMixin:
             return bool(
                 page is not None
                 and self.isVisible()
-                and self.tabs.currentWidget() is page
+                and exposed(self.tabs, page)
                 and page.isVisible()
                 and page.section == "advanced"
             )

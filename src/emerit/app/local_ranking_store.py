@@ -19,7 +19,7 @@ from typing import Any
 from uuid import uuid4
 
 from emerit import candidates, local_ranking_scope
-from emerit.app import views
+from emerit.app import destination_inspection, views
 from emerit.storage import repo
 
 
@@ -77,6 +77,7 @@ CREATE TABLE candidates (
  reasons TEXT NOT NULL, checklist TEXT NOT NULL, evidence TEXT NOT NULL
 );
 CREATE INDEX local_candidates_run ON candidates (run_id, rank);
+CREATE INDEX local_candidates_system ON candidates (system_address, run_id);
 CREATE TABLE systems (system_address INTEGER PRIMARY KEY, x REAL, y REAL, z REAL);
 COMMIT;
 """
@@ -143,6 +144,31 @@ class LocalResult:
             conn = self._reader()
             try:
                 return views.candidate_choices(conn)
+            finally:
+                conn.close()
+
+    def inspect(self, systems, filters, now, rules, context):
+        with self._lock:
+            if self._closed or self._closing:
+                raise LocalStoreRefused("Local result is closed")
+            if self._max_frame_bytes * len(systems) > self._limits.page_input_bytes:
+                raise LocalResourceLimit("Selected local rows exceed the page input limit")
+            conn = self._reader()
+            try:
+                run = repo.latest_candidate_run(conn)
+                rows = destination_inspection.inspect(
+                    conn,
+                    run["run_id"],
+                    systems,
+                    filters,
+                    now,
+                    rules,
+                    context.lang,
+                    context.terms_code,
+                    self._center,
+                    local=True,
+                )
+                return {"rows": rows, "at": run["generated_at"]}
             finally:
                 conn.close()
 

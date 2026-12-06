@@ -1459,7 +1459,9 @@ class FirstLaunchDialog(QDialog):
         self.ready_buttons["here"].setText(tr("Ouvrir l'écran Ici"))
         self.ready_buttons["destinations"].setText(tr("Voir où gagner des mérites"))
         self.ready_buttons["discord"].setText(tr("Configurer Discord"))
-        self.ready_destinations.setText(present.screen("candidates")[0])
+        self.ready_destinations.setText(
+            tr("L’écran Destinations ouvre la première recommandation disponible ou indique où en est le calcul.")
+        )
         self.ready_discord.setText(present.screen("settings")[0] + " / " + tr("Discord"))
         self.activity_choices.relabel(self._rules)
         self.data_label.setText(tr("Données"))

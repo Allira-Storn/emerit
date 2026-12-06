@@ -86,6 +86,26 @@ def test_closing_the_ready_state_keeps_the_commit_and_opens_here(saved_dialog, a
     assert len(writes) == 1 and not dialog.isVisible()
 
 
+def test_first_destination_uses_the_visible_recommendation_only_when_ready(monkeypatch):
+    from types import SimpleNamespace
+
+    row = {"system_address": 101, "system_name": "Synthetic port"}
+    host = SimpleNamespace(
+        engine=SimpleNamespace(power=""), _ranking_display_state="current", _table_error=None, visible_rows=[row]
+    )
+    monkeypatch.setattr(qt.present, "_ranked_activity", lambda candidate: candidate is row)
+    assert qt.MainWindow._first_destination(host) == ("profile", None)
+    host.engine.power = "Test"
+    assert qt.MainWindow._first_destination(host) == ("open", row)
+    host._ranking_display_state = "historical"
+    assert qt.MainWindow._first_destination(host) == ("collection", None)
+    host._ranking_display_state, host.visible_rows = "current", []
+    assert qt.MainWindow._first_destination(host) == ("collection", None)
+    host._empty_inputs = {"total": 3, "filtered": 0}
+    host.clear_button = SimpleNamespace(isEnabled=lambda: True)
+    assert qt.MainWindow._first_destination(host) == ("filters", None)
+
+
 def test_ready_replaces_the_form_without_a_sixth_page_and_tabs_only_through_actions(saved_dialog, application):
     session, dialog, writes = saved_dialog
     assert dialog.stack.count() == 5 and dialog.stack.currentIndex() == dialog.SEED

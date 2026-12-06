@@ -3,10 +3,11 @@
 import sqlite3
 import threading
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
-from emerit import candidates, local_ranking_scope
+from emerit import candidates, i18n, local_ranking_scope
 from emerit.app import local_ranking_owner, local_ranking_store, views
 from emerit.storage import repo
 from tests.test_candidates import NOW, _ago, _system
@@ -66,6 +67,16 @@ def test_local_pages_use_readonly_private_database_and_keep_global_head(conn, tm
         assert all("candidate_id" not in row and "run_id" not in row for row in page["rows"])
         assert [row["system_address"] for row in page["rows"]] == [1, 2]
         assert page["total"] == 2
+        comparison = local.inspect(
+            ((2, "Synthetic 2"), (3, "Synthetic 3")),
+            views.CandidateFilter(),
+            NOW,
+            None,
+            SimpleNamespace(lang=i18n.lang("fr"), terms_code="fr"),
+        )
+        inside, outside = comparison["rows"]
+        assert inside["distance"] and "absent" not in inside
+        assert outside == {"name": "Synthetic 3", "address": 3, "absent": ""}
         with pytest.raises(local_ranking_store.LocalStoreRefused, match="page"):
             local.page(views.CandidateFilter(), (("system", False),), 11, now=NOW)
         assert tuple(conn.execute("SELECT run_id, power, mode FROM candidate_runs").fetchone()) == before

@@ -38,10 +38,12 @@ from PySide6.QtWidgets import QAbstractButton, QApplication, QMenu, QToolButton,
 
 from emerit.app import frame_view, navigation, pins, present, system_menu, theme
 from emerit.app.fit import FLOW_SHRINK, lower_ceiling
+from emerit.app.tab_workspace import pages
 from emerit.i18n import N_, Nn_, ntr, tr
 
 if TYPE_CHECKING:
     from emerit.app.qt import MainWindow
+    from emerit.app.system_sheet import SystemSheet
 
 PIN_WORDS = N_("Épingler")
 PINNED_WORDS = N_("Épinglée")
@@ -423,7 +425,7 @@ class PinChip(QAbstractButton):
             self._over_close = over
             self.update()
         held = bool(event.buttons() & Qt.MouseButton.LeftButton)
-        if held and self._press is not None and not self.last:
+        if held and self._press is not None:
             moved = (pos - self._press).manhattanLength() >= QApplication.startDragDistance()
             if not self._dragging and moved:
                 self._dragging = True
@@ -506,6 +508,8 @@ class PinStrip(QWidget):
     copy_requested = Signal(object)
     unpin_requested = Signal(object)
     moved = Signal(object, int)  # Captured entry, insertion slot before the move.
+    dragged = Signal(object, QPoint)
+    dropped = Signal(object, QPoint)
     menu_requested = Signal(object, QPoint)
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -728,17 +732,21 @@ class PinStrip(QWidget):
             return len(pinned), pinned[-1].geometry().right() + 1 + CHIP_GAP // 2
         return 0, EDGE
 
-    def _drag_to(self, _chip: PinChip, global_pos: QPoint) -> None:
+    def _drag_to(self, chip: PinChip, global_pos: QPoint) -> None:
         """Une pastille tirée : le repère de la place où elle se poserait."""
-        _index, self._marker = self.drop_slot(self.mapFromGlobal(global_pos).x())
+        pos = self.mapFromGlobal(global_pos)
+        self._marker = self.drop_slot(pos.x())[1] if not chip.last and self.rect().contains(pos) else None
+        self.dragged.emit(chip.context(), global_pos)
         self.update()
 
     def _drop(self, chip: PinChip, global_pos: QPoint) -> None:
         """Une pastille lâchée : sa nouvelle place, que la fenêtre retient."""
-        index, _marker = self.drop_slot(self.mapFromGlobal(global_pos).x())
+        pos = self.mapFromGlobal(global_pos)
         self._marker = None
         self.update()
-        self.moved.emit(chip.context(), index)
+        if not chip.last and self.rect().contains(pos):
+            self.moved.emit(chip.context(), self.drop_slot(pos.x())[0])
+        self.dropped.emit(chip.context(), global_pos)
 
 
 class PinnedSheets(QObject):
@@ -766,9 +774,16 @@ class PinnedSheets(QObject):
 
     def shown(self) -> int | None:
         """Le système de la fiche consultée quand elle est à l'écran, None sinon (un écran de la barre)."""
-        sheet = self.main.consulted
-        if self.main.tabs.currentWidget() is sheet and sheet.followed is not None:
+        sheet = self.main.tabs.currentWidget()
+        if sheet in self.main.sheets and getattr(sheet, "key", None) != "here" and sheet.followed is not None:
             return int(sheet.followed[0])
+        return None
+
+    def displayed_sheet(self, address: int) -> SystemSheet | None:
+        """Find the consulted tab in either pane without opening its system again."""
+        for sheet in pages(self.main.tabs):
+            if sheet in self.main.sheets and sheet.key != "here" and sheet.followed and sheet.followed[0] == address:
+                return sheet
         return None
 
     def _entry(self, pin: pins.Pin, *, last: bool) -> ChipEntry:
@@ -929,7 +944,9 @@ class PinnedSheets(QObject):
         entry = self.model.entry(int(address))
         if entry is None:
             return
-        if self.shown() == entry.address:
+        sheet = self.displayed_sheet(entry.address)
+        if sheet is not None:
+            self.main.tabs.setCurrentWidget(sheet)
             self.main.nav.show_sheet(entry.address)
             return
         # Pin.name historically also stores the address when no name was known.

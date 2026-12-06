@@ -5,6 +5,19 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Follow a destination from its ranking row. Destinations and Here show the saved estimate before departure and let you stop tracking. Selecting another destination offers to replace the tracked trip. Mining sessions can compare the estimate with a later sale when the journals identify the trip, ship, site, method and buyer.
+- Drag a screen or system tab to either side of the main window to read two full pages together. The **Side by side** menu also works with the keyboard. Each system sheet keeps its own facet.
+- Searching for an absent system in Destinations can show active filters, documented pads and what is known about platinum hotspots and buyers.
+- Follow a Strategy instruction until the Powerplay or BGS tick. The private follow-up shows personal work and the observed change in the system separately.
+- First launch now offers a direct route to a ranked destination, profile setup or collection status. Settings shows the dates of the last successful and failed update checks.
+
+### Changed
+
+- Opening a system's mining advice now looks up historical prices by market and commodity, speeding up the first actionable recommendation.
+- The Windows release workflow checks an in-place upgrade from the previous stable installer, including relaunch and preference retention, before publishing.
+
 ## [1.0.5] - 2026-12-05
 
 ### Fixed

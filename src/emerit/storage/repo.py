@@ -2608,8 +2608,9 @@ def market_price_between(
     avant `until` et encore confirmé après `since` ; None sans relevé. De quoi dire, après une boucle de minage, si la
     station principale aurait payé autant ce qu'une autre escale a vendu (`mining_loops`)."""
     row = conn.execute(
-        "SELECT sell_price FROM market_observations WHERE market_id = ? AND commodity = ? AND observed_at <= ?"
-        " AND last_confirmed_at >= ? AND sell_price IS NOT NULL AND sell_price > 0 ORDER BY observed_at DESC LIMIT 1",
+        "SELECT sell_price FROM market_observations INDEXED BY ix_market_observations_latest"
+        " WHERE market_id = ? AND commodity = ? AND observed_at <= ? AND last_confirmed_at >= ? AND sell_price > 0"
+        " ORDER BY observed_at DESC, obs_id DESC LIMIT 1",
         (market_id, commodity, until, since),
     ).fetchone()
     return int(row[0]) if row is not None else None

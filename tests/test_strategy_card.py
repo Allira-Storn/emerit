@@ -506,7 +506,7 @@ def test_a_preview_menu_expires_when_its_source_changes_and_changes_back(monkeyp
     source = _bound_card()
     widget = CardWidget(source, stale_hours=24)
     copied = []
-    page = SimpleNamespace(cards_of=lambda _address: [widget.card], target_kind=lambda _address: None)
+    page = SimpleNamespace(cards_of=lambda _address: [widget.card], target_kind=lambda _address: None, view={})
     page.main = SimpleNamespace(
         strategy_page=page, engine=SimpleNamespace(squadron=lambda: {}), _copy_name=copied.append
     )

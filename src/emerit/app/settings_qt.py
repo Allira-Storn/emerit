@@ -80,10 +80,11 @@ from emerit.app.settings_view import (
     auto_kept,
 )
 from emerit.app.startup_preferences_qt import StartupPreferencesBar
+from emerit.app.tab_workspace import exposed
 from emerit.i18n import N_, ntr, tr
 from emerit.powerplay import iso_utc, parse_timestamp
 from emerit.rules import squadron_periods
-from emerit.storage import usage
+from emerit.storage import update_checks, usage
 
 FACTION_FIELD_MIN = 160
 WEBHOOK_REQUESTS = count(1)
@@ -128,6 +129,25 @@ def _choices(options: tuple[tuple[str, Any], ...]) -> QComboBox:
     for text, value in options:
         combo.addItem(tr(text), value)
     return combo
+
+
+def show_update_history(label: QLabel, state: update_checks.CheckState | None) -> None:
+    lang = i18n.interface()
+    lines = []
+    if state and state.succeeded:
+        lines.append(
+            lang.tr(N_("Dernière vérification réussie le {0}.")).format(
+                lang.date_time(state.succeeded.astimezone(), year=True)
+            )
+        )
+    if state and state.failed:
+        lines.append(
+            lang.tr(N_("Dernière tentative en échec le {0}.")).format(
+                lang.date_time(state.failed.astimezone(), year=True)
+            )
+        )
+    label.setText("\n".join(lines))
+    label.setVisible(bool(lines))
 
 
 class PowersButton(QToolButton):
@@ -601,13 +621,7 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         if due is None or (not due and not scope):
             return
         page = getattr(self, "settings_page", None)
-        if (
-            page is None
-            or self.tabs.currentWidget() is not page
-            or not self.isVisible()
-            or self.isMinimized()
-            or self.quitting
-        ):
+        if page is None or not exposed(self.tabs, page) or not self.isVisible() or self.isMinimized() or self.quitting:
             return
         index = self.discord_channels.currentIndex()
         bot = share.KINDS[index] if page.section == "discord" and 0 <= index < len(share.KINDS) else None
@@ -633,7 +647,7 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
             or self.quitting
             or page is None
             or not self.isVisible()
-            or self.tabs.currentWidget() is not page
+            or not exposed(self.tabs, page)
             or not page.isVisible()
             or page.section != "data"
         ):
@@ -796,7 +810,7 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
             or self._database_file_size_stopping
             or self.quitting
             or not self.isVisible()
-            or self.tabs.currentWidget() is not self.settings_page
+            or not exposed(self.tabs, self.settings_page)
             or not self.settings_page.isVisible()
             or self.settings_page.section != "data"
         ):
@@ -873,7 +887,7 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
             or self._recognised_commander_stopping
             or self.quitting
             or not self.isVisible()
-            or self.tabs.currentWidget() is not self.settings_page
+            or not exposed(self.tabs, self.settings_page)
             or not self.settings_page.isVisible()
             or self.settings_page.section != "profile"
         ):
@@ -1079,7 +1093,7 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
             # The D367 context does not include an independently changed engine data path.
             health["starter_data"] = self._received_starter_data(health.get("starter_data"))
         page = getattr(self, "settings_page", None)
-        if page is None or not self.isVisible() or self.tabs.currentWidget() is not page or page.section != "data":
+        if page is None or not self.isVisible() or not exposed(self.tabs, page) or page.section != "data":
             return
         if hasattr(self, "starter_data_labels"):
             for name, text in frame_view.starter_data_view(health).items():
@@ -1231,6 +1245,10 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         self.update_label.setOpenExternalLinks(True)
         self.update_label.setTextFormat(Qt.TextFormat.RichText)
         layout.addWidget(self.update_label)
+        self.update_history_label = QLabel()
+        self.update_history_label.setWordWrap(True)
+        layout.addWidget(self.update_history_label)
+        show_update_history(self.update_history_label, getattr(self.engine, "update_history", None))
         self.check_update_status = QLabel()
         self.check_update_status.setWordWrap(True)
         self.check_update_status.hide()
@@ -1273,7 +1291,7 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         project_link = tr("Page du projet : <a href='{0}'>{0}</a>.").format(html.escape(PROJECT_URL))
         if not version:
             self.update_label.setText(
-                tr("Emerit {0} est à jour (vérifié aujourd'hui).").format(__version__) + "<br>" + project_link
+                tr("Emerit {0} était à jour lors de la vérification.").format(__version__) + "<br>" + project_link
             )
             self.update_button.setEnabled(False)
             self.update_button.setVisible(False)

@@ -13,6 +13,7 @@ from typing import Any
 
 from emerit import activities, i18n, msg, terms
 from emerit.app import navigation
+from emerit.app.tab_workspace import exposed
 from emerit.applied_rules import ActivityTargetRule
 from emerit.i18n import N_
 
@@ -177,7 +178,7 @@ class RulesDocumentMixin:
             and token.interest == self._rules_interest
             and token.interest[1]
             and self._rules_context_valid(token.context)
-            and self.tabs.currentWidget() is self.rules_page
+            and exposed(self.tabs, self.rules_page)
             and self.rules_page.isVisible()
             and self.isVisible()
         )
@@ -261,7 +262,7 @@ class RulesDocumentMixin:
                 and interest == self._rules_interest
                 and interest[1]
                 and self._rules_context_valid(context)
-                and self.tabs.currentWidget() is self.rules_page
+                and exposed(self.tabs, self.rules_page)
                 and self.rules_page.isVisible()
                 and self.isVisible()
             )
@@ -329,7 +330,7 @@ class RulesDocumentMixin:
             not hidden
             and not self._rules_stopping
             and not self.quitting
-            and self.tabs.currentWidget() is self.rules_page
+            and exposed(self.tabs, self.rules_page)
             and self.rules_page.isVisible()
             and self.isVisible()
         )
@@ -468,7 +469,7 @@ class RulesDocumentMixin:
                 and self._rules_interest[1]
                 and not self._rules_stopping
                 and not self.quitting
-                and self.tabs.currentWidget() is self.rules_page
+                and exposed(self.tabs, self.rules_page)
                 and self.rules_page.isVisible()
                 and self.isVisible()
                 and self._rules_context_valid(context)
@@ -625,7 +626,7 @@ class RulesDocumentMixin:
         self._follow_glossary_link()
 
     def _show_rules_page(self, origin: navigation.Location) -> None:
-        if self.tabs.currentWidget() is not self.rules_page:
+        if not exposed(self.tabs, self.rules_page):
             navigation.push(self.history, origin)
             self._navigating = True
             try:
@@ -662,7 +663,7 @@ class RulesDocumentMixin:
                 and received is self._rules_received
                 and received is self._rules_outline_received
                 and self._rules_context_valid(received.request.context)
-                and self.tabs.currentWidget() is self.rules_page
+                and exposed(self.tabs, self.rules_page)
                 and self.rules_page.isVisible()
                 and self.isVisible()
                 and activities.is_rules_document_view(received.document)

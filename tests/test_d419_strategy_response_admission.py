@@ -57,6 +57,7 @@ def page(monkeypatch, *, stamp=STAMP_A):
         info=Text(),
         current_table=lambda: None,
         refresh_activity=lambda: None,
+        refresh_instruction=lambda: None,
         _show_perimeter=lambda _view: None,
         _show_age=lambda: None,
         _show_summaries=lambda _view: None,

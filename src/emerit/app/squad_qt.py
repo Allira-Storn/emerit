@@ -60,6 +60,7 @@ from emerit.app.strategy_qt import (
     open_report_preview,
     personal_report_context,
 )
+from emerit.app.tab_workspace import exposed
 from emerit.i18n import N_, Nn_, tr
 from emerit.powerplay import parse_timestamp
 
@@ -595,11 +596,7 @@ class SquadPage(QWidget):
             return
         if self._recap_context != self._current_recap_context():
             self.invalidate_missions()
-            if (
-                self.main.tabs.currentWidget() is self
-                and self.current_tab() != "sessions"
-                and not self.main.isMinimized()
-            ):
+            if exposed(self.main.tabs, self) and self.current_tab() != "sessions" and not self.main.isMinimized():
                 self.refresh_if_stale()
             return
         value = result[3]

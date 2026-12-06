@@ -112,6 +112,7 @@ from emerit.app.fit import (
 )
 from emerit.app.jobs import RoleRetryPending
 from emerit.app.markets_qt import MarketsPanel
+from emerit.app.tab_workspace import exposed
 from emerit.i18n import N_, ntr, tr
 from emerit.msg import say
 from emerit.rules import PENALTY_LEVELS
@@ -238,7 +239,7 @@ def _defer_window_read(sheet: SystemSheet, component: str) -> bool:
     if due is None:
         return False
     if getattr(sheet.main, "_sheet_reads_suspended", False) or (
-        component in due and sheet.main.tabs.currentWidget() is not sheet
+        component in due and not exposed(sheet.main.tabs, sheet)
     ):
         due.add(component)
         return True
@@ -920,7 +921,8 @@ class SystemSheet(QWidget):
         l'écran, et le retrouve quand la fenêtre repasse le seuil (`_here_wide_state`, `_here_narrow_state`)."""
         splitter = self.here_splitter
         ground_route = self.facet() == "ground" and self.ground_panel.route_toggle.isChecked()
-        wide = self.main.width() >= HERE_STACK_WIDTH and not (ground_route and self.main.width() <= NO_LOSS_WIDTH)
+        width = self.width() if getattr(getattr(self.main, "tabs", None), "split_active", False) else self.main.width()
+        wide = width >= HERE_STACK_WIDTH and not (ground_route and width <= NO_LOSS_WIDTH)
         wanted = Qt.Orientation.Horizontal if wide else Qt.Orientation.Vertical
         if splitter.orientation() == wanted:
             return
@@ -968,6 +970,20 @@ class SystemSheet(QWidget):
         """Tu tires le séparateur E | documents : en fenêtre étroite, ta hauteur remplace celle du contenu."""
         if self.here_splitter.orientation() == Qt.Orientation.Vertical:
             self._here_narrow_moved = True
+
+    def show_outing(self, plan: dict | None, *, on_site: bool = True, message: str = "") -> None:
+        self.outing_label.setVisible(bool(plan))
+        self.outing_end.setVisible(bool(plan))
+        if plan:
+            facts = [
+                *plan["summary"][:2],
+                *(v for v in (plan.get("site"), plan.get("station")) if isinstance(v, str) and v),
+            ]
+            heading = tr("Sortie suivie · {0}") if on_site else tr("Sortie suivie · rejoindre {0}")
+            self.outing_label.setText(
+                "\n".join(filter(None, (heading.format(plan["name"]), " · ".join(facts), message)))
+            )
+            self.outing_label.setToolTip(present._local_moment(plan["selected"]) + "\n" + "\n".join(plan["summary"]))
 
     def _build_here_header(self, layout: QVBoxLayout) -> None:
         """Build the shared system header with name, copy control, status, pin, target and sharing actions. Add
@@ -1049,6 +1065,21 @@ class SystemSheet(QWidget):
         second.addWidget(self.here_consulted)
         second.addWidget(self.here_back)
         layout.addLayout(second)
+        if self.follow_current:
+            self.welcome_power = QPushButton(tr("Choisir ma puissance"))
+            self.welcome_power.clicked.connect(lambda: self.main.show_settings("profile"))
+            self.welcome_power.hide()
+            layout.addWidget(self.welcome_power)
+        self.outing_label = QLabel()
+        self.outing_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.outing_label.setWordWrap(True)
+        self.outing_end = QPushButton(tr("Terminer le suivi"))
+        self.outing_end.clicked.connect(lambda: self.main._request_outing(None))
+        outing_bar = QHBoxLayout()
+        outing_bar.addWidget(self.outing_label, 1)
+        outing_bar.addWidget(self.outing_end)
+        layout.addLayout(outing_bar)
+        self.show_outing(None)
         self.evaluation_age = QLabel("")
         self.evaluation_age.setWordWrap(True)
         self.evaluation_age.setVisible(False)
@@ -1514,7 +1545,7 @@ class SystemSheet(QWidget):
         key = self._here_key_for(self.guide_address if target_address is None else target_address)
         now = time.monotonic()
         if not force and key == self._here_key and self._here_projection_key == self._cache_active_key:
-            if self.main.tabs.currentWidget() is not self:
+            if not exposed(self.main.tabs, self):
                 return  # fiche cachée : l'encadré périmé attend qu'elle revienne à l'écran
             stale_due = self._here_stale and now - self._here_stale_at >= HERE_AFTER_JOURNALS
             if not stale_due and now - self._here_at <= squad_qt.REFRESH_SECONDS:
@@ -1559,7 +1590,7 @@ class SystemSheet(QWidget):
             if target_address is not None and self._here_recap_target() != target_address:
                 return
             if key != self._here_key_for(address):
-                if self.main.tabs.currentWidget() is self:
+                if exposed(self.main.tabs, self):
                     self.refresh_here(recap_only=True, target_address=target_address)
                 return
             if track_eligibility:
@@ -1683,7 +1714,7 @@ class SystemSheet(QWidget):
         if (
             self._powerplay_stopping
             or self._loading is not None
-            or self.main.tabs.currentWidget() is not self
+            or not exposed(self.main.tabs, self)
             or self.facet() != "powerplay"
             or self.powerplay_panel.focus_box._decisions_suspended
             or not self._powerplay_evidence_current()
@@ -1941,7 +1972,7 @@ class SystemSheet(QWidget):
             and watched in (todo.viewport(), getattr(self, "here_docs_holder", None))
             and watched.isVisible()
             and not watched.visibleRegion().isEmpty()
-            and self.main.tabs.currentWidget() is self
+            and exposed(self.main.tabs, self)
             and self.facet() == "todo"
         ):
             capture = self._powerplay_preload_arm
@@ -1955,7 +1986,7 @@ class SystemSheet(QWidget):
             and watched in (todo.viewport(), getattr(self, "here_docs_holder", None))
             and watched.isVisible()
             and not watched.visibleRegion().isEmpty()
-            and self.main.tabs.currentWidget() is self
+            and exposed(self.main.tabs, self)
             and self.facet() == "todo"
         ):
             capture = self._markets_preload_arm
@@ -2037,7 +2068,7 @@ class SystemSheet(QWidget):
             return
         if (
             not self.isVisible()
-            or self.main.tabs.currentWidget() is not self
+            or not exposed(self.main.tabs, self)
             or self.facet() != "todo"
             or getattr(self.main, "_sheet_reads_suspended", False)
             or not todo.viewport().isVisible()
@@ -2058,7 +2089,7 @@ class SystemSheet(QWidget):
             or self._guide_stale
             or not self._cache_commands_current
             or self._markets_preload_attempted != capture
-            or self.main.tabs.currentWidget() is not self
+            or not exposed(self.main.tabs, self)
             or self.facet() != "todo"
             or self.main.quitting
             or capture[:3]
@@ -2135,7 +2166,7 @@ class SystemSheet(QWidget):
                 or len(packet) != 8
                 or packet[0] != self._markets_preload_epoch
                 or self.facet() != "todo"
-                or self.main.tabs.currentWidget() is not self
+                or not exposed(self.main.tabs, self)
                 or self._loading is not None
                 or self.main.quitting
                 or capture[:3]
@@ -2251,7 +2282,7 @@ class SystemSheet(QWidget):
             and not self.main._market_strict_verification_required
             and not getattr(self.main, "quitting", False)
             and self.isVisible()
-            and self.main.tabs.currentWidget() is self
+            and exposed(self.main.tabs, self)
             and self.facet() == "todo"
             and self._loading is None
             and self._local_basket_showing
@@ -2550,7 +2581,11 @@ class SystemSheet(QWidget):
 
     def _trace_visit(self) -> navigation_trace.Visit | None:
         visit = getattr(self.main, "_navigation_visit", None)
-        if visit is None or visit.screen != ("guide" if self.follow_current else "consulted"):
+        if (
+            visit is None
+            or visit.screen != ("guide" if self.follow_current else "consulted")
+            or self.main.tabs.currentWidget() is not self
+        ):
             return None
         return visit
 
@@ -2564,7 +2599,7 @@ class SystemSheet(QWidget):
         visit = self._trace_visit()
         if visit is None or visit.facet not in {"todo", "mining", "powerplay", "markets", "rules"}:
             return
-        if self.main.tabs.currentWidget() is not self or self.facet() != visit.facet:
+        if not exposed(self.main.tabs, self) or self.facet() != visit.facet:
             return
         if visit.facet == "markets":
             self.markets_panel.trace_content(visit, watched)
@@ -2978,7 +3013,7 @@ class SystemSheet(QWidget):
         if (
             not received.presented
             or self.facet() != "powerplay"
-            or self.main.tabs.currentWidget() is not self
+            or not exposed(self.main.tabs, self)
             or self._physical_target()[0] != key.address
             or key != self._powerplay_cache_key()
             or value.get("scope_revision") != self.main._powerplay_scope_revision
@@ -3058,13 +3093,13 @@ class SystemSheet(QWidget):
             self._powerplay_shown_identity = None
             self._powerplay_shown_html = ""
             self._powerplay_global_notice.hide()
-            if self.facet() == "powerplay" and self.main.tabs.currentWidget() is self:
+            if self.facet() == "powerplay" and exposed(self.main.tabs, self):
                 self.powerplay_panel.show_waiting("")
                 self._powerplay_personal_dirty = False
             else:
                 self._powerplay_personal_dirty = True
             return
-        if self.facet() != "powerplay" or self.main.tabs.currentWidget() is not self:
+        if self.facet() != "powerplay" or not exposed(self.main.tabs, self):
             self._powerplay_personal_dirty = True
             return
         labels = {
@@ -3184,7 +3219,7 @@ class SystemSheet(QWidget):
                 and hasattr(self, "powerplay_panel")
                 and not getattr(self, "_powerplay_stopping", False)
                 and self.isVisible()
-                and self.main.tabs.currentWidget() is self
+                and exposed(self.main.tabs, self)
                 and self.facet() == "powerplay"
             ):
                 pending = self._powerplay_invalidation_wake is not None
@@ -3199,7 +3234,7 @@ class SystemSheet(QWidget):
                             and not self._powerplay_stopping
                             and self._loading is None
                             and self.isVisible()
-                            and self.main.tabs.currentWidget() is self
+                            and exposed(self.main.tabs, self)
                             and self.facet() == "powerplay"
                             and capture == (self._document_navigation, self._physical_target()[0])
                         ):
@@ -3774,7 +3809,7 @@ class SystemSheet(QWidget):
             self.powerplay_panel.focus_box.fold.setChecked(bool(extra.get("powerplay_days_open")))
             self.here_focus_box.fold.setChecked(bool(extra.get("here_days_open")))
             plan.apply()
-            if self.main.tabs.currentWidget() is self:
+            if exposed(self.main.tabs, self):
                 focus = self.facet_bar if state.focus_role == "facet_bar" else texts.get(state.focus_role)
                 if state.focus_role == "observed_basket_selector":
                     focus = self._local_basket_combo or self.facet_bar
@@ -3936,7 +3971,7 @@ class SystemSheet(QWidget):
             self._here_stale = recap.dirty or bool(recap.value.get("failed"))
         elif recap is not None and recap.value["period"] == context[1]:
             SystemSheet._show_here_pending(self)
-            if self.main.tabs.currentWidget() is self:
+            if exposed(self.main.tabs, self):
                 self.refresh_here(recap_only=True, target_address=key.address)
         else:
             self._show_recap({"empty": tr("en attente d'un bilan local")})
@@ -3979,7 +4014,7 @@ class SystemSheet(QWidget):
             self.facet_bar.setFocus(Qt.FocusReason.OtherFocusReason)
         else:
             self.main.open_system(address, name, facet="ground", allow_enrichment=False, ground_body=body)
-            self.main.consulted.facet_bar.setFocus(Qt.FocusReason.OtherFocusReason)
+            self.main.tabs.currentWidget().facet_bar.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _guide_target(self) -> tuple[int, str | None] | None:
         """Capture a request's place on the UI thread, rather than resolving it later in the worker."""
@@ -4362,7 +4397,7 @@ class SystemSheet(QWidget):
             self._loading is not None
             or self._history_guide_preview is not None
             or self._physical_guide_failed
-            or self.main.tabs.currentWidget() is not self
+            or not exposed(self.main.tabs, self)
             or self.facet() != "measures"
         ):
             return
@@ -4499,7 +4534,7 @@ class SystemSheet(QWidget):
                 or (cache is not None and cache.source_revision(address, "guide") != context[6])
                 or not self.engine.ranking_epoch_matches(context[7])
                 or self.facet() != "mining"
-                or self.main.tabs.currentWidget() is not self
+                or not exposed(self.main.tabs, self)
                 or QApplication.focusWidget() is not shown
                 or shown.document() is not document
                 or shown.textCursor().charFormat().anchorHref() != context[0]
@@ -4518,7 +4553,7 @@ class SystemSheet(QWidget):
         def reveal() -> None:
             if (
                 links is self._activity_rule_links
-                and self.main.tabs.currentWidget() is self
+                and exposed(self.main.tabs, self)
                 and self.facet() == "todo"
                 and shown.hasFocus()
                 and shown.document() is document
@@ -4734,7 +4769,7 @@ class SystemSheet(QWidget):
                     shown.setFocus(Qt.FocusReason.OtherFocusReason)
                 elif (
                     self.isVisible()
-                    and self.main.tabs.currentWidget() is self
+                    and exposed(self.main.tabs, self)
                     and self.window().isActiveWindow()
                     and self.facet_bar.isVisible()
                     and self.facet_bar.isEnabled()
@@ -4803,7 +4838,7 @@ class SystemSheet(QWidget):
             receipt = links.actions.get(href) if links else None
             if (
                 receipt is not None
-                and self.main.tabs.currentWidget() is self
+                and exposed(self.main.tabs, self)
                 and self.facet() == "todo"
                 and shown is self.facet_texts["todo"]
                 and self.activity_rule_current(receipt)
@@ -4820,7 +4855,7 @@ class SystemSheet(QWidget):
             key = links.readings.get(href) if links else None
             if (
                 key in self.activity_selector.pages
-                and self.main.tabs.currentWidget() is self
+                and exposed(self.main.tabs, self)
                 and self.facet() == "todo"
                 and shown is self.facet_texts["todo"]
                 and self._activity_rules_current()
@@ -4990,13 +5025,13 @@ class SystemSheet(QWidget):
         self._trace_content()
         if retained is not None and retained is self._cache_guide_pending and retained[2] == self._guide_seq:
             self._follow_retained_guide(address)
-        if self.facet() == "todo" and self.main.tabs.currentWidget() is self:
+        if self.facet() == "todo" and exposed(self.main.tabs, self):
             self._ask_dashboard(opening_advice=True)
 
     def _follow_retained_guide(self, address: int | None) -> None:
         """A tab awaiting this guide may share its worker without changing the reply's owner."""
         reader, visit = self._retained_guide_read, self._trace_visit()
-        if reader is None or visit is None or visit.address != address or self.main.tabs.currentWidget() is not self:
+        if reader is None or visit is None or visit.address != address or not exposed(self.main.tabs, self):
             return
         needs_guide = visit.facet == "mining" or (
             visit.facet in ("todo", "rules") and not self._guide_requested_without_history
@@ -5028,7 +5063,7 @@ class SystemSheet(QWidget):
             self.ground_panel.revoke_form_identity(address)
         if address is not None and address == self._physical_target()[0]:
             self.ground_panel.mark_stale(revoke_form=False)
-            if self.facet() == "ground" and self.main.tabs.currentWidget() is self:
+            if self.facet() == "ground" and exposed(self.main.tabs, self):
                 if defer_read:
                     self.ground_panel.defer_stale_read()
                 else:
@@ -5072,7 +5107,7 @@ class SystemSheet(QWidget):
 
         def wake() -> None:
             self._cache_context_wake_pending = False
-            if self._guide_stale and self.main.tabs.currentWidget() is self:
+            if self._guide_stale and exposed(self.main.tabs, self):
                 self.refresh_guide()
 
         QTimer.singleShot(0, self, wake)
@@ -5094,7 +5129,7 @@ class SystemSheet(QWidget):
         self._guide_seq += 1
         self._guide_stale = True
         self._retire_mining_quotes(expired=True)
-        if self.main.tabs.currentWidget() is self and self._guide_target() is not None:
+        if exposed(self.main.tabs, self) and self._guide_target() is not None:
             self._show_market_waiting(tr("Choix de marché enregistré · calcul local en cours…"))
             self.here_tasks.show_waiting(tr("Calcul avant le choix de marché · actualisation en cours…"))
         address, _name = self._physical_target()
@@ -5106,7 +5141,7 @@ class SystemSheet(QWidget):
                 {"sections": [{"cards": detail.get("cards") or []}]}, facts["stamp"]
             )
             detail = {**detail, "cards": cleaned["sections"][0]["cards"]}
-            if self.facet() == "powerplay" and self.main.tabs.currentWidget() is self:
+            if self.facet() == "powerplay" and exposed(self.main.tabs, self):
                 self._render_powerplay(address, detail)
         self._guide_event()
 
@@ -5125,7 +5160,7 @@ class SystemSheet(QWidget):
             self._advance_powerplay_request()
             self._powerplay_pending = None
         self._dashboard_due = True
-        if self.main.tabs.currentWidget() is self:
+        if exposed(self.main.tabs, self):
             self._ask_dashboard()
 
     def dashboard_changed(self) -> None:
@@ -5145,7 +5180,7 @@ class SystemSheet(QWidget):
         if invalidate:
             self.invalidate_cache(address, sections=("guide", "powerplay"), invalidate_shared=shared)
         if address == self.guide_address and self._loading is None and self._documents:
-            if self.main.tabs.currentWidget() is self:
+            if exposed(self.main.tabs, self):
                 self._refresh_local_consignes(self._independent_strategy_view())
                 if invalidate and self.facet() in ("todo", "rules"):
                     revision = self.main.sheet_cache.source_revision(address, "guide")
@@ -5161,7 +5196,7 @@ class SystemSheet(QWidget):
         if (
             self._guide_origin_stopping
             or self.main.quitting
-            or self.main.tabs.currentWidget() is not self
+            or not exposed(self.main.tabs, self)
             or self.facet() not in ("todo", "rules")
             or self._loading is not None
             or navigation != self._document_navigation
@@ -5334,7 +5369,7 @@ class SystemSheet(QWidget):
         self._powerplay_requested_at.clear()
         self._advance_powerplay_request()
         self._powerplay_pending = None
-        if self.facet() == "powerplay" and self.main.tabs.currentWidget() is self:
+        if self.facet() == "powerplay" and exposed(self.main.tabs, self):
             self._show_powerplay()
 
     def _remote_mining_address(self) -> int | None:
@@ -5412,7 +5447,7 @@ class SystemSheet(QWidget):
             self._mining_check = None
             if (
                 cancel.is_set()
-                or self.main.tabs.currentWidget() is not self
+                or not exposed(self.main.tabs, self)
                 or self.facet() != "mining"
                 or self._trace_visit() is not visit
                 or self._document_navigation != navigation
@@ -5496,7 +5531,7 @@ class SystemSheet(QWidget):
         Guide/navigation changes also repaint cached facts for the current live context. Passive polls
         avoid that repaint. Pending requests keep their identity rather than restarting at every poll.
         """
-        if self._powerplay_stopping or self.main.tabs.currentWidget() is not self:
+        if self._powerplay_stopping or not exposed(self.main.tabs, self):
             return
         if _defer_window_read(self, "powerplay"):
             return
@@ -5656,7 +5691,7 @@ class SystemSheet(QWidget):
                         def retry_visible() -> None:
                             if (
                                 self._powerplay_stopping
-                                or self.main.tabs.currentWidget() is not self
+                                or not exposed(self.main.tabs, self)
                                 or self.facet() != "powerplay"
                                 or self._physical_target()[0] != address
                                 or self._document_navigation != navigation
@@ -5704,13 +5739,9 @@ class SystemSheet(QWidget):
                     and self._powerplay_details.get(address) is independent
                 ):
                     self._powerplay_personal = {"address": address, "context": effective_context, "photo": photo}
-                    if self.facet() == "powerplay" and self.main.tabs.currentWidget() is self:
+                    if self.facet() == "powerplay" and exposed(self.main.tabs, self):
                         self._render_powerplay(address, independent)
-                elif (
-                    self._powerplay_personal_notice
-                    and self.facet() == "powerplay"
-                    and self.main.tabs.currentWidget() is self
-                ):
+                elif self._powerplay_personal_notice and self.facet() == "powerplay" and exposed(self.main.tabs, self):
                     self._render_powerplay(address, independent)
                 check_mining()
 
@@ -5771,7 +5802,7 @@ class SystemSheet(QWidget):
                 if address not in self._powerplay_details:
                     self._powerplay_value_revisions[address] = failure_revision
                 self._cache_store_powerplay(address)
-            visible = self.facet() == "powerplay" and self.main.tabs.currentWidget() is self
+            visible = self.facet() == "powerplay" and exposed(self.main.tabs, self)
             if visible and self._loading is None and self._powerplay_previous and self._powerplay_shown == address:
                 self._show_previous_powerplay("failed", failed)
             elif visible and self._loading is None and self._powerplay_shown != self._physical_target()[0]:
@@ -5805,11 +5836,7 @@ class SystemSheet(QWidget):
         self._powerplay_value_revisions[address] = data.get("cache_source_revision")
         self._powerplay_prose_key = prose_key if detail is not None else None
         self._cache_store_powerplay(address)
-        if (
-            address == self._physical_target()[0]
-            and self.facet() == "powerplay"
-            and self.main.tabs.currentWidget() is self
-        ):
+        if address == self._physical_target()[0] and self.facet() == "powerplay" and exposed(self.main.tabs, self):
             self._render_powerplay(address, data.get("detail"), verified=True)
         self._sync_busy()
         return True
@@ -5852,7 +5879,7 @@ class SystemSheet(QWidget):
             return
         self._powerplay_personal = None
         self._powerplay_personal_notice = False
-        if hasattr(self, "powerplay_panel") and self.facet() == "powerplay" and self.main.tabs.currentWidget() is self:
+        if hasattr(self, "powerplay_panel") and self.facet() == "powerplay" and exposed(self.main.tabs, self):
             if self._powerplay_previous:
                 address = self._physical_target()[0]
                 pending = self._powerplay_pending == address and address is not None
@@ -6134,10 +6161,10 @@ class SystemSheet(QWidget):
         self._retire_mining_quotes(expired=True)
         if pending[1] != self._guide_origin_intent():
             self._guide_origin_retry_intent = None
-            if self.main.tabs.currentWidget() is self:
+            if exposed(self.main.tabs, self):
                 self.refresh_guide()
             return True
-        if self.main.tabs.currentWidget() is not self:
+        if not exposed(self.main.tabs, self):
             self._guide_origin_retry_intent = None
             return True
         if not self.main._market_strict_verification_required:
@@ -6197,7 +6224,7 @@ class SystemSheet(QWidget):
             self._guide_origin_retry_intent = None
             self._guide_stale = True
             self._retire_mining_quotes(expired=True)
-            if self.main.tabs.currentWidget() is self:
+            if exposed(self.main.tabs, self):
                 self.refresh_guide()
             return
         if newest_market_read and market_received:
@@ -6237,10 +6264,10 @@ class SystemSheet(QWidget):
             self._guide_origin_retry_intent = None
             self._guide_stale = True
             self._retire_mining_quotes(expired=True)
-            if self.main.tabs.currentWidget() is self:
+            if exposed(self.main.tabs, self):
                 self.refresh_guide()
             return
-        if self.main.tabs.currentWidget() is not self:
+        if not exposed(self.main.tabs, self):
             self._guide_origin_retry_intent = None
             self._guide_stale = True
             self._retire_mining_quotes(expired=True)
@@ -6346,7 +6373,7 @@ class SystemSheet(QWidget):
             self.facet() == "markets"
             and not market_unavailable
             and self._needs_first_guide(address)
-            and (self.main.tabs.currentWidget() is self or (not self.follow_current and self.main._navigating))
+            and (exposed(self.main.tabs, self) or (not self.follow_current and self.main._navigating))
         ):
             self._show_markets()
         self._guide_seq += 1
@@ -6502,7 +6529,7 @@ class SystemSheet(QWidget):
         calcul pour une fiche que tu ne regardes pas, ni pour une fiche consultée sans système)."""
         if not key_is_here(self) and self.followed is None:
             return
-        if self.main.tabs.currentWidget() is self:
+        if exposed(self.main.tabs, self):
             self.refresh_guide()
         else:
             self._guide_stale = True
@@ -6512,7 +6539,7 @@ class SystemSheet(QWidget):
         """A delayed fleet notice can arrive after a replacement guide has already started."""
         if (
             self._cache_guide_pending is None
-            or self.main.tabs.currentWidget() is not self
+            or not exposed(self.main.tabs, self)
             or self._guide_stale
             or self._role_retry_waiting
             or self._guide_origin_pending is not None
@@ -6529,7 +6556,7 @@ class SystemSheet(QWidget):
 
     def role_receipt_needed(self) -> bool:
         """Wake a visible waiting owner, not every guide after an unchanged book."""
-        if self.main.tabs.currentWidget() is not self or self._guide_target() is None:
+        if not exposed(self.main.tabs, self) or self._guide_target() is None:
             return False
         if getattr(self, "_role_retry_waiting", False):
             return True
@@ -6574,7 +6601,7 @@ class SystemSheet(QWidget):
             and not self.engine.stop_event.is_set()
             and navigation == self._document_navigation
             and seq == self._guide_seq
-            and self.main.tabs.currentWidget() is self
+            and exposed(self.main.tabs, self)
         ):
             self._guide_event()
 
@@ -6979,7 +7006,7 @@ class SystemSheet(QWidget):
             and self._needs_first_guide(target[0])
             and not self._guide_origin_stopping
             and not self.main.quitting
-            and self.main.tabs.currentWidget() is self
+            and exposed(self.main.tabs, self)
         ):
             self._guide_event()
 
@@ -7440,7 +7467,7 @@ class SystemSheet(QWidget):
                 self._document_navigation,
                 reuse_confirmed=cached and self._cache_commands_current,
             )
-        if previous_address != self.guide_address and self.main.tabs.currentWidget() is self:
+        if previous_address != self.guide_address and exposed(self.main.tabs, self):
             self.main._sync_powerplay_interest()
         self._market_refresh_local = False
         self._show_consulted()
@@ -7677,7 +7704,7 @@ class SystemSheet(QWidget):
             if (
                 self._guide_origin_stopping
                 or self.main.quitting
-                or self.main.tabs.currentWidget() is not self
+                or not exposed(self.main.tabs, self)
                 or self.facet() != "todo"
                 or not self._guide_without_history
                 or self._loading is not None
@@ -8903,7 +8930,7 @@ class SystemSheet(QWidget):
         self.here_copy.setEnabled(self._header_copy_identity is not None)
         if address is not None and self.powerplay_panel.bgs_goal_panel is not None:
             self.powerplay_panel.bgs_goal_panel.show_system(address, name or str(address), self._document_navigation)
-        if self.main.tabs.currentWidget() is self:
+        if exposed(self.main.tabs, self):
             if self.facet() == "markets":
                 self._show_markets()
             elif self.facet() == "ground":
@@ -9025,7 +9052,7 @@ class SystemSheet(QWidget):
         wanted = bool(
             self._physical_guide_failed
             and self.isVisible()
-            and self.main.tabs.currentWidget() is self
+            and exposed(self.main.tabs, self)
             and isinstance(reading, dict)
             and reading.get("heads")
             and not reading.get("recovered")

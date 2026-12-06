@@ -19,6 +19,7 @@ import json
 import logging
 import math
 import os
+import sqlite3
 import struct
 import sys
 import threading
@@ -89,7 +90,6 @@ from PySide6.QtWidgets import (
     QSystemTrayIcon,
     QTableWidget,
     QTableWidgetItem,
-    QTabWidget,
     QTextBrowser,
     QToolButton,
     QTreeWidget,
@@ -109,6 +109,7 @@ from emerit import (
     contribution,
     i18n,
     market_selection,
+    outings,
     profile,
     rank_prose,
     rare_nearby,
@@ -141,6 +142,7 @@ from emerit.app import (
     squad_qt,
     strategy_qt,
     system_menu,
+    tab_workspace,
     theme,
     welcome_qt,
 )
@@ -178,7 +180,7 @@ from emerit.app.fit import (
 )
 from emerit.app.rules_find_qt import RulesFindMixin
 from emerit.app.rules_qt import RulesDocumentMixin
-from emerit.app.settings_qt import SettingsMixin
+from emerit.app.settings_qt import SettingsMixin, show_update_history
 from emerit.app.settings_view import GAME_TERMS_TIP as GAME_TERMS_TIP
 from emerit.app.settings_view import LANGUAGE_TIP as LANGUAGE_TIP
 from emerit.app.ship_roles_qt import VehicleChoice
@@ -187,7 +189,7 @@ from emerit.bgs import state_key, state_label
 from emerit.catalog import PAD_RANK
 from emerit.config import Settings
 from emerit.i18n import N_, Nn_, tr
-from emerit.powerplay import cycle_id, parse_timestamp
+from emerit.powerplay import cycle_id, iso_utc, parse_timestamp
 from emerit.rare_plan_hint import NearbyReference
 from emerit.rules import (
     MINING_ACTIVITY,
@@ -294,9 +296,10 @@ _VIEW_FAMILIES = {
     "view:committed_merits": "context",
     "view:guide": "guide",
     "view:consulted:guide": "guide",
+    "view:side:guide": "guide",
     **{
         f"view:{prefix}{name}": "sheet"
-        for prefix in ("", "consulted:")
+        for prefix in ("", "consulted:", "side:")
         for name in (
             "guide_origin",
             "here",
@@ -311,14 +314,15 @@ _VIEW_FAMILIES = {
     },
     **{
         f"view:{prefix}{name}": "rare"
-        for prefix in ("", "consulted:")
+        for prefix in ("", "consulted:", "side:")
         for name in ("rare_circuit", "rare_history_draft")
     },
     "view:rare_sellers:here": "rare",
     "view:rare_sellers:consulted": "rare",
+    "view:rare_sellers:side": "rare",
     **{
         f"view:{prefix}{name}": "markets"
-        for prefix in ("", "consulted:")
+        for prefix in ("", "consulted:", "side:")
         for name in ("markets", "markets_around", "markets_selection")
     },
     **{
@@ -1168,10 +1172,8 @@ class MainWindow(
         self._opening_settle = QTimer(self)
         self._opening_settle.setSingleShot(True)
         self._opening_settle.timeout.connect(self._recheck_opening)
-        self.tabs = QTabWidget()
+        self.tabs = tab_workspace.TabWorkspace()
         self.screen_keys: list[str] = []  # les clés de `present.SCREENS`, dans l'ordre de la pile (`add_screen`)
-        # d'où tu as ouvert la fiche affichée, et d'où venait cet endroit-là (`open_system`, `go_back`)
-        self.history: list[navigation.Location] = []
         # vrai pendant une ouverture ou un retour : le changement d'écran qu'ils font n'est pas un saut
         self._navigating = False
         self._build_frame()
@@ -1183,7 +1185,7 @@ class MainWindow(
         # minage), Règles, Collecte, Réglages
         self.sheet_cache = sheet_cache.SheetCache()
         self._sheet_reads_suspended = False
-        self._cache_previous_sheet: SystemSheet | None = None
+        self._previous_pages: tuple[QWidget, ...] = ()
         self.here = SystemSheet(self)  # l'écran Ici : zones A à F
         self.guide_page = self.here
         self.add_screen("guide", self.here)
@@ -1197,7 +1199,8 @@ class MainWindow(
         # recherche, dernière de la pile et hors de la barre de navigation (le bouton de l'écran d'origine reste coché)
         self.consulted = SystemSheet(self, key="consulted")
         self.tabs.addTab(self.consulted, "")
-        self.sheets: tuple[SystemSheet, SystemSheet] = (self.here, self.consulted)
+        self.sheets = (self.here, self.consulted)
+        self.side_sheet: SystemSheet | None = None
         self.bgs_goal_ui.advice_changed.connect(self._sheet_bgs_advice)
         self.bgs_goal_ui.advice_loaded.connect(lambda address: self._sheet_bgs_advice(address, first=True))
         self._build_tray()
@@ -1275,6 +1278,8 @@ class MainWindow(
         # ce que le moteur a lu pour le bandeau (`AppEngine.context`), et la limite (cycle, jour du jeu) pour laquelle
         # il a été demandé : l'horloge ne le redemande qu'en la passant
         self._context: dict[str, Any] | None = None
+        self._outing_pending_owner: str | None = None
+        self._outing_message = ""
         self._context_asked: tuple[int, str] | None = None
         self._committed_merits: dict[str, Any] | None = None
         self._merits_retry = QTimer(self)
@@ -1293,6 +1298,10 @@ class MainWindow(
         self.tabs.setTabToolTip(index, tip)
         self.screen_keys.append(key)
         return index
+
+    @property
+    def history(self) -> list[navigation.Location]:
+        return self.tabs.history
 
     def _build_nav(self) -> None:
         """La barre de navigation en deux groupes, sous le bandeau de contexte et
@@ -1334,6 +1343,11 @@ class MainWindow(
         self._show_back_buttons()
         # les fiches épinglées et la dernière fiche consultée (D221) : leurs pastilles dans la barre, leur mémoire
         self.pins = pins_qt.PinnedSheets(self)
+        self.nav.dragged.connect(self._preview_tab_drop)
+        self.nav.dropped.connect(self._drop_tab)
+        self.context_bar.split.menu().aboutToShow.connect(self._fill_split_menu)
+        self.tabs.visibleChanged.connect(self._sync_split_sheets)
+        self.tabs.splitter.splitterMoved.connect(self._resize_split_sheets)
 
     def search_system(self) -> None:
         """« Chercher un système » : le champ de recherche du bandeau de contexte, prêt à la saisie."""
@@ -1371,6 +1385,22 @@ class MainWindow(
         self.user_views: list[destinations_view.View] = []
         self.current_view: str | None = None
         self._build_destinations_profile(layout)
+        self.outing_bar = QWidget()
+        outing_row = QHBoxLayout(self.outing_bar)
+        outing_row.setContentsMargins(0, 0, 0, 0)
+        self.outing_status = QLabel()
+        self.outing_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.outing_status.setWordWrap(True)
+        outing_row.addWidget(self.outing_status, 1)
+        self.outing_stop = QPushButton(tr("Terminer le suivi"))
+        self.outing_stop.clicked.connect(lambda: self._request_outing(None))
+        outing_row.addWidget(self.outing_stop)
+        self.outing_bar.hide()
+        layout.addWidget(self.outing_bar)
+        self.first_destination_button = QPushButton()
+        self.first_destination_button.clicked.connect(self._use_first_destination)
+        self.first_destination_button.hide()
+        layout.addWidget(self.first_destination_button)
         self._build_quick_filters(layout)
         self._build_active_row(layout)
         self._build_advanced_filters(layout)
@@ -1420,7 +1450,10 @@ class MainWindow(
         table_column.addWidget(self.candidates_table, 1)
         self._build_rows_footer(table_column)
         self.detail_panel = destinations_qt.DetailPanel(
-            open_sheet=self.open_detail_sheet, copy_name=self.copy_selected_candidate, open_menu=self._detail_menu
+            open_sheet=self.open_detail_sheet,
+            copy_name=self.copy_selected_candidate,
+            open_menu=self._detail_menu,
+            follow=self._follow_selected_outing,
         )
         self.detail_panel.folded_changed.connect(self._detail_folded)
         self.detail_split = QSplitter(Qt.Orientation.Vertical)
@@ -1439,6 +1472,14 @@ class MainWindow(
         holder = QVBoxLayout(self._destinations_empty_holder)
         holder.setContentsMargins(0, 12, 0, 0)
         holder.addWidget(self.destinations_empty, alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.explain_button = QPushButton(tr("Pourquoi ce système est-il absent ?"))
+        self.explain_button.clicked.connect(self._explain_search)
+        holder.addWidget(self.explain_button, alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.search_explanation = QLabel()
+        self.search_explanation.setWordWrap(True)
+        self.search_explanation.setTextFormat(Qt.TextFormat.PlainText)
+        holder.addWidget(self.search_explanation)
+        self.search_filter.textChanged.connect(self.search_explanation.clear)
         holder.addStretch(1)
         self._destinations_empty_holder.setVisible(False)
         layout.addWidget(self._destinations_empty_holder, 1)
@@ -3308,6 +3349,184 @@ class MainWindow(
         self.search_filter.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self.search_filter.selectAll()
 
+    def _first_destination(self):
+        if not self.engine.power:
+            return "profile", None
+        if (
+            getattr(self, "_ranking_display_state", None) in ("current", "dated", "local_current", "local_dated")
+            and not self._table_error
+        ):
+            rows = getattr(self, "visible_rows", ())
+            for row in rows:
+                if row.get("system_address") and present._ranked_activity(row):
+                    return "open", row
+            counts = getattr(self, "_empty_inputs", None) or {}
+            if counts.get("total") and counts.get("filtered") == 0 and self.clear_button.isEnabled():
+                return "filters", None
+        return "collection", None
+
+    def _show_first_destination(self):
+        action, row = self._first_destination()
+        if action == "profile":
+            label = tr("Choisir ma puissance")
+        elif action == "open":
+            label = tr("Ouvrir la première destination · {0}").format(row["system_name"])
+        elif action == "filters":
+            label = tr("Effacer les filtres pour retrouver les destinations")
+        else:
+            label = tr("En attendant la première destination · voir la collecte")
+        self.first_destination_button.setText(label)
+        self.first_destination_button.show()
+
+    def _use_first_destination(self):
+        action, row = self._first_destination()
+        if action == "profile":
+            self.show_settings("profile")
+        elif action == "open":
+            self.open_system(row["system_address"], row["system_name"], facet=destinations_view.destination_facet(row))
+            self._onboarding_destinations = False
+            self.first_destination_button.hide()
+        elif action == "filters":
+            self.reset_filters()
+        else:
+            self.show_collection()
+
+    def _fill_split_menu(self) -> None:
+        menu = self.context_bar.split.menu()
+        menu.clear()
+        current = self.tabs.currentWidget()
+        for index, key in enumerate(self.screen_keys):
+            page = self.tabs.widget(index)
+            if page is not current:
+                action = menu.addAction(present.screen(key)[0])
+                action.triggered.connect(lambda _checked=False, i=index: self._place_tab(i, 1))
+        chips = self.pins.strip.chips
+        if chips:
+            menu.addSeparator()
+        for chip in chips:
+            context = chip.context()
+            if context.address != self.pins.shown():
+                action = menu.addAction(context.name.replace("&", "&&"))
+                action.triggered.connect(lambda _checked=False, ctx=context: self._place_tab(ctx, 1))
+
+    def _preview_tab_drop(self, entry, point) -> None:
+        current = self.tabs.currentWidget()
+        same = self.tabs.widget(entry) is current if isinstance(entry, int) else entry.address == self.pins.shown()
+        self.tabs.show_drop(None if same and len(self.tabs.visible_pages()) == 1 else self.tabs.drop_side(point))
+
+    def _drop_tab(self, entry, point) -> None:
+        self.tabs.show_drop(None)
+        side = self.tabs.drop_side(point)
+        if side is not None:
+            self._place_tab(entry, side)
+
+    def _place_tab(self, entry, side: int) -> None:
+        if isinstance(entry, int):
+            self.tabs.place(self.tabs.widget(entry), side)
+            return
+        pin = self.pins._resolve_context(entry)
+        if pin is None:
+            return
+        visible = self.tabs.visible_pages()
+        keep = visible[1 - side] if len(visible) == 2 else visible[0]
+        page = self._sheet_for_address(pin.address, keep)
+        if not page.followed or page.followed[0] != pin.address:
+            page.show_facet(pin.facet, quiet=True)
+            page.consult(pin.address, pin.name)
+        self.tabs.place(page, side)
+
+    def _sheet_for_address(self, address: int, keep: QWidget | None) -> SystemSheet:
+        for page in self.sheets[1:]:
+            if page.followed and page.followed[0] == address:
+                return page
+        active = self.tabs.currentWidget()
+        if active in self.sheets[1:] and active is not keep:
+            return active
+        for page in self.sheets[1:]:
+            if page is not keep:
+                return page
+        self.side_sheet = SystemSheet(self, key="side")
+        self.sheets = (*self.sheets, self.side_sheet)
+        self.tabs.addTab(self.side_sheet, "")
+        shortcut = QShortcut(QKeySequence(Qt.Key.Key_Escape), self.side_sheet)
+        shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        shortcut.activated.connect(self._escape)
+        self.escape_shortcuts.append(shortcut)
+        return self.side_sheet
+
+    def _sync_split_sheets(self) -> None:
+        self.pins.refresh()
+        self._resize_split_sheets()
+
+    def _resize_split_sheets(self) -> None:
+        for page in self.tabs.visible_pages():
+            if page in self.sheets:
+                page._arrange_here()
+                page._schedule_fit_tasks()
+
+    def _explain_search(self) -> None:
+        name = self.search_filter.text().strip()
+        hit = self.context_bar.index.exact_hit(name)
+        if not hit or hit[1] is None:
+            self.search_explanation.setText(tr("Saisis le nom complet d’un système connu."))
+            return
+        filters = self._current_filter()
+        local = self._local_mode
+        local_request = self._local_request if local else None
+        if local and local_request is None:
+            self.search_explanation.setText(tr("Le classement local est indisponible."))
+            return
+        request = object()
+        self._explanation_request = request
+        self.search_explanation.setText(
+            tr("Lecture du classement local…") if local else tr("Lecture du classement global…")
+        )
+
+        def receive(reply):
+            if (
+                not isinstance(reply, tuple)
+                or reply[0] is not request
+                or self._explanation_request is not request
+                or name != self.search_filter.text().strip()
+                or filters != self._current_filter()
+                or local != self._local_mode
+                or (local and local_request is not self._local_request)
+            ):
+                return
+            data = reply[1]
+            if not data:
+                text = (
+                    tr("Le classement local est indisponible.")
+                    if local
+                    else tr("Le classement global est indisponible.")
+                )
+            else:
+                row = data["rows"][0]
+                if "absent" in row:
+                    text = (
+                        (tr("Absent du classement local.") if local else tr("Absent du classement global."))
+                        + " "
+                        + row["absent"]
+                    )
+                elif row["filters"]:
+                    text = tr("Masqué par les filtres · {0}").format(", ".join(row["filters"]))
+                else:
+                    text = (
+                        tr("Ce système figure dans le classement local.")
+                        if local
+                        else tr("Ce système figure dans le classement global.")
+                    )
+            self.search_explanation.setText(f"{hit[0]} · {text}")
+
+        self._request_view(
+            "destination_explanation",
+            lambda: (
+                request,
+                self.engine.inspect_destinations(((hit[1], hit[0]),), filters, local_request=local_request),
+            ),
+            receive,
+        )
+
     def _show_empty(self) -> None:
         """La table, ou ce que dit l'écran à sa place (`present.destinations_empty`)."""
         inputs = self._empty_inputs
@@ -3369,6 +3588,8 @@ class MainWindow(
             )
         if view is not None:
             self.destinations_empty.show_empty(view)
+            if hasattr(self, "explain_button"):
+                self.explain_button.setVisible(bool(self.search_filter.text().strip()))
             # rien à effacer (les filtres par défaut ne laissent rien passer) : la phrase dit d'élargir la distance
             self.destinations_empty.clear_button.setVisible(
                 view.get("action") == "clear" and self.clear_button.isEnabled()
@@ -3380,6 +3601,8 @@ class MainWindow(
         self.rows_footer.setVisible(view is None)
         self.detail_panel.setVisible(view is None)
         self.detail_split.setVisible(view is None)
+        if getattr(self, "_onboarding_destinations", False):
+            self._show_first_destination()
         self._trace_destination_content()
 
     def _trace_destination_content(self, watched: QObject | None = None) -> None:
@@ -3674,7 +3897,7 @@ class MainWindow(
 
     def _show_rules_combat(self, *, force: bool = False) -> None:
         """Read global Operations observations locally, only while Rules is visible."""
-        if self.tabs.currentWidget() is not self.rules_page or getattr(self, "_rules_combat_pending", False):
+        if not tab_workspace.exposed(self.tabs, self.rules_page) or getattr(self, "_rules_combat_pending", False):
             return
         if not self._rules_interest[1]:
             return
@@ -3886,7 +4109,14 @@ class MainWindow(
         worker = MainWindow._view_worker(self, name)
         visit = getattr(self, "_navigation_visit", None)
         if isinstance(visit, navigation_trace.Visit):
-            component = name.rpartition(":")[2] if visit.owns(name) else None
+            owner, _, view = name.rpartition(":")
+            trace_name = f"consulted:{view}" if owner == "side" else name
+            component = view if visit.owns(trace_name) else None
+            sheet_owner = None
+            if component and visit.screen in ("guide", "consulted"):
+                sheet_owner = getattr(self, {"side": "side_sheet", "consulted": "consulted"}.get(owner, "here"), None)
+                if sheet_owner is None or sheet_owner._physical_target()[0] != visit.address:
+                    component = None
             if name.startswith("bgs-goal:") and visit.screen in ("guide", "consulted"):
                 system_sheet = self.tabs.currentWidget()
                 panel = getattr(getattr(system_sheet, "powerplay_panel", None), "bgs_goal_panel", None)
@@ -3898,8 +4128,7 @@ class MainWindow(
                     and visit.waiting_for_content
                     and visit.facet in ("todo", "mining", "powerplay", "rules")
                     and (component == "guide" or (component == "here_powerplay" and visit.facet == "powerplay"))
-                    and (self.consulted if visit.screen == "consulted" else self.here)._physical_target()[0]
-                    == visit.address
+                    and sheet_owner is not None
                 )
                 dashboard = (
                     visit.is_strategy_board
@@ -3912,7 +4141,10 @@ class MainWindow(
                 compute = navigation_trace.Read(visit, component, compute)
                 compute.note("queue", "worker" if worker is not None else "inline")
         if worker is not None:
-            if name in ("guide", "consulted:guide") and getattr(self, "mining_guide_views", None) is not None:
+            if (
+                name in ("guide", "consulted:guide", "side:guide")
+                and getattr(self, "mining_guide_views", None) is not None
+            ):
                 other = self.guide_views if worker is self.mining_guide_views else self.mining_guide_views
                 if other is not None:
                     other.discard(name)
@@ -3933,7 +4165,7 @@ class MainWindow(
         """Keep the interactive page independent of other long-running readers."""
         if name == "table_first_paint":
             return self.local_ranking_views
-        if name == "choices" and self.views is not None:
+        if name in ("choices", "destination_explanation") and self.views is not None:
             if self.filter_views is None:
                 self.filter_views = ViewWorker(self._deliver_view, thread_name="emerit-destinations-filters")
             return self.filter_views
@@ -3942,12 +4174,12 @@ class MainWindow(
                 self.table_views = ViewWorker(self._deliver_view, thread_name="emerit-destinations-page")
             return self.table_views
         if self.views is not None and (
-            name.startswith("bgs-goal:") or name in ("bgs_consignes", "consulted:bgs_consignes")
+            name.startswith("bgs-goal:") or name in ("bgs_consignes", "consulted:bgs_consignes", "side:bgs_consignes")
         ):
             if getattr(self, "bgs_views", None) is None:
                 self.bgs_views = ViewWorker(self._deliver_view, thread_name="emerit-sheet-bgs")
             return self.bgs_views
-        if name == "strategy" and self.views is not None:
+        if name in ("strategy", "strategy_instruction") and self.views is not None:
             if getattr(self, "strategy_views", None) is None:
                 self.strategy_views = ViewWorker(self._deliver_view, thread_name="emerit-strategy")
             return self.strategy_views
@@ -3957,12 +4189,20 @@ class MainWindow(
             if getattr(self, "profile_views", None) is None:
                 self.profile_views = ViewWorker(self._deliver_view, thread_name="emerit-profile")
             return self.profile_views
-        if name == "consulted:mining_inputs" and self.views is not None:
+        if name in ("consulted:mining_inputs", "side:mining_inputs") and self.views is not None:
             if self.mining_guide_views is None:
                 self.mining_guide_views = ViewWorker(self._deliver_view, thread_name="emerit-guide-local")
             return self.mining_guide_views
-        if name in {"guide", "guide_origin", "consulted:guide", "consulted:guide_origin"}:
-            owner = getattr(self, "consulted" if name.startswith("consulted:") else "here", None)
+        if name in {
+            "guide",
+            "guide_origin",
+            "consulted:guide",
+            "consulted:guide_origin",
+            "side:guide",
+            "side:guide_origin",
+        }:
+            owner_key = name.rpartition(":")[0] or "here"
+            owner = getattr(self, "side_sheet" if owner_key == "side" else owner_key, None)
             if (
                 getattr(self, "guide_views", None) is not None
                 and owner is not None
@@ -4013,7 +4253,7 @@ class MainWindow(
 
     def _request_rare_sellers(self, owner: str, compute: Callable[[], Any], apply: Callable[[Any], None]) -> None:
         """Share one lazy local-reader worker across the two native system sheets."""
-        if self._rare_stopping or self.quitting or owner not in {"here", "consulted"}:
+        if self._rare_stopping or self.quitting or owner not in {"here", "consulted", "side"}:
             return
         if self.rare_sellers_views is None:
             self.rare_sellers_views = ViewWorker(self._deliver_view, thread_name="emerit-rare-sellers")
@@ -4028,7 +4268,7 @@ class MainWindow(
 
     def _request_markets_preload(self, owner: str, compute: Callable[[], Any], apply: Callable[[Any], None]) -> None:
         """Keep speculative local reads away from the visible view queue."""
-        if self.quitting or self._markets_preload_stopped.is_set() or owner not in {"here", "consulted"}:
+        if self.quitting or self._markets_preload_stopped.is_set() or owner not in {"here", "consulted", "side"}:
             return
         if self.markets_preload_views is None:
             stopped, bridge = self._markets_preload_stopped, self.bridge
@@ -4050,6 +4290,7 @@ class MainWindow(
             isinstance(visit, navigation_trace.Visit)
             and visit.facet == "todo"
             and visit.screen == ("guide" if owner == "here" else "consulted")
+            and getattr(self.tabs.currentWidget(), "key", None) == owner
         ):
             compute = navigation_trace.Read(visit, "markets_preload", compute)
             compute.note("queue", "worker")
@@ -4222,7 +4463,7 @@ class MainWindow(
         if hasattr(self, "rare_nearby_panel"):
             self.rare_nearby_panel.check_generation()
         if self.squad_page.check_generation():
-            if self.tabs.currentWidget() is self.squad_page and self.squad_page.current_tab() in ("merits", "bgs"):
+            if tab_workspace.exposed(self.tabs, self.squad_page) and self.squad_page.current_tab() in ("merits", "bgs"):
                 self.pending.add("recap")
                 if not self.coalesce.isActive():
                     self.coalesce.start(400)
@@ -4242,9 +4483,9 @@ class MainWindow(
                 boundary = self._merits_retry_after
                 each._here_merits_eligible_at = max(previous, boundary) if previous is not None else boundary
                 each._mark_here_stale()
-            current = self.tabs.currentWidget()
-            if current in self.sheets and current._here_recap_target() is not None:
-                current._show_here_pending()
+            for current in tab_workspace.pages(self.tabs):
+                if current in self.sheets and current._here_recap_target() is not None:
+                    current._show_here_pending()
             self.pending.add("here_merits")
             self.squad_page.mark_stale()
             self.pending.add("recap")
@@ -4563,12 +4804,32 @@ class MainWindow(
             for each in self.sheets:
                 each._invalidate_changed_scenarios()
                 each.personal_powerplay_context_changed()
-                if each.facet() == "powerplay" and self.tabs.currentWidget() is each:
+                if each.facet() == "powerplay" and tab_workspace.exposed(self.tabs, each):
                     each._show_powerplay()
             self.pending.add("guide")
+        elif kind == "update_history":
+            show_update_history(self.update_history_label, self.engine.update_history)
         elif kind == "update":
             self._show_update(data.get("version"), data.get("notes"))
             self._show_health()  # la bannière l'annonce aussi
+        elif kind == "strategy_instruction":
+            self.strategy_page.refresh_instruction()
+        elif kind in ("tracked_outing", "outing_error"):
+            context = self._context or {}
+            if data.get("owner") == context.get("tracking_owner") and (
+                kind == "outing_error" or data["revision"] == self.engine.outing_revision
+            ):
+                self._outing_pending_owner = None
+                if kind == "outing_error":
+                    self._outing_message = data["reason"]
+                else:
+                    self._context = {**context, "active_outing": data["plan"], "outing_revision": data["revision"]}
+                    self._outing_message = ""
+                    if not data["plan"]:
+                        self.statusBar().showMessage(tr("Suivi terminé."), 5000)
+                self._show_outing_state()
+            if kind == "tracked_outing":
+                self.pending.update({"context", "trials"})
         elif kind == "manual_update_check":
             self._finish_update_check(data)
         elif kind == "terms":
@@ -4593,9 +4854,9 @@ class MainWindow(
         if "rules_document" in pending:
             self._sync_rules_document()
         if "observed" in pending:
-            current = self.tabs.currentWidget()
-            if current in self.sheets:
-                current.refresh_observed_banner()
+            for current in tab_workspace.pages(self.tabs):
+                if current in self.sheets:
+                    current.refresh_observed_banner()
         # la fiche de l'écran Ici d'abord : le fil des vues sert les demandes dans leur ordre, et le bandeau peut
         # attendre (brièvement) que l'écrivain valide le lot de journaux qui l'a fait relire
         if "guide" in pending or "role_guide" in pending:
@@ -4603,7 +4864,7 @@ class MainWindow(
                 if "guide" in pending or not each.guide_reads_latest_fleet():
                     each._guide_event()
                 each._show_combat()
-            if self.tabs.currentWidget() is self.rules_page:
+            if tab_workspace.exposed(self.tabs, self.rules_page):
                 self._show_rules_combat()
         if "context" in pending or "names" in pending:
             self.refresh_context(names="names" in pending)
@@ -4616,19 +4877,19 @@ class MainWindow(
                 if each.guide_address is not None or each is self.here:
                     each.refresh_here(force=True)
         if "here_merits" in pending:
-            current = self.tabs.currentWidget()
-            target = current._here_recap_target() if current in self.sheets else None
-            if target is not None:
-                current.refresh_here(force=True, recap_only=True, target_address=target)
-        if "activity" in pending and self.tabs.currentWidget() is self.activity_page:
+            for current in tab_workspace.pages(self.tabs):
+                target = current._here_recap_target() if current in self.sheets else None
+                if target is not None:
+                    current.refresh_here(force=True, recap_only=True, target_address=target)
+        if "activity" in pending and tab_workspace.exposed(self.tabs, self.activity_page):
             self.refresh_activity()
-        if "strategy" in pending and self.tabs.currentWidget() is self.strategy_page:
+        if "strategy" in pending and tab_workspace.exposed(self.tabs, self.strategy_page):
             self.strategy_page.refresh(force=True)
         if "trials" in pending:  # les termes du jeu ont changé : ses marchandises, sites et outils en sont
             self.squad_page.sessions.mark_stale()
-            if self.tabs.currentWidget() is self.squad_page and self.squad_page.current_tab() == "sessions":
+            if tab_workspace.exposed(self.tabs, self.squad_page) and self.squad_page.current_tab() == "sessions":
                 self.squad_page.sessions.refresh(force=True)
-        if "recap" in pending and self.tabs.currentWidget() is self.squad_page:
+        if "recap" in pending and tab_workspace.exposed(self.tabs, self.squad_page):
             if self.squad_page.current_tab() in ("merits", "bgs"):
                 self.squad_page.refresh(force=True)
 
@@ -4831,7 +5092,7 @@ class MainWindow(
         return (
             self.isVisible()
             and not self.isMinimized()
-            and self.tabs.currentWidget() is self.candidates_page
+            and tab_workspace.exposed(self.tabs, self.candidates_page)
             and self.destinations_stack.currentWidget() is self.candidates_rank_page
         )
 
@@ -4845,7 +5106,7 @@ class MainWindow(
     def _periodic_ranking_visible(self) -> bool:
         return (
             not self._local_mode
-            and self.tabs.currentWidget() is self.candidates_page
+            and tab_workspace.exposed(self.tabs, self.candidates_page)
             and self.destinations_stack.currentWidget() is self.candidates_rank_page
         )
 
@@ -4868,29 +5129,29 @@ class MainWindow(
 
     def refresh_periodic(self) -> None:
         self.refresh_frame()
-        current = self.tabs.currentWidget()
-        if current in self.sheets:
-            if self._sheet_reads_suspended:
-                current._window_reads_due.add("clock")
-            else:
-                self._refresh_sheet_clock(current)
-        elif current is self.rules_page:
-            self._sync_rules_document()
-            self._show_rules_combat()
-        elif current is self.candidates_page:
-            if (
-                self._ranking_page_exposed()
-                and not self._ranking_choices_pending
-                and self._page_table_inflight is None
-                and (self._ranking_choices_due or self._periodic_candidates_due())
-            ):
-                self._refresh_returned_ranking()
-        elif current is self.activity_page:
-            self.refresh_activity()
-        elif current is self.strategy_page:
-            self.strategy_page.refresh_if_stale()  # une à deux secondes de calcul : au plus une fois par minute
-        elif current is self.squad_page:
-            self.squad_page.refresh_if_stale()
+        for current in tab_workspace.pages(self.tabs):
+            if current in self.sheets:
+                if self._sheet_reads_suspended:
+                    current._window_reads_due.add("clock")
+                else:
+                    self._refresh_sheet_clock(current)
+            elif current is self.rules_page:
+                self._sync_rules_document()
+                self._show_rules_combat()
+            elif current is self.candidates_page:
+                if (
+                    self._ranking_page_exposed()
+                    and not self._ranking_choices_pending
+                    and self._page_table_inflight is None
+                    and (self._ranking_choices_due or self._periodic_candidates_due())
+                ):
+                    self._refresh_returned_ranking()
+            elif current is self.activity_page:
+                self.refresh_activity()
+            elif current is self.strategy_page:
+                self.strategy_page.refresh_if_stale()  # une à deux secondes de calcul : au plus une fois par minute
+            elif current is self.squad_page:
+                self.squad_page.refresh_if_stale()
 
     def _sheet_bgs_advice(self, address: int, *, first: bool = False) -> None:
         """A first panel read can arrive during a cold guide's own verified BGS read."""
@@ -4909,7 +5170,7 @@ class MainWindow(
         if current in self.sheets:
             address = current._physical_target()[0]
             self._navigation_visit = navigation_trace.select(
-                self._navigation_visit, "consulted" if current is self.consulted else "guide", current.facet(), address
+                self._navigation_visit, "guide" if current is self.here else "consulted", current.facet(), address
             )
         elif current is self.candidates_page:
             detail = self.destinations_stack.currentWidget()
@@ -4933,6 +5194,24 @@ class MainWindow(
 
     def on_tab_changed(self, _index: int) -> None:
         self._activity_return = None
+        visible = self.tabs.visible_pages()
+        for previous in self._previous_pages:
+            if previous not in visible and previous in self.sheets:
+                previous._cache_save_reading()
+                if previous.facet() == "powerplay":
+                    previous.leave_powerplay()
+        self._previous_pages = visible
+        if self.tabs.keeping_page:
+            self._trace_screen_selection()
+            self._show_back_buttons()
+            self._sync_powerplay_interest()
+            self._sync_rules_interest()
+            if self.squad_page not in visible:
+                self.squad_page.cancel_pending_recap()
+            if self.candidates_page not in visible:
+                self._retire_ranking_choices()
+            self.search_shortcut.setEnabled(self.tabs.currentWidget() in (self.candidates_page, self.rules_page))
+            return
         self._invalidate_first_paint()
         self._invalidate_periodic_candidates()
         if not self._navigating and self.history:
@@ -4946,9 +5225,9 @@ class MainWindow(
         self._trace_screen_selection()
         if current is self.candidates_page:
             self._trace_destination_content()
-        else:
+        elif not tab_workspace.exposed(self.tabs, self.candidates_page):
             self._retire_ranking_choices()
-        if current is not self.squad_page:
+        if not tab_workspace.exposed(self.tabs, self.squad_page):
             self.squad_page.cancel_pending_recap()
         if current is self.candidates_page and hasattr(self, "pending_filter"):
             if self.destinations_stack.currentWidget() is self.candidates_rank_page:
@@ -4958,12 +5237,6 @@ class MainWindow(
                 else:
                     self._resume_destinations = True
         self._sync_rules_interest()
-        previous = self._cache_previous_sheet
-        if previous is not None and previous is not current:
-            previous._cache_save_reading()
-            if previous.facet() == "powerplay":
-                previous.leave_powerplay()
-        self._cache_previous_sheet = current if current in self.sheets else None
         if current in self.sheets and current._window_reads_due and not self._sheet_reads_suspended:
             QTimer.singleShot(0, self, self._resume_window_sheet)
         self._sync_powerplay_interest()
@@ -5010,9 +5283,14 @@ class MainWindow(
         self._sync_session_configuration()
 
     def _sync_powerplay_interest(self) -> None:
-        """Register only the visible sheet's place; the engine owns its bounded cadence."""
+        """Prefer the focused sheet while retaining a visible sheet beside another screen."""
         current = self.tabs.currentWidget()
-        target = current._guide_target() if isinstance(current, SystemSheet) else None
+        page = (
+            current
+            if isinstance(current, SystemSheet)
+            else next((p for p in tab_workspace.pages(self.tabs) if isinstance(p, SystemSheet)), None)
+        )
+        target = page._guide_target() if page is not None else None
         self.engine.set_powerplay_interest(target[0] if target is not None else None)
 
     # --- navigation : ouvrir un système, revenir ----------------------------------------------
@@ -5030,7 +5308,12 @@ class MainWindow(
         consultée. Avant d'ouvrir, l'endroit où tu es s'empile dans l'historique de la fenêtre : le retour de la fiche y
         ramène et le nomme. `facet` : ce que la fiche montre d'abord (« todo », « mining », « powerplay »,
         « measures ») ; « Quoi faire » sans elle."""
-        navigation.push(self.history, self._location())
+        origin = self._location()
+        if self.tabs.split_active:
+            visible_sheet = self.pins.displayed_sheet(int(address))
+            if visible_sheet is not None:
+                self.tabs.setCurrentWidget(visible_sheet)
+        navigation.push(self.history, origin)
         self._open_consulted(
             int(address), name, facet or "todo", allow_enrichment=allow_enrichment, ground_body=ground_body
         )
@@ -5052,9 +5335,13 @@ class MainWindow(
         )
         self._navigating = True
         try:
-            self.consulted.show_facet(facet, quiet=True)
-            self.consulted.consult(address, name, allow_enrichment=allow_enrichment, ground_body=ground_body)
-            self.tabs.setCurrentWidget(self.consulted)
+            active = self.tabs.currentWidget()
+            keep = next((p for p in self.tabs.visible_pages() if p is not active), None)
+            page = self._sheet_for_address(address, keep)
+            page.show_facet(facet, quiet=True)
+            page.consult(address, name, allow_enrichment=allow_enrichment, ground_body=ground_body)
+            self.tabs.setCurrentWidget(page)
+            self.tabs.captions()
             self._sync_powerplay_interest()
         finally:
             self._navigating = False
@@ -5137,8 +5424,8 @@ class MainWindow(
         page = self.tabs.currentWidget()
         if page is self.here:
             return navigation.Location("guide")
-        if page is self.consulted:
-            sheet = self.consulted
+        if page in self.sheets[1:]:
+            sheet = page
             address, name = sheet.followed or (sheet.guide_address, sheet.guide_system_name)
             return navigation.Location(
                 "guide",
@@ -5252,11 +5539,14 @@ class MainWindow(
         target = self.history[-1] if self.history else None
         key = target.screen if target is not None else "guide"
         name = present.screen(key)[0] if key in self.screen_keys else key
-        consulted = self.consulted.followed[0] if self.consulted.followed is not None else None
-        text, tip = navigation.back_text(target, name, current=consulted)
+        active = self.tabs.currentWidget()
         origin = target is not None and not (target.screen == "guide" and not target.page)
-        nav_qt.set_back_text(self.consulted.here_origin, text if origin else "", tip if origin else "")
-        self.consulted.here_origin.setVisible(origin)
+        for page in self.sheets[1:]:
+            address = page.followed[0] if page.followed is not None else None
+            text, tip = navigation.back_text(target, name, current=address)
+            show = origin and (page is active or not self.tabs.split_active)
+            nav_qt.set_back_text(page.here_origin, text if show else "", tip if show else "")
+            page.here_origin.setVisible(show)
 
     def show_strategy_badge(self, view: Mapping[str, Any] | None = None) -> None:
         """La pastille « Stratégie •N » de la barre de navigation : les systèmes de « À défendre avant le tick » (la
@@ -5291,8 +5581,7 @@ class MainWindow(
     def _jump_to(self, index: int) -> None:
         """Ctrl+1 à Ctrl+9 : l'écran de ce rang dans la barre de navigation, comme un clic sur son bouton."""
         if 0 <= index < self.tabs.count():
-            self.tabs.setCurrentIndex(index)
-            self._on_nav_jump(index)
+            self.nav._clicked(index)
 
     def refresh_current(self) -> None:
         """F5 : relit l'écran affiché, comme son bouton « Rafraîchir ». Les Destinations relisent leur table ; leur
@@ -5496,8 +5785,30 @@ class MainWindow(
                 "merits_revision": previous.get("merits_revision"),
                 "merits_at": previous.get("merits_at", previous.get("at")),
             }
+        previous = self._context or {}
+        owner_changed = previous.get("tracking_owner") != data.get("tracking_owner")
+        if owner_changed:
+            self._outing_pending_owner = None
+            self._outing_message = ""
+        if data.get("outing_revision") != self.engine.outing_revision:
+            data = {**data, "active_outing": None if owner_changed else previous.get("active_outing")}
         self._context = data
         system = data.get("system") or {}
+        if (
+            owner_changed
+            or previous.get("active_outing") != data.get("active_outing")
+            or data.get("active_outing")
+            and system.get("address") != (previous.get("system") or {}).get("address")
+        ):
+            self._show_outing_state()
+        if getattr(self, "_onboarding_power", False) and self.engine.power:
+            self._onboarding_power = False
+            self.here.welcome_power.hide()
+        if getattr(self.strategy_page, "_instruction_owner", None) != data.get("tracking_owner"):
+            self.strategy_page.instruction_label.hide()
+            self.strategy_page.instruction_end.hide()
+            if tab_workspace.exposed(self.tabs, self.strategy_page):
+                self.strategy_page.refresh_instruction()
         # le système où tu viens d'arriver se cherche sans relire la liste
         self.context_bar.index.add(system.get("name"), system.get("address"), system.get("state"), system.get("owner"))
         self._show_context()
@@ -5782,7 +6093,7 @@ class MainWindow(
             or self.engine.stop_event.is_set()
             or self._local_mode
             or self._local_running
-            or self.tabs.currentWidget() is not self.candidates_page
+            or not tab_workspace.exposed(self.tabs, self.candidates_page)
             or self._global_admission is not None
             or self._table_error
         ):
@@ -6358,7 +6669,7 @@ class MainWindow(
             prelude.opening_token != self._first_paint_token
             or prelude.normal_admissions != self._table_normal_admissions
             or self._local_running
-            or self.tabs.currentWidget() is not self.candidates_page
+            or not tab_workspace.exposed(self.tabs, self.candidates_page)
             or self.engine.settings is not prelude.settings
             or self.engine.settings.db_path != prelude.database
             or self.engine.live._departure_revision != prelude.departure_revision
@@ -7174,6 +7485,8 @@ class MainWindow(
         de `engine.guide()` ; replié, seule sa ligne de tête suit, le détail se fera au dépli."""
         candidate = self._selected_candidate()
         panel = self.detail_panel
+        if hasattr(panel, "follow_button") and not panel.follow_button.isHidden():
+            self._show_outing_choice(candidate)
         if candidate is None:
             panel.show_detail(None, "")
             return
@@ -7196,6 +7509,87 @@ class MainWindow(
             terms_code=context.terms_code,
         )
         panel.show_detail(name, destinations_view.detail_html(detail, theme.html_colors()))  # la palette du moment
+
+    def _show_outing_choice(self, row) -> None:
+        button = self.detail_panel.follow_button
+        active = (self._context or {}).get("active_outing")
+        eligible = bool(
+            row
+            and self._ranking_display_state in ("current", "dated", "local_current", "local_dated")
+            and present._ranked_activity(row)
+        )
+        selected = bool(
+            active
+            and eligible
+            and active["address"] == row.get("system_address")
+            and self._candidate_outing(row, active["selected"]) == active
+        )
+        if selected:
+            button.setText(tr("Sortie suivie"))
+        elif active:
+            button.setText(tr("Remplacer la sortie suivie"))
+        else:
+            button.setText(tr("Suivre cette sortie"))
+        button.setEnabled(eligible and not self._outing_pending_owner and not selected)
+
+    def _show_outing_state(self) -> None:
+        context = self._context or {}
+        plan = context.get("active_outing")
+        address = (context.get("system") or {}).get("address")
+        on_site = bool(plan and address in {plan["address"], plan["extraction_address"]})
+        self.here.show_outing(plan, on_site=on_site, message=self._outing_message if plan else "")
+        self.here.outing_end.setEnabled(not self._outing_pending_owner)
+        lines = []
+        if plan:
+            lines.append(tr("Sortie suivie · {0}").format(plan["name"]) + " · " + plan["summary"][0])
+        if self._outing_message:
+            lines.append(self._outing_message)
+        self.outing_status.setText("\n".join(lines))
+        self.outing_bar.setVisible(bool(lines))
+        self.outing_stop.setVisible(bool(plan))
+        self.outing_stop.setEnabled(not self._outing_pending_owner)
+        self._show_outing_choice(self._selected_candidate())
+
+    def _request_outing(self, plan) -> None:
+        if self._outing_pending_owner:
+            return
+        owner = (self._context or {}).get("tracking_owner")
+        if not owner:
+            self._outing_message = tr("Emerit doit d’abord identifier ton commandant dans les journaux du jeu.")
+            self._show_outing_state()
+            return
+        self._outing_pending_owner = owner
+        self._outing_message = tr("Enregistrement du suivi…")
+        self._show_outing_state()
+        try:
+            self.engine.follow_outing(plan, owner)
+        except (RuntimeError, ValueError, sqlite3.Error) as exc:
+            self._outing_pending_owner = None
+            self._outing_message = (
+                i18n.reason(exc) if isinstance(exc, i18n.Refusal) else tr("Impossible d’enregistrer le suivi.")
+            )
+            self._show_outing_state()
+
+    def _candidate_outing(self, row, selected: str) -> dict | None:
+        generated = self._ranking_snapshot_at or (self._last_run or {}).get("generated_at")
+        if not present.valid_snapshot_time(generated):
+            return None
+        context = self._candidate_rows_context()
+        summary = present.destination_score_summary(row, lang=context.lang, terms_code=context.terms_code)
+        return outings.capture(row, generated, selected, summary)
+
+    def _follow_selected_outing(self) -> None:
+        row = self._selected_candidate()
+        if not row or self._ranking_display_state not in ("current", "dated", "local_current", "local_dated"):
+            self._outing_message = tr("Le classement a changé. Sélectionne à nouveau une destination.")
+            self._show_outing_state()
+            return
+        plan = self._candidate_outing(row, iso_utc(self.engine.clock()))
+        if plan:
+            self._request_outing(plan)
+            return
+        self._outing_message = tr("Cette estimation n’a pas de date exploitable pour le suivi.")
+        self._show_outing_state()
 
     def open_detail_sheet(self) -> None:
         """Open the sheet on the winning activity's facet."""
@@ -7661,6 +8055,9 @@ class MainWindow(
         (souris, barre de titre comprise, clavier, molette, fermeture) : chaque lot de journaux arrivé (rattrapage du
         démarrage, jeu lancé après Emerit) le fait réévaluer à la fin de sa rafale, et l'échéance des trente secondes
         le fait une dernière fois. Ensuite Emerit ne change plus d'écran de lui-même."""
+        if first_launch and hasattr(self.guide_page, "welcome_power"):
+            self._onboarding_power = not bool(self.engine.power)
+            self.guide_page.welcome_power.setVisible(self._onboarding_power)
         if opening is not None:
             if type(opening) is not str or opening not in OPENING_ACTIONS:
                 raise ValueError("Unknown opening action")
@@ -7669,6 +8066,9 @@ class MainWindow(
                 self.tabs.setCurrentWidget(self.guide_page)
             elif opening == "destinations":
                 self.tabs.setCurrentWidget(self.candidates_page)
+                if first_launch and hasattr(self, "first_destination_button"):
+                    self._onboarding_destinations = True
+                    self._show_first_destination()
             else:
                 self.show_settings("discord")
             return
@@ -7755,9 +8155,9 @@ class MainWindow(
     def _resume_window_sheet(self) -> None:
         if self._sheet_reads_suspended or self.quitting or not self.isVisible() or self.isMinimized():
             return
-        current = self.tabs.currentWidget()
-        if current in self.sheets:
-            current.resume_window_reads()
+        for current in tab_workspace.pages(self.tabs):
+            if current in self.sheets:
+                current.resume_window_reads()
 
     def _resume_destination_page(self) -> None:
         if not getattr(self, "_resume_destinations", False) or not self.isVisible() or self.isMinimized():
@@ -7766,7 +8166,7 @@ class MainWindow(
         if (
             self._local_stopping
             or self.quitting
-            or self.tabs.currentWidget() is not self.candidates_page
+            or not tab_workspace.exposed(self.tabs, self.candidates_page)
             or self.destinations_stack.currentWidget() is not self.candidates_rank_page
         ):
             return

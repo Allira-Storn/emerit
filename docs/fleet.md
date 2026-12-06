@@ -68,7 +68,8 @@ geometric minimum; it is not substituted for a missing declared range or added
 to the new model's estimates. Neither calculation establishes a loaded route,
 travel time or merit rate.
 
-The ship selector is shared by the two system sheets. While advice following a new selection is
+The ship selector is shared by Here and the consulted system sheets, including in the side-by-side layout.
+While advice following a new selection is
 being calculated, retained results remain historical: they cannot supply a
 current rate, sale plan or actionable admission for the newly selected ship.
 Manual scenarios are optional and do not supply the automatic estimates.

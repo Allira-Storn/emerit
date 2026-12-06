@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLa
 from emerit import i18n
 from emerit.app import faction_preview, settings_view, theme
 from emerit.app.fit import WrapLabel, WrappingWidget, bounded_resize
+from emerit.app.tab_workspace import exposed
 from emerit.app.tables_qt import DataTable
 from emerit.i18n import tr
 
@@ -108,7 +109,7 @@ class FactionPreviewMixin:
                 or page is None
                 or self.engine.stop_event.is_set()
                 or not self.isVisible()
-                or self.tabs.currentWidget() is not page
+                or not exposed(self.tabs, page)
                 or not page.isVisible()
                 or page.section != "squadron"
             ):

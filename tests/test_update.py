@@ -275,6 +275,8 @@ def test_manual_manifest_check_finds_new_releases_between_automatic_checks(setti
         assert engine.request_update_check()
         engine._manual_update_thread.join(10)
         assert events[-1] == ("manual_update_check", {"status": "failed"})
+        assert engine.update_history.failed == clock[0]
+        assert engine.update_history.succeeded == clock[0] - timedelta(minutes=1)
         if automatic:
             assert job.last_status == "erreur" and job.due_at == clock[0] + timedelta(hours=6)
         assert engine.available_update.version == "99.1.2"
@@ -283,6 +285,10 @@ def test_manual_manifest_check_finds_new_releases_between_automatic_checks(setti
         engine._manual_update_thread.join(10)
         assert events[-1] == ("manual_update_check", {"status": "ok"})
         assert engine.available_update.version == "99.1.3"
+        from emerit.storage import update_checks
+
+        history = update_checks.load(conn)
+        assert history.failed == history.succeeded == clock[0] and history.status == "ok"
         assert [tuple(row) for row in conn.execute("SELECT method,status FROM source_requests ORDER BY rowid")] == (
             [("GET", 200)] * checks + [("GET", 404), ("GET", 200)]
         )
@@ -454,6 +460,7 @@ def test_failed_manifest_deadline_and_last_success_survive_restart_and_cli(setti
     repo.set_meta(conn, update_checks.FINISHED, old_ok.isoformat())
     repo.record_job_run(conn, "update", "synthetic", stamp.isoformat(), stamp.isoformat(), "erreur", None)
     conn.commit()
+    assert update_checks.load(conn).failed == stamp
 
     def registered():
         engine = AppEngine(seeded, enable_journal=False, enable_eddn=False, clock=lambda: clock[0])

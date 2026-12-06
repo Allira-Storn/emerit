@@ -1086,7 +1086,8 @@ class GroundPanel(QWidget):
     def _fit_route_space(self) -> None:
         if self.route_editor is None:
             return
-        compact = self.main.width() <= NO_LOSS_WIDTH
+        width = self.width() if getattr(getattr(self.main, "tabs", None), "split_active", False) else self.main.width()
+        compact = width <= NO_LOSS_WIDTH
         if compact != self._route_compact:
             self._route_compact = compact
             width = 300 if compact else ROUTE_COLUMN_WIDTH

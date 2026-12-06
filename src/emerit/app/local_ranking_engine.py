@@ -464,6 +464,10 @@ class Coordinator:
     def choices(self, request: Request) -> tuple[dict[str, Any], str]:
         return self._read(request, lambda store: store.choices())
 
+    def inspect(self, request, systems, filters, now, rules, context):
+        data, _freshness = self._read(request, lambda store: store.inspect(systems, filters, now, rules, context))
+        return data
+
     def requalify(self, request: Request) -> str:
         """Recheck identity and source timeline without reading or sorting local rows."""
         _value, freshness = self._read(request, lambda _store: None)

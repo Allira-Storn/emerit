@@ -6,6 +6,7 @@
 import dataclasses
 import json
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -248,6 +249,194 @@ def _prepare(settings: Settings) -> sqlite3.Connection:
     counts = {"visits": 4, "sessions": 1, "sales": 3, "goals": 1, "donations": 0, "bounties": 1, "handins": 0}
     assert trials.rebuild(conn, settings, RULES) == counts
     return conn
+
+
+@pytest.mark.parametrize(
+    "planned_market,quantity,expected",
+    [(777, 8, "tracked_outing"), (888, 8, "changed_outing"), (777, 7, "timeline_unconfirmed")],
+)
+def test_only_a_preselected_outing_can_be_compared_with_its_paid_loop(settings, planned_market, quantity, expected):
+    from emerit import i18n, outings
+
+    events = [e for e in journey() if e.get("Type") not in ("osmium", "$osmium_name;")]
+    for event in events:
+        if event["event"] == "MarketSell":
+            event.update(Count=quantity, TotalSale=quantity * event["SellPrice"])
+    events.insert(
+        2,
+        _ev(
+            "17:59:15",
+            "Loadout",
+            Ship="type11",
+            ShipID=10,
+            CargoCapacity=200,
+            Modules=[{"Slot": "LargeHardpoint1", "Item": "hpt_miningtoolv2_fixed_large"}],
+        ),
+    )
+    write_journal(settings.journal_dir, "Journal.2026-09-14T175900.01.log", events)
+    assert run_backfill(settings) == 0
+    with closing(db.connect(settings.db_path)) as conn:
+        trials.rebuild(conn, settings, RULES)
+        scope = outings.owner(conn)
+        assert scope
+        at = "2026-09-14T18:01:00Z"
+        row = {
+            "system_address": 1002,
+            "system_name": "Target",
+            "best_activity": "sell_mined_resources",
+            "merits_per_hour_est": 500,
+            "score_confidence": "C",
+            "evidence": {
+                "activity_ships": {"sell_mined_resources": {"model": "type11"}},
+                "mining_basket_receipt": {
+                    "state": "not_historical",
+                    "branch": "single_price",
+                    "source_address": 1002,
+                    "score_merits_per_hour": 500,
+                    "selected": {
+                        "market_id": planned_market,
+                        "commodity": "platinum",
+                        "station": "Port",
+                        "site": "Target 2 A Ring",
+                        "method": "laser",
+                    },
+                },
+            },
+        }
+        plan = outings.capture(row, at, at, ("500/h",))
+        with db.write_transaction(conn):
+            outings.select(conn, scope, plan, at)
+        with db.write_transaction(conn):
+            later = "2026-09-14T18:02:00Z"
+            assert outings.select(conn, scope, {**plan, "selected": later}, later) == plan
+        with closing(db.connect(settings.db_path)) as reopened:
+            assert outings.current(reopened, identity=scope) == plan
+            assert outings.current(reopened, identity="another:commander") is None
+            assert repo.get_meta(reopened, f"{outings.PREFIX}{scope}:1002:{at}") is None
+        assert outings.current(conn, 1002)["rate"] == 500 and outings.current(conn, 9999) is None
+        (ledger,) = trials.prediction_ledger(conn, 1002)
+        assert ledger["prediction_status"] == expected
+        assert (ledger["ratio"] is not None) == (expected == "tracked_outing")
+        rendered = trials.tracked_prediction(ledger, i18n.lang("en"))
+        if expected == "timeline_unconfirmed":
+            assert rendered is None
+        else:
+            assert "500" in rendered[0]
+        with db.write_transaction(conn):
+            outings.select(conn, scope, None, "2026-09-14T18:20:00Z")
+        assert outings.current(conn, 1002) is None
+        assert trials.prediction_ledger(conn, 1002)[0]["predicted_per_hour"] is None
+        assert repo.get_meta(conn, outings.PREFIX + "exists") == "1"
+
+
+def test_private_instruction_separates_recorded_effort_from_system_observations(settings):
+    from emerit import i18n, outings, strategy_follow
+
+    with closing(_prepare(settings)) as conn:
+        identity = outings.owner(conn)
+        assert identity
+        begin = datetime(2026, 9, 14, 18, 8, tzinfo=UTC)
+        until = strategy_follow.deadline({"kind": "powerplay"}, begin)
+        plan = {
+            "address": 1002,
+            "name": "Target",
+            "action": "Track the local defence",
+            "kind": "powerplay",
+            "at": "2026-09-14T18:08:00Z",
+            "until": until,
+            "cycle": trials.cycle_id(begin),
+            "faction": None,
+            "power": settings.power,
+            "owner_power": "Li Yong-Rui",
+        }
+        with db.write_transaction(conn):
+            strategy_follow.save(conn, plan, identity)
+        progress = strategy_follow.progress(conn, RULES, NOW)
+        assert progress["action"] == plan["action"] and not progress["finished"]
+        assert sum(r["merits"] for r in progress["work"]["merits"]) >= 400
+        assert "Target" in strategy_follow.describe(progress, i18n.lang("en"))
+        with db.write_transaction(conn):
+            strategy_follow.save(conn, None, identity)
+        assert strategy_follow.progress(conn, RULES, NOW) is None
+
+
+def test_private_bgs_instruction_ends_on_a_measured_influence_change(settings):
+    from emerit import outings, strategy_follow
+
+    start = NOW.replace(hour=18, minute=8)
+    with closing(_prepare(settings)) as conn:
+        identity = outings.owner(conn)
+        name = "Synthetic faction"
+
+        def observe(stamp, level):
+            repo.record_faction_history(
+                conn,
+                1002,
+                [{"name": name, "influence": level}],
+                name,
+                [],
+                f"2026-09-14T{stamp}Z",
+                "eddn",
+                zone_checked=True,
+            )
+
+        with db.write_transaction(conn):
+            observe("18:03:00", 0.38)
+            plan = {
+                "address": 1002,
+                "name": "Target",
+                "action": "Support",
+                "kind": "bgs",
+                "at": "2026-09-14T18:08:00Z",
+                "until": None,
+                "cycle": trials.cycle_id(start),
+                "faction": name,
+                "power": settings.power,
+                "owner_power": None,
+            }
+            strategy_follow.save(conn, plan, identity)
+            observe("18:12:00", 0.38)
+        assert not strategy_follow.progress(conn, RULES, NOW)["finished"]
+        with db.write_transaction(conn):
+            observe("18:30:00", 0.42)
+            observe("19:30:00", 0.45)
+        result = strategy_follow.progress(conn, RULES, NOW)
+        assert result["finished"] and result["tick_seen"] == "2026-09-14T18:30:00Z"
+        assert (result["baseline"]["influence"], result["latest"]["influence"]) == (0.38, 0.42)
+        assert (
+            strategy_follow.deadline(
+                {"kind": "bgs", "bgs_tick": "23:55", "bgs_tick_margin": 1}, start.replace(hour=0, minute=20)
+            )
+            == "2026-09-14T00:55:00Z"
+        )
+
+
+def test_acquisition_compares_the_followed_power_at_an_uncontrolled_system(conn):
+    from emerit import strategy_follow
+    from emerit.records import PPObservation
+
+    plan = {"kind": "acquisition", "address": 8000, "power": "Li Yong-Rui", "cycle": 88}
+    measured = "2026-09-14T18:30:00Z"
+    repo.record_pp_observation(
+        conn,
+        PPObservation(
+            8000,
+            "Target",
+            measured,
+            None,
+            "eddn",
+            "FSDJump",
+            None,
+            "Contested",
+            conflict_progress=[
+                {"Power": "Aisling Duval", "ConflictProgress": 0.2},
+                {"Power": "Li Yong-Rui", "ConflictProgress": 0.37},
+            ],
+            cycle_id=88,
+        ),
+    )
+    assert strategy_follow.observation(conn, plan, measured) == {"progress": 0.37, "at": measured}
+    assert strategy_follow.observation(conn, {**plan, "power": "Zachary Hudson"}, measured) is None
 
 
 def test_visits_sessions_and_sales(settings: Settings) -> None:

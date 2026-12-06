@@ -18,6 +18,8 @@ from emerit.journal.tailer import JournalTailer
 from emerit.powerplay import cycle_id, iso_utc
 from tests.test_committed_merits import NOW, anchor, commit, event
 from tests.test_committed_merits import counter_engine as counter_engine
+from tests.test_destinations_reader_receipt_20261111 import published as published
+from tests.test_ship_roles_engine import owner as owner
 
 
 @pytest.fixture
@@ -639,3 +641,109 @@ def test_the_updated_counter_keeps_its_geometry_and_keyboard_access(native_count
     QTest.keyClick(button, Qt.Key.Key_Space)
     app.processEvents()
     assert main.tabs.currentWidget() is main.squad_page and main.squad_page.current_tab() == "merits"
+
+
+def test_committed_outing_survives_late_reads_and_explains_replacement_and_refusal(published):
+    """The committed selection stays visible away from its destination and after a delayed context reply."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QAccessible
+    from PySide6.QtTest import QTest
+
+    from emerit import i18n, trials
+    from emerit.app.engine import AppEngine
+    from tests.test_candidates import _omega
+    from tests.test_destinations_first_paint_20261112 import native_window, wait_for
+    from tests.test_destinations_periodic_bounded_20261116 import settle_current_page
+    from tests.test_fleet import add
+
+    engine, settings, proof = published
+    with engine._job_lock:
+        conn = engine._connection()
+        events = add(conn, [("LoadGame", {"ShipID": 3}), ("Location", {"StarSystem": "Alpha", "SystemAddress": 100})])
+        trials.rebuild(conn, settings, engine.rules)
+        _omega(conn)
+    engine.live.feed_rows(events)
+    engine._job_role_context()
+
+    def click_button(widget):
+        assert widget.isEnabled() and widget.isVisible() and not widget.visibleRegion().isEmpty()
+        assert QAccessible.queryAccessibleInterface(widget).text(QAccessible.Text.Name) == widget.text()
+        QTest.mouseClick(widget, Qt.MouseButton.LeftButton)
+
+    with native_window(published) as (main, engine, _, _):
+        main.resize(944, 1009)
+        main.show()
+        settle_current_page(main, engine)
+        main.refresh_context()
+        wait_for(lambda: (main._context or {}).get("tracking_owner"))
+        old = engine.context()
+        assert old["system"]["name"] == "Alpha" and old["active_outing"] is None
+        table = main.candidates_table
+        follow = main.detail_panel.follow_button
+
+        def select_destination(name):
+            row = next(i for i, data in enumerate(main.visible_rows) if data["system_name"] == name)
+            column = next(c for c in range(table.columnCount()) if not table.isColumnHidden(c))
+            point = table.visualRect(table.model().index(row, column)).center()
+            QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=point)
+            wait_for(lambda: (main._selected_candidate() or {}).get("system_name") == name)
+
+        select_destination("Beta")
+        click_button(follow)
+        wait_for(lambda: "Beta" in main.outing_status.text())
+        assert main.outing_bar.isVisible() and follow.text() == i18n.tr("Sortie suivie") and not follow.isEnabled()
+        assert main.here.outing_label.text().startswith(i18n.tr("Sortie suivie · rejoindre {0}").format("Beta"))
+        first = engine.context()
+        main._apply_context(old)
+        assert main.outing_bar.isVisible() and "Beta" in main.outing_status.text()
+        # A new forecast for the same system may replace the bookmark only on an explicit click.
+        original_stamp = main._ranking_snapshot_at
+        main._ranking_snapshot_at = "2026-01-02T03:04:05Z"
+        main._show_candidate_detail()
+        assert follow.isEnabled() and follow.text() == i18n.tr("Remplacer la sortie suivie")
+        assert engine.context()["active_outing"] == first["active_outing"]
+        main._ranking_snapshot_at = original_stamp
+
+        select_destination("Omega")
+        assert follow.text() == i18n.tr("Remplacer la sortie suivie")
+        # A newer native commander has arrived, while the visible context still belongs to the first.
+        with engine._job_lock:
+            add(
+                engine._connection(), [("LoadGame", {"ShipID": 4})], fid="F_SECOND", start=80, file="Journal.second.log"
+            )
+        click_button(follow)
+        wait_for(
+            lambda: (
+                i18n.tr("Emerit doit d’abord identifier ton commandant dans les journaux du jeu.")
+                in main.outing_status.text()
+            )
+        )
+        assert "Beta" in main.outing_status.text() and "Omega" not in main.outing_status.text()
+        assert engine.context()["active_outing"] is None
+        with engine._job_lock:
+            add(engine._connection(), [("LoadGame", {"ShipID": 3})], start=160, file="Journal.return.log")
+        assert engine.context()["active_outing"]["name"] == "Beta"
+        click_button(follow)
+        wait_for(lambda: "Omega" in main.outing_status.text())
+        main._apply_context(first)
+        assert "Omega" in main.outing_status.text() and not follow.isEnabled()
+        assert main.width() == 944 and not main.outing_stop.visibleRegion().isEmpty()
+
+    # A new engine and window get the selection from SQLite, with a fresh in-memory revision.
+    restarted = AppEngine(settings, clock=engine.clock, enable_journal=False, enable_eddn=False)
+    try:
+        with native_window((restarted, settings, proof)) as (main, _, _, _):
+            main.resize(944, 1009)
+            main.show()
+            main.tabs.setCurrentWidget(main.candidates_page)
+            main.refresh_context()
+            wait_for(lambda: main.outing_bar.isVisible() and "Omega" in main.outing_status.text())
+            before_stop = restarted.context()
+            click_button(main.outing_stop)
+            wait_for(lambda: main.outing_bar.isHidden())
+            assert main.statusBar().currentMessage() == i18n.tr("Suivi terminé.")
+            main._apply_context(before_stop)
+            assert main.outing_stop.isHidden() and main.here.outing_label.isHidden()
+            assert restarted.context()["active_outing"] is None
+    finally:
+        restarted.stop()

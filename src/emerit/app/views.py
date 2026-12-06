@@ -927,7 +927,7 @@ def trials_view(
     sessions = trials.list_sessions(conn, address, limit=limit, since=since)
     sales = trials.list_sales(conn, address, limit=limit, since=since, commodity=commodity)
     summary = trials.summarize(conn, address, since=since)
-    ledger = trials.prediction_ledger(conn, address, limit=limit, since=since)
+    ledger = trials.prediction_ledger(conn, address, limit=limit, since=since, rules=rules)
     # tes boucles de minage mesurées (2 octobre 2026) : drones, reconnexions, décomposition du temps, reprise soute
     # pleine de drones
     measured = mining_loops.measure(conn, rules) if rules is not None else mining_loops.MiningLoopMeasures()

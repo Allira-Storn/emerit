@@ -36,10 +36,16 @@ Close any instance running from `dist/` before rebuilding.
   Push the release commit and its matching tag to [Allira-Storn/emerit](https://github.com/Allira-Storn/emerit).
   The version tag runs `tools/package_windows.py` on Windows. It exports the audited revision, installs the build
   dependencies in `tools/windows-build-constraints.txt`, runs lint and the full test suite, and builds the installer
-  and portable ZIP. It starts the extracted portable offline and checks its bundled notices. The publish job verifies
-  the checksums and uploads both downloads, `SHA256SUMS` and `latest.json` to the release with its changelog notes.
+  and portable ZIP. It starts the extracted portable offline and checks its bundled notices.
+- Before publication, the runner installs the most recent earlier stable release in a fresh Windows profile with
+  synthetic preferences and empty journals. The previous tag’s update code reads the candidate manifest, verifies
+  the installer and starts its normal Windows handoff for that running installation. The local build supplies the
+  two unpublished files. The check requires a responsive window showing the new version in the same installation,
+  ownership of the same data folder, the new registered version and the saved preferences after shutdown.
+  The publish job verifies the checksums and uploads both downloads, `SHA256SUMS` and `latest.json` with the release notes.
   If a build stops before publication, open **Actions → Windows release → Run workflow**, select `main` and enter
-  the existing version tag. GitHub uses the workflow and packaging driver from `main`. The application, dependencies,
+  the existing version tag. Leave **Publish verified files to GitHub Releases** unchecked for a verification-only run,
+  or check it to publish after all checks pass. GitHub uses the workflow and packaging driver from `main`. The application, dependencies,
   tests and release notes come from the tag. For the Windows release each test file gets its own process and
   Qt application lifetime. The runner executes four files at a time and requires every file to pass.
 - The allira.space Django site renders the project page. `https://allira.space/emerit` redirects visitors to

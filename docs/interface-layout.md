@@ -317,7 +317,35 @@ Removing a focused installation action returns focus to that navigation; an
 update callback otherwise leaves focus and the current screen alone. Opening
 the section adds no update request or presentation I/O. **Check for updates**
 reads the release manifest immediately or joins a check already in progress.
-The next automatic check uses the recorded result.
+The next automatic check uses the recorded result. The section displays the local date and time of the
+most recent successful check and the most recent failure, including after a restart.
+
+In the Destinations screen, select a scored row and choose **Track this trip** to save the displayed estimate.
+Destinations and Here both show the tracked system and its estimate as soon as the choice is saved, even
+before departure. Here recalls the plan on arrival. Tracking is a private bookmark for comparing the forecast
+with your flight. Plot the route in the game as usual. To switch destinations, select another row and choose
+**Replace tracked trip**. Choose **Stop tracking** on either screen to stop following the trip. For a mining trip,
+the **Mining sessions** screen compares the forecast with your first subsequent session in the planned mining
+system when the journals identify a complete, paid sale of that session’s ore.
+A change of ship, site, method or buyer is shown alongside the plan. A ratio requires matching conditions.
+The plan belongs to the commander who chose it.
+
+To read two tabs in the same window, open the first one and drag the second from the navigation bar onto
+the left or right half of the content area. Release when the outline shows where you want it. The gesture works
+with screens such as Recap and Destinations, pinned systems and the last consulted system. You can also choose
+**Side by side** in the top bar and select a screen or system to show on the right, including a hidden pin.
+Each pane keeps its own page, selection and reading position. For example, you can read markets in one system
+while inspecting mining in another. Drag the divider to adjust the widths. Choose **Show only this tab** in
+the pane you want to keep to restore the single-tab layout.
+
+An exact system-name search with an empty result in Destinations offers an explanation for the selected global or
+local ranking. It can identify a hiding filter or show the documented pads, buyers, compatible rings and
+hotspot coverage. These observations do not add a system to the ranking.
+
+The menu of a Strategy card lets the player follow its instruction until the tick. The private follow-up
+shows the system, the instruction, any relevant faction and the deadline. The player's recorded work and
+the system's measured change appear separately. A BGS tick can have an estimated time window and can
+also be identified from successive influence readings.
 
 About presents three translated blocks: presentation and privacy, licence and
 independence, then data sources and components. An announced release adds its

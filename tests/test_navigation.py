@@ -23,9 +23,169 @@ from emerit.app import navigation
 from emerit.app.navigation import Location
 from emerit.config import Settings
 from tests.test_contribution import CIBLE, MAISON
-from tests.test_frame import _shown, engine, window  # noqa: F401 - les fixtures de la fenêtre du cadre
+from tests.test_frame import NUI, _shown, engine, window  # noqa: F401 - les fixtures de la fenêtre du cadre
 
 APP = Path(__file__).resolve().parents[1] / "src" / "emerit" / "app"
+
+
+def drag_tab(main: Any, button: Any, *, right: bool, cancel: bool = False) -> None:
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    workspace = main.tabs
+    start = QPoint(button.width() // 3, button.height() // 2)
+    x = workspace.width() * (3 if right else 1) // 4
+    y = -120 if cancel else workspace.height() // 3
+    target = workspace.mapToGlobal(QPoint(x, y))
+    QTest.mousePress(button, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, start)
+    for position in (button.mapToGlobal(start + QPoint(16, 0)), target):
+        move = QMouseEvent(
+            QEvent.Type.MouseMove,
+            QPointF(button.mapFromGlobal(position)),
+            QPointF(position),
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(button, move)
+    assert workspace.preview.isVisible() == (not cancel)
+    QTest.mouseRelease(button, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, button.mapFromGlobal(target))
+    QApplication.processEvents()
+    assert not workspace.preview.isVisible()
+
+
+def choose_facet(page: Any, key: str) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from emerit.app import present
+
+    bar = page.facet_bar
+    center = bar.tabRect(present.SHEET_FACETS.index(key)).center()
+    assert QApplication.widgetAt(bar.mapToGlobal(center)) is bar
+    QTest.mouseClick(bar, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, center)
+
+
+def test_dragging_pages_keeps_both_visible_at_half_screen(window: Any) -> None:  # noqa: F811
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    _shown(window, 944, 835)
+    workspace = window.tabs
+    recap, destinations = window.squad_page, window.candidates_page
+    QTest.mouseClick(window.nav.buttons["squad"], Qt.MouseButton.LeftButton)
+    drag_tab(window, window.nav.buttons["candidates"], right=True)
+    assert window.width() == 944
+    assert workspace.visible_pages() == (recap, destinations)
+    assert all(page.isVisible() for page in workspace.visible_pages())
+    left, right = workspace.panes
+    assert [left.title.text(), right.title.text()] == ["Bilan", "Destinations"]
+    assert "Bilan" in left.expand.accessibleName() and "Destinations" in right.expand.accessibleName()
+    QTest.mouseClick(left.title, Qt.MouseButton.LeftButton)
+    assert workspace.currentWidget() is recap
+    drag_tab(window, window.nav.buttons["guide"], right=True, cancel=True)
+    assert workspace.visible_pages() == (recap, destinations) and workspace.currentWidget() is recap
+    drag_tab(window, window.nav.buttons["squad"], right=True)
+    assert workspace.visible_pages() == (destinations, recap)
+    left.expand.setFocus()
+    QTest.keyClick(left.expand, Qt.Key.Key_Space)
+    QApplication.processEvents()
+    assert workspace.visible_pages() == (destinations,)
+    assert destinations.isVisible() and not recap.isVisible()
+
+
+def test_delayed_sheet_readings_stay_in_their_panes(window: Any, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    _shown(window, 944, 835)
+    workspace = window.tabs
+    pins = window.pins
+    assert pins.pin(MAISON, "Maison", "todo") and pins.pin(NUI, "Núi Hǎi", "todo")
+    QApplication.processEvents()
+    QTest.mouseClick(pins.strip.chip(MAISON), Qt.MouseButton.LeftButton)
+    left = workspace.currentWidget()
+    assert left.followed == (MAISON, "Maison")
+    pending = []
+    request = window._request_view
+
+    def defer_guides(name, compute, apply):
+        if name in ("consulted:guide", "side:guide"):
+            pending.append((name, compute(), apply))
+        else:
+            request(name, compute, apply)
+
+    monkeypatch.setattr(window, "_request_view", defer_guides)
+    second_pin = pins.strip.chip(NUI)
+    assert second_pin.isVisible()
+    drag_tab(window, second_pin, right=True)
+    right = workspace.currentWidget()
+    assert workspace.visible_pages() == (left, right)
+    assert (left.followed, right.followed) == ((MAISON, "Maison"), (NUI, "Núi Hǎi"))
+    choose_facet(right, "powerplay")
+    choose_facet(left, "mining")
+    left.refresh_guide()
+    QApplication.processEvents()
+    assert workspace.currentWidget() is left
+    assert (left.facet(), right.facet()) == ("mining", "powerplay")
+    assert {name for name, _, _ in pending} == {"consulted:guide", "side:guide"}
+    for _, payload, apply in reversed(tuple(pending)):
+        apply(payload)
+    QApplication.processEvents()
+    assert (left.guide_address, right.guide_address) == (MAISON, NUI)
+    assert (left.facet(), right.facet()) == ("mining", "powerplay")
+    assert workspace.currentWidget() is left
+    assert [pane.title.text() for pane in workspace.panes] == ["Maison", "Núi Hǎi"]
+    assert [pin.address for pin in pins.model.pinned] == [MAISON, NUI]
+    QTest.mouseClick(workspace.panes[1].expand, Qt.MouseButton.LeftButton)
+    assert workspace.visible_pages() == (right,) and right.guide_address == NUI and right.facet() == "powerplay"
+
+
+def test_two_system_tabs_keep_their_own_address_facet_and_history(
+    window: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from PySide6.QtWidgets import QApplication
+
+    _shown(window, 1520, 900)
+    window.timer.stop()
+    window.tabs.setCurrentWidget(window.squad_page)
+    window.open_system(MAISON, "Maison", facet="powerplay")
+    first = window.consulted
+    saved = list(window.history)
+    window.pins.pin(MAISON, "Maison", "powerplay")
+    window.pins.pin(CIBLE, "Cible LYR", "markets")
+    window._fill_split_menu()
+    action = next(a for a in window.context_bar.split.menu().actions() if a.text() == "Cible LYR")
+    action.trigger()
+    QApplication.processEvents()
+    first_page, second = window.tabs.visible_pages()
+    assert first_page is first and first.followed[0] == MAISON and first.facet() == "powerplay"
+    assert second.followed[0] == CIBLE and second.facet() == "markets"
+    assert first._view("guide") != second._view("guide")
+    second.show_facet("rules")
+    assert first.facet() == "powerplay"
+    second_history = window.history
+    saved_second = list(second_history)
+    monkeypatch.setattr(first, "consult", lambda *a, **k: pytest.fail("A visible tab was reopened"))
+    window.pins.strip.chip(MAISON).click()
+    assert window.tabs.currentWidget() is first and window.history == saved
+    assert second_history == saved_second
+    window.go_back()
+    assert window.tabs.visible_pages() == (window.squad_page, second)
+    first_history = window.history
+    saved_first = list(first_history)
+    window.open_system(CIBLE, "Cible LYR", facet="rules")
+    assert window.tabs.currentWidget() is second and window.history[-1].screen == "squad"
+    assert first_history == saved_first
+    window.tabs.panes[1].expand.click()
+    assert window.tabs.visible_pages() == (second,) and second.facet() == "rules"
+
 
 pytest.importorskip("PySide6")
 

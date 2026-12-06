@@ -15,6 +15,7 @@ FINISHED = "job:update:finished_at"
 STARTED = "job:update:started_at"
 SUCCEEDED = "job:update:last_success_at"
 FAILED = "job:update:last_error_at"
+FAILURE_HISTORY = "job:update:last_failure_at"
 
 
 def _date(value: object) -> datetime | None:
@@ -36,6 +37,7 @@ class CheckState:
     finished: datetime | None
     status: str | None
     succeeded: datetime | None
+    failed: datetime | None = None
 
     def next_allowed(self, floor: timedelta) -> datetime | None:
         last = max((date for date in (self.started, self.finished) if date is not None), default=None)
@@ -47,28 +49,45 @@ def load(conn: sqlite3.Connection) -> CheckState:
     conn.execute("SAVEPOINT update_check_state")
     try:
         entries = dict(
-            conn.execute("SELECT key,value FROM meta WHERE key IN (?,?,?,?)", (STARTED, FINISHED, SUCCEEDED, FAILED))
+            conn.execute(
+                "SELECT key,value FROM meta WHERE key IN (?,?,?,?,?)",
+                (STARTED, FINISHED, SUCCEEDED, FAILED, FAILURE_HISTORY),
+            )
         )
         started, finished = _date(entries.get(STARTED)), _date(entries.get(FINISHED))
+        failed = _date(entries.get(FAILURE_HISTORY)) or _date(entries.get(FAILED))
+        if failed is None:
+            # Older versions cleared their error marker on success. A retained job may still date the failure.
+            failed = _date(
+                conn.execute("SELECT MAX(finished_at) FROM job_runs WHERE job='update' AND status='erreur'").fetchone()[
+                    0
+                ]
+            )
         if SUCCEEDED in entries and finished is not None:
             if _date(entries.get(FAILED)) == finished:
-                return CheckState(started, finished, "erreur", _date(entries[SUCCEEDED]))
-            return CheckState(started, finished, "ok", finished)
+                return CheckState(started, finished, "erreur", _date(entries[SUCCEEDED]), failed)
+            return CheckState(started, finished, "ok", finished, failed)
         last = conn.execute(
             "SELECT finished_at,status FROM job_runs WHERE job='update' AND status IN ('erreur','ok') "
             "ORDER BY finished_at DESC, run_id DESC LIMIT 1"
         ).fetchone()
         ledger_end = _date(last[0]) if last else None
         if ledger_end is None or finished is not None and finished > ledger_end:
-            return CheckState(started, finished, "ok" if finished is not None else None, finished)
+            return CheckState(
+                started,
+                finished,
+                "ok" if finished is not None else None,
+                finished,
+                failed,
+            )
         if last[1] == "ok":
-            return CheckState(started, ledger_end, "ok", ledger_end)
+            return CheckState(started, ledger_end, "ok", ledger_end, failed)
         latest_ok = _date(
             conn.execute("SELECT MAX(finished_at) FROM job_runs WHERE job='update' AND status='ok'").fetchone()[0]
         )
         # Before attempts were persisted, the shared marker only dated a success.
         succeeded = max((date for date in (finished, latest_ok) if date is not None), default=None)
-        return CheckState(started, ledger_end, "erreur", succeeded)
+        return CheckState(started, ledger_end, "erreur", succeeded, ledger_end)
     finally:
         conn.execute("RELEASE update_check_state")
 
@@ -95,6 +114,9 @@ def finish(conn: sqlite3.Connection, now: datetime, *, success: bool) -> None:
     with conn:
         state = load(conn)
         last_ok = state.succeeded
+        last_error = max((date for date in (state.failed, None if success else now) if date is not None), default=None)
+        if last_error:
+            repo.set_meta(conn, FAILURE_HISTORY, _stamp(last_error))
         if success and (last_ok is None or now > last_ok):
             last_ok = now
         repo.set_meta(conn, SUCCEEDED, _stamp(last_ok) if last_ok else "")

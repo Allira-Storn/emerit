@@ -88,6 +88,22 @@ def _res(conn: sqlite3.Connection, address: int, klass: str, source: str, hours_
     )
 
 
+def test_platinum_search_distinguishes_missing_rings_unknown_hotspots_and_a_complete_survey(conn):
+    from emerit.app.destination_inspection import laser_evidence
+
+    assert "aucun anneau" in laser_evidence(conn, 81, "Target", RULES)
+    _ring(conn, 81, "Target", 1, "Target 1", [("Target 1 A Ring", "eRingClass_Metalic")])
+    assert "à vérifier" in laser_evidence(conn, 81, "Target", RULES)
+    repo.upsert_ring_signals(
+        conn, 81, "Target", 2, "Target 1 A Ring", {"painite": 1}, _ago(1), "journal", complete=True
+    )
+    assert "excluent" in laser_evidence(conn, 81, "Target", RULES)
+    repo.upsert_ring_signals(
+        conn, 81, "Target", 2, "Target 1 A Ring", {"platinum": 2}, _ago(0), "journal", complete=True
+    )
+    assert "confirmé" in laser_evidence(conn, 81, "Target", RULES)
+
+
 def test_laser_market_discovery_follows_the_ore_and_landing_pad(conn, settings):
     from emerit import market_selection
 
@@ -572,6 +588,28 @@ def test_store_and_render(conn: sqlite3.Connection, settings: Settings) -> None:
     assert "Alpha" in text and "Alpha Port" in text and "à confirmer sur place" in text
     assert "7 systèmes évalués" in text and "écartés" in text and "recommandable" not in text
     assert "Lembava" not in text.split("systèmes évalués")[0]
+
+
+def test_pinned_comparison_uses_one_ranking_and_explains_active_filters(conn, settings):
+    from emerit import i18n
+    from emerit.app import destination_inspection, present
+
+    _populate(conn)
+    ranked = engine.generate(conn, settings, RULES, now=NOW)
+    run = engine.store(conn, settings, ranked, {"test": True})
+    selection = [(r.system_address, r.system_name) for r in ranked[:2]] + [(998, "Uncharted")]
+    filtered = present.CandidateFilter(price_min=9999999, hide_excluded=False)
+    _station(conn, 99123, 998, "Small port", "S")
+    rows = destination_inspection.inspect(conn, run, selection, filtered, NOW, RULES, i18n.lang("fr"), "fr")
+    assert [r["address"] for r in rows] == [address for address, _ in selection]
+    assert all("Prix min" in r["filters"] and r["price"] for r in rows[:2])
+    assert all(fragment in rows[2]["absent"] for fragment in ("aucun anneau", "· S.", "Coordonnées", "Aucun prix"))
+    eta = next(candidate for candidate in ranked if candidate.system_name == "Eta")
+    (excluded,) = destination_inspection.inspect(
+        conn, run, [(eta.system_address, eta.system_name)], present.CandidateFilter(), NOW, RULES, i18n.lang("fr"), "fr"
+    )
+    assert any("pad" in explanation for explanation in excluded["filters"])
+    assert destination_inspection.inspect(conn, run + 1, selection, filtered, NOW, RULES, i18n.lang("fr"), "fr") is None
 
 
 def test_recommandable_requires_verified_carrier_absence(conn: sqlite3.Connection, settings: Settings) -> None:

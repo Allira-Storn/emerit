@@ -14,12 +14,12 @@ from typing import Any, Literal
 from emerit import rare_nearby
 from emerit.rare_plan_hint import NearbyHint, NearbyReference, OriginHint, SourceKey
 
-Owner = Literal["here", "consulted"]
+Owner = Literal["here", "consulted", "side"]
 RamSource = tuple[str, int]
 ContentKey = str
 PublicationStatus = Literal["changed", "date_only", "duplicate", "empty", "rejected"]
 MAX_CENTRES = 8
-_OWNERS: tuple[Owner, ...] = ("here", "consulted")
+_OWNERS: tuple[Owner, ...] = ("here", "consulted", "side")
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,7 +32,7 @@ class CenterEntry:
 @dataclass(frozen=True, slots=True)
 class RegistryState:
     entries: tuple[CenterEntry, ...] = ()
-    bindings: tuple[tuple[Owner, int | None], ...] = (("here", None), ("consulted", None))
+    bindings: tuple[tuple[Owner, int | None], ...] = tuple((owner, None) for owner in _OWNERS)
     next_epoch: int = 1
 
 

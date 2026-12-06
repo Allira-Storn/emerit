@@ -51,7 +51,7 @@ from PySide6.QtWidgets import (
     QWidgetAction,
 )
 
-from emerit import contribution, i18n, share, strategy, terms
+from emerit import contribution, i18n, share, strategy, strategy_follow, terms
 from emerit.app import (
     card_view,
     focus_qt,
@@ -87,6 +87,7 @@ from emerit.app.fit import (
 from emerit.app.rules_qt import GLOSSARY_LINK
 from emerit.app.settings_view import PREVIEW_LANGUAGE_WORDS
 from emerit.app.strategy_tables import StrategyTable, TargetsTable
+from emerit.app.tab_workspace import exposed
 from emerit.app.tables_qt import SortItem  # noqa: F401 - la classe de tri du tableau commun, aussi pour le Bilan
 from emerit.candidates import CandidateSelectionChanged
 from emerit.i18n import N_, Nn_, tr
@@ -590,6 +591,23 @@ def _age_text(hours: float) -> str:
     return tr(CARD_AGE_WORDS).format(track_view.age(hours))
 
 
+def _add_instruction_action(menu, main, source, instruction, faction, current):
+    if not instruction:
+        return
+    label = (
+        tr("Suivre cette consigne jusqu’au tick BGS")
+        if source.get("kind") == "bgs"
+        else tr("Suivre cette consigne jusqu’au tick Powerplay")
+    )
+    owner = (getattr(main, "_context", None) or {}).get("tracking_owner")
+
+    def follow():
+        if current():
+            main.engine.follow_instruction(source, owner, instruction, faction)
+
+    menu.addAction(label).triggered.connect(follow)
+
+
 class TargetCard(CardWidget):
     """Une carte compacte de « Tes cibles » (Maintenant) : les lignes 1 à 4 de la carte la
     plus grave du système (`card_view.target_card`) — la priorité, ★ ou ☆ et le nom, ⧉ et « ★ ▾ », la distance ; le
@@ -946,7 +964,7 @@ def _trace_board(page: Any, *, painted: QWidget | None = None, accepted: int | N
         visit is None
         or visit.screen != "strategy"
         or visit.facet not in BOARD_TABS
-        or main.tabs.currentWidget() is not page
+        or not exposed(main.tabs, page)
         or page.view is None
     ):
         return
@@ -1137,6 +1155,18 @@ class StrategyPage(QWidget):
         self._building = True
         layout = QVBoxLayout(self)
         layout.addLayout(self._filters())
+        self.instruction_label = QLabel()
+        self._instruction_owner = None
+        self.instruction_label.setWordWrap(True)
+        self.instruction_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.instruction_end = QPushButton(tr("Terminer le suivi"))
+        self.instruction_end.clicked.connect(lambda: self.engine.follow_instruction(None, self._instruction_owner))
+        tracked = QHBoxLayout()
+        tracked.addWidget(self.instruction_label, 1)
+        tracked.addWidget(self.instruction_end)
+        layout.addLayout(tracked)
+        self.instruction_label.hide()
+        self.instruction_end.hide()
         self.ranking_photo_label = QLabel("")
         self.ranking_photo_label.setWordWrap(True)
         self.ranking_photo_label.setTextFormat(Qt.TextFormat.PlainText)
@@ -1486,16 +1516,24 @@ class StrategyPage(QWidget):
         def current() -> bool:
             return card in self.targets_cards and card.source_revision == revision
 
-        return system_menu.system_menu(
+        cards = self.cards_of(card.address)
+        menu = system_menu.system_menu(
             self.main,
             card.address,
             str(card.target["name"]),
             facet="powerplay",
-            cards=self.cards_of(card.address),
+            cards=cards,
             parent=card,
             guard=current,
             share_card=lambda selected: self.share_card(selected, guard=current),
         )
+        if key := card.target.get("card"):
+            source = next((c for c in cards if c.get("key") == key), None)
+            if source is not None:
+                _add_instruction_action(
+                    menu, self.main, source, card.lines.action, (self.view or {}).get("faction"), current
+                )
+        return menu
 
     def _your_merits(self, address: int) -> dict[str, Any] | None:
         """Ce que tu as fait dans un système sur la période du bilan (le calcul de la tuile Bilan), ou None."""
@@ -1591,7 +1629,7 @@ class StrategyPage(QWidget):
         def current() -> bool:
             return not widget.retired and revision == widget.source_revision and source in self.cards_of(widget.address)
 
-        return system_menu.system_menu(
+        menu = system_menu.system_menu(
             self.main,
             widget.address,
             str(source["name"]),
@@ -1601,6 +1639,39 @@ class StrategyPage(QWidget):
             guard=current,
             share_card=lambda card: self.share_card(card, guard=current),
         )
+        _add_instruction_action(menu, self.main, source, widget.lines.action, (self.view or {}).get("faction"), current)
+        return menu
+
+    def refresh_instruction(self):
+        receipt = object()
+        self._instruction_request = receipt
+        engine = self.engine
+        owner = (self.main._context or {}).get("tracking_owner")
+        if not owner:
+            self._instruction_owner = None
+            self.instruction_label.hide()
+            self.instruction_end.hide()
+            return
+
+        def receive(reply):
+            if (
+                not isinstance(reply, tuple)
+                or reply[0] is not self._instruction_request
+                or owner != (self.main._context or {}).get("tracking_owner")
+            ):
+                return
+            plan = reply[1]
+            if plan and plan.get("owner") != owner:
+                plan = None
+            self._instruction_owner = owner
+            self.instruction_label.setText(strategy_follow.describe(plan, i18n.interface()) if plan else "")
+            self.instruction_label.setVisible(bool(plan))
+            self.instruction_end.setText(
+                tr("Fermer le suivi") if plan and plan["finished"] else tr("Terminer le suivi")
+            )
+            self.instruction_end.setVisible(bool(plan))
+
+        self.main._request_view("strategy_instruction", lambda: (receipt, engine.instruction_progress()), receive)
 
     def _card_unfolded(self, key: str, unfolded: bool) -> None:
         """« + n raisons » d'une carte : dépliées, elles le restent quand le tableau de bord refait ses cartes."""
@@ -1654,7 +1725,7 @@ class StrategyPage(QWidget):
         cartes ou demande sa page."""
         key = SUBTABS[index]
         self.stack.setCurrentWidget(self.boards[key] if key in self.boards else self.tables[key])
-        if not self._building and self.main.tabs.currentWidget() is self:
+        if not self._building and exposed(self.main.tabs, self):
             self.main._trace_screen_selection()
         if persist and not self._building:
             self.main._persist(SUBTAB_KEY, key)
@@ -1711,7 +1782,7 @@ class StrategyPage(QWidget):
         self.subtabs.setCurrentIndex(SUBTABS.index(origin))
         self.subtabs.blockSignals(False)
         self.stack.setCurrentWidget(table)
-        if self.main.tabs.currentWidget() is self:
+        if exposed(self.main.tabs, self):
             self.main._trace_screen_selection()
         self._fill_section(key)
 
@@ -1828,7 +1899,7 @@ class StrategyPage(QWidget):
             and self.main.isVisible()
             and not self.main.isMinimized()
             and not self.main.quitting
-            and self.main.tabs.currentWidget() is self
+            and exposed(self.main.tabs, self)
         ):
             self.trace_visible_board()
             self.refresh_if_stale()
@@ -1917,6 +1988,7 @@ class StrategyPage(QWidget):
         if dashboard_only:
             return
         self.refresh_activity()
+        self.refresh_instruction()
         if not self._names_loaded:
             self._names_loaded = True
             self.main._request_view("strategy_factions", self.engine.strategy_faction_names, self._apply_names)
@@ -1981,7 +2053,7 @@ class StrategyPage(QWidget):
                     and self.view is None
                     and reply.receipt == self._strategy_request_seq
                     and tabs is not None
-                    and tabs.currentWidget() is self
+                    and exposed(tabs, self)
                 ):
                     # A newly observed external input gets its own first read while the board is empty.
                     self._strategy_retry_used = False
@@ -2038,7 +2110,7 @@ class StrategyPage(QWidget):
             sheet.dashboard_changed()
         for board in self.boards.values():
             board.stale = True
-        if self.boards and (self._window_suspended or self.main.tabs.currentWidget() is not self):
+        if self.boards and (self._window_suspended or not exposed(self.main.tabs, self)):
             self._layout_pending = True
             return
         self._render_dashboard(view)
@@ -2413,7 +2485,7 @@ class StrategyPage(QWidget):
     def _retry_visible_activity(self) -> None:
         if (
             self._activity_request is None
-            and self.main.tabs.currentWidget() is self
+            and exposed(self.main.tabs, self)
             and not self.main.quitting
             and not self.main._merits_stopping
         ):
@@ -2426,7 +2498,7 @@ class StrategyPage(QWidget):
             or visit is None
             or visit.screen != "strategy"
             or visit.facet != "now"
-            or self.main.tabs.currentWidget() is not self
+            or not exposed(self.main.tabs, self)
         ):
             return
         request = navigation_trace.current_request(visit)
@@ -2472,13 +2544,13 @@ class StrategyPage(QWidget):
                 self._activity_context = None
                 self._activity_request = None
                 self._clear_activity_period()
-                if self.main.tabs.currentWidget() is self:
+                if exposed(self.main.tabs, self):
                     QTimer.singleShot(0, self, self._retry_visible_activity)
                 return
             if engine.recap_generation() != generation:
                 navigation_trace.refused("recap_generation")
                 self._activity_request = None
-                if self.main.tabs.currentWidget() is self:
+                if exposed(self.main.tabs, self):
                     QTimer.singleShot(0, self, self._retry_visible_activity)
                 return
             value = reply[1]

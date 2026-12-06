@@ -1217,6 +1217,7 @@ class DetailPanel(QFrame):
         open_sheet: Callable[[], None],
         copy_name: Callable[[], None],
         open_menu: Callable[[QWidget], None],
+        follow: Callable[[], None] | None = None,
     ) -> None:
         super().__init__()
         self.setObjectName("destinationsDetail")
@@ -1241,12 +1242,25 @@ class DetailPanel(QFrame):
         self.open_button = QPushButton(tr(OPEN_SHEET_WORDS))
         self.open_button.setToolTip(tr(OPEN_SHEET_TIP))
         self.open_button.clicked.connect(lambda _checked=False: open_sheet())
+        self.follow_button = QPushButton(tr("Suivre cette sortie"))
+        self.follow_button.setToolTip(
+            tr(
+                "Retrouve cette estimation dans les écrans Destinations et Ici. Pour une sortie de minage, "
+                "l’écran Sessions de minage la compare à la session correspondante."
+            )
+        )
+        if follow is not None:
+            self.follow_button.clicked.connect(follow)
         self.menu_button = QToolButton()
         self.menu_button.setText("★ ▾")
         self.menu_button.setToolTip(tr(MENU_TIP))
         self.menu_button.clicked.connect(lambda _checked=False: open_menu(self.menu_button))
         head.addWidget(self.fold_button)
         head.addWidget(self.name_label, 1)
+        if follow is not None:
+            head.addWidget(self.follow_button)
+        else:
+            self.follow_button.hide()
         for widget in (self.copy_button, self.open_button, self.menu_button):
             head.addWidget(widget)
         box.addWidget(self.head)

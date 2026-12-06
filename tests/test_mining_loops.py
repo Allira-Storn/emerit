@@ -31,6 +31,31 @@ DEPOT, BIRCH, AMBER, LINDEN = 92011, 92021, 92022, 92023
 NOW_LOOP = "2026-10-03T10:37:00Z"
 
 
+def test_historical_bids_search_only_the_selected_market_and_commodity(conn):
+    rows = [
+        (1, "gold", 10, "2026-01-01", "2026-01-05"),
+        (1, "gold", 20, "2026-01-02", "2026-01-05"),
+        (1, "gold", 21, "2026-01-02", "2026-01-05"),
+        (1, "gold", 0, "2026-01-03", "2026-01-06"),
+        (2, "gold", 99, "2026-01-04", "2026-01-08"),
+        (1, "silver", 98, "2026-01-04", "2026-01-08"),
+    ]
+    conn.executemany(
+        "INSERT INTO market_observations(market_id,commodity,sell_price,observed_at,last_confirmed_at,source,change_kind)"
+        " VALUES (?,?,?,?,?,'test','change')",
+        rows,
+    )
+    queries = []
+    conn.set_trace_callback(queries.append)
+    try:
+        assert repo.market_price_between(conn, 1, "gold", "2026-01-04", "2026-01-05") == 21
+        assert repo.market_price_between(conn, 1, "gold", "2026-01-06", "2026-01-07") is None
+    finally:
+        conn.set_trace_callback(None)
+    plan = conn.execute("EXPLAIN QUERY PLAN " + queries[-1]).fetchall()
+    assert any("market_id=? AND commodity=?" in row[3] for row in plan)
+
+
 def _ev(stamp: str, event: str, **fields: Any) -> dict[str, Any]:
     return {"timestamp": f"2026-10-03T{stamp}Z", "event": event, **fields}
 

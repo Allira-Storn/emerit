@@ -15,9 +15,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 
-from PySide6.QtCore import QEvent, QObject, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, Qt, Signal
 from PySide6.QtGui import QMouseEvent
-from PySide6.QtWidgets import QAbstractButton, QButtonGroup, QTabWidget, QToolButton, QWidget
+from PySide6.QtWidgets import QAbstractButton, QApplication, QButtonGroup, QTabWidget, QToolButton, QWidget
 
 from emerit.app import pins_qt, present, theme
 from emerit.app.fit import FlowLayout
@@ -29,11 +29,43 @@ BADGE_WORDS = N_("{0} •{1}")
 SHORTCUT_TIP = N_("{0} (Ctrl+{1})")
 
 
+class _ScreenButton(QToolButton):
+    dragged = Signal(QPoint)
+    dropped = Signal(QPoint)
+
+    def mousePressEvent(self, event):  # noqa: N802
+        self._pressed = event.position().toPoint()
+        self._dragging = False
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):  # noqa: N802
+        if event.buttons() & Qt.MouseButton.LeftButton and getattr(self, "_pressed", None) is not None:
+            if (event.position().toPoint() - self._pressed).manhattanLength() >= QApplication.startDragDistance():
+                self._dragging = True
+            if self._dragging:
+                self.setDown(False)
+                self.dragged.emit(event.globalPosition().toPoint())
+                return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):  # noqa: N802
+        self._pressed = None
+        if getattr(self, "_dragging", False) and event.button() == Qt.MouseButton.LeftButton:
+            self._dragging = False
+            self.setDown(False)
+            self.dropped.emit(event.globalPosition().toPoint())
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+
 class NavBar(QWidget):
     """Un bouton par écran, dans l'ordre de la pile ; `jumped` dit un clic de ta main (la fenêtre oublie alors son
     historique de retour), jamais un changement d'écran fait par le code."""
 
     jumped = Signal(int)
+    dragged = Signal(object, QPoint)
+    dropped = Signal(object, QPoint)
 
     def __init__(self, tabs: QTabWidget, keys: Sequence[str]) -> None:
         super().__init__()
@@ -55,6 +87,8 @@ class NavBar(QWidget):
         # les fiches épinglées et la dernière fiche consultée (D221) : leurs noms se raccourcissent, puis passent dans
         # « +n ▾ », plutôt que de renvoyer les outils à la ligne ; absentes, elles ne prennent aucune place
         self.pins = pins_qt.PinStrip(self)
+        self.pins.dragged.connect(self.dragged)
+        self.pins.dropped.connect(self.dropped)
         row.addWidget(self.pins)
         row.addWidget(QWidget(), 1)  # le ressort : sur une ligne, les outils à droite
         for key in tools:
@@ -65,7 +99,9 @@ class NavBar(QWidget):
 
     def _button(self, key: str) -> QToolButton:
         index = self.keys.index(key)
-        button = QToolButton()
+        button = _ScreenButton()
+        button.dragged.connect(lambda point: self.dragged.emit(index, point))
+        button.dropped.connect(lambda point: self.dropped.emit(index, point))
         button.setObjectName("nav")
         button.setCheckable(True)
         button.setAutoRaise(True)
@@ -79,8 +115,12 @@ class NavBar(QWidget):
         return button
 
     def _clicked(self, index: int) -> None:
+        focus_visible = (
+            getattr(self.tabs, "split_active", False) and self.tabs.widget(index) in self.tabs.visible_pages()
+        )
         self.tabs.setCurrentIndex(index)
-        self.jumped.emit(index)
+        if not focus_visible:
+            self.jumped.emit(index)
 
     def sync(self, index: int) -> None:
         """Coche le bouton de l'écran affiché ; un écran hors de la barre (la fiche consultée) ne décoche rien : sa

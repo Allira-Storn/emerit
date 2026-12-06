@@ -94,6 +94,7 @@
     "src/emerit/app/collection_jobs_view.py": {},
     "src/emerit/app/collection_log.py": {},
     "src/emerit/app/collection_log_qt.py": {},
+    "src/emerit/app/destination_inspection.py": {},
     "src/emerit/app/destinations_qt.py": {},
     "src/emerit/app/destinations_view.py": {
       " ; ": 2,
@@ -319,6 +320,7 @@
     "src/emerit/app/strategy_tables.py": {},
     "src/emerit/app/system_menu.py": {},
     "src/emerit/app/system_sheet.py": {},
+    "src/emerit/app/tab_workspace.py": {},
     "src/emerit/app/tables_qt.py": {},
     "src/emerit/app/tables_view.py": {},
     "src/emerit/app/theme.py": {},
@@ -553,6 +555,7 @@
     },
     "src/emerit/observations.py": {},
     "src/emerit/observed_activity.py": {},
+    "src/emerit/outings.py": {},
     "src/emerit/pledge.py": {},
     "src/emerit/powerplay.py": {
       "aàâeéèêëiîïoôuùûü": 1
@@ -951,6 +954,7 @@
       "Érosion du tick": 1,
       "Érosion du tick : {} pts inscrits d'un bloc au compteur de déstabilisation au tick, retirés de la déstabilisation et de tout rythme : ce n'est pas une déstabilisation ennemie.": 1
     },
+    "src/emerit/strategy_follow.py": {},
     "src/emerit/terms.py": {
       "choix des termes inconnu : {}": 1,
       "en": 4,

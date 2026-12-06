@@ -125,10 +125,10 @@ def test_all_declared_view_names_have_the_documented_family():
         "choices": ("choices",),
         "system_names": ("system_names",),
         "context": ("context", "committed_merits"),
-        "guide": ("guide", "consulted:guide"),
+        "guide": ("guide", "consulted:guide", "side:guide"),
         "sheet": tuple(
             prefix + name
-            for prefix in ("", "consulted:")
+            for prefix in ("", "consulted:", "side:")
             for name in (
                 "guide_origin",
                 "here",
@@ -144,14 +144,17 @@ def test_all_declared_view_names_have_the_documented_family():
         "rare": (
             "rare_circuit",
             "consulted:rare_circuit",
+            "side:rare_circuit",
             "rare_history_draft",
             "consulted:rare_history_draft",
+            "side:rare_history_draft",
             "rare_sellers:here",
             "rare_sellers:consulted",
+            "rare_sellers:side",
         ),
         "markets": tuple(
             prefix + name
-            for prefix in ("", "consulted:")
+            for prefix in ("", "consulted:", "side:")
             for name in ("markets", "markets_around", "markets_selection")
         ),
         "strategy": ("strategy", "strategy_factions", "strategy_activity", "squad", "sessions"),

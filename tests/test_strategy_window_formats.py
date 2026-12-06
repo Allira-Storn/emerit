@@ -164,6 +164,7 @@ def _page(monkeypatch: pytest.MonkeyPatch) -> Any:
         _card_by_key=lambda key: {"key": key},
         cards_of=lambda address: [{"address": address, "public": True}],
         refresh_activity=lambda: None,
+        refresh_instruction=lambda: None,
         _names_loaded=True,
     )
     owner.main = SimpleNamespace(

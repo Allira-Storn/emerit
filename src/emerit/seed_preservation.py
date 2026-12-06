@@ -38,6 +38,7 @@ PRESERVED_KEYS = frozenset(
         "job:update:started_at",
         "job:update:last_success_at",
         "job:update:last_error_at",
+        "job:update:last_failure_at",
         "job:powerplay:general_finished_at",
         "job:powerplay:general_status",
         "job:powerplay:general_ok_at",

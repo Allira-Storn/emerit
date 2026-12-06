@@ -190,7 +190,8 @@ Settings › Application and in the notification area; one click downloads the m
 manifest, closes Emerit, upgrades in place and relaunches it. Nothing is installed without that click. The portable
 folder only gets the notice. In Settings › Application, **Check for updates** reads the manifest immediately,
 even after a recent check or when automatic checks are disabled. If a check is already in progress, the button
-shows its result. `EMERIT_UPDATE_CHECK=false` disables automatic checks.
+shows its result. Settings records the last successful check and the last failed attempt across restarts.
+`EMERIT_UPDATE_CHECK=false` disables automatic checks.
 
 If an older Windows installation closes during an update and still shows the previous version when reopened,
 close Emerit and run the installer from the [latest stable release](https://github.com/Allira-Storn/emerit/releases/latest)
@@ -203,6 +204,10 @@ choose **Open a local file…** and select `seed.json` with its compressed archi
 offline. Each commodity at a fixed port keeps its latest
 public quote. Powerplay, faction rosters and ring surveys keep their observation dates. A fresh installation can also
 collect its own data from EDDN, Spansh and Ardent.
+
+Choose **Explore where to earn merits** on the last setup screen. Destinations offers to open the first
+scored system in the current view. With no pledged power it opens profile setup, and while the first
+ranking is being prepared it links to the Collection screen.
 
 The snapshot prepared on 28 November 2026 covers 131,930 systems within 800 ly of Sol. It contains 75,193 markets,
 2,782,268 latest quotes, including 2,776,675 from EDDN, and 2,207 complete EDDN ring surveys. Public observations

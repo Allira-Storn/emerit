@@ -675,6 +675,9 @@ def _ledger(view: Mapping[str, Any], *, lang: i18n.Lang | None = None) -> list[d
     rows = []
     for row in view.get("ledger") or []:
         predicted, ratio = [translate(NO_PREDICTION), None, None], ["-", None, None]
+        if comparison := trials.tracked_prediction(row, lang or i18n.interface()):
+            predicted = [comparison[0], row["predicted_per_hour"], None]
+            ratio = [comparison[1], row.get("ratio"), None]
         site = body_short(row.get("body_name"), row.get("star_system")) or (row.get("body_name") or "?")
         rows.append(
             {
@@ -743,7 +746,9 @@ def tables(
         "sessions": "",
         "sales": translate(SALES_NOTE),
         "loops": translate(LOOPS_NOTE).format(recipe),
-        "ledger": translate(LEDGER_NOTE),
+        "ledger": translate(N_("Les prévisions datent du choix de la sortie dans l’écran Destinations."))
+        if any(row.get("prediction_status") in {"tracked_outing", "changed_outing"} for row in view.get("ledger") or [])
+        else translate(LEDGER_NOTE),
     }
     built = {
         "sessions": _sessions(view, rules, **context),
@@ -751,6 +756,13 @@ def tables(
         "loops": _loops(view, **ui),
         "ledger": _ledger(view, **ui),
     }
+    ledger_help = list(HELP["ledger"])
+    if any(
+        row.get("predicted_at") and row.get("prediction_status") in {"tracked_outing", "changed_outing"}
+        for row in view.get("ledger") or ()
+    ):
+        ledger_help[3] = N_("Les prévisions datent du choix de la sortie dans l’écran Destinations.")
+        ledger_help[6] = N_("Rendement mesuré divisé par le rendement prévu pour les mêmes conditions.")
     return {
         key: {
             "columns": [
@@ -762,7 +774,9 @@ def tables(
                 for index, column in enumerate(COLUMNS[key])
             ],
             "numeric": NUMERIC[key],
-            "help": {index: translate(text) for index, text in enumerate(HELP[key])},
+            "help": {
+                index: translate(text) for index, text in enumerate(ledger_help if key == "ledger" else HELP[key])
+            },
             "rows": rows,
             "note": notes[key],
             "empty": translate(EMPTY[key]),
