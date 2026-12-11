@@ -60,6 +60,7 @@ from emerit.catalog import (
 )
 from emerit.config import Settings
 from emerit.i18n import N_, Lang
+from emerit.journal.cargo import construction_delivery
 from emerit.loops import FLOOD
 from emerit.powerplay import activity_for, canonical_power, cycle_id, iso_utc, parse_timestamp, present_powers
 from emerit.prospect_aggregate import MAX_EVENTS, ProspectAggregate
@@ -88,7 +89,7 @@ from emerit.storage import repo
 # 34: retain first and last collection times and infer rig count from mean gaps excluding pauses.
 # 35: extend award matching for large sales while retaining the shorter donation window.
 # 36: include system penalties when estimating flooded-market resale merits.
-DERIVE_VERSION = 42
+DERIVE_VERSION = 43
 # A synthetic 1,000-mineral sample occupies about 0.46 MiB. Larger documents
 # remain unknown above this bounded storage and read limit.
 PROSPECT_EVENT_MAX_BYTES = 4 * 1024 * 1024
@@ -98,7 +99,7 @@ BACKLOG_META_KEY = "trials_backlog_cargo"  # tonnes rendues après une place lib
 ARRIVAL_EVENTS = frozenset({"Location", "FSDJump", "CarrierJump"})
 MINING_EVENTS = frozenset({"MiningRefined", "ProspectedAsteroid", "LaunchDrone"})
 # contenu de la soute : total relevé par le jeu (`Cargo`), cargaison larguée et ramassée
-HOLD_EVENTS = frozenset({"Cargo", "EjectCargo", "CollectCargo"})
+HOLD_EVENTS = frozenset({"Cargo", "EjectCargo", "CollectCargo", "ColonisationContribution"})
 SHIP_EVENTS = frozenset({"Loadout", "LoadGame"})  # vaisseau et outillage courants, pour dater les débits
 # le véhicule planétaire : sa sortie et son retour bornent une session au sol (`[mining.rhino]`) ; le corps survolé dit
 # où il est descendu
@@ -1189,7 +1190,7 @@ class Deriver:
         elif event == "MarketSell":
             self._sale(ev, row, at, moment, event_id)
         elif event == "PowerplayMerits":
-            self._merits(ev, moment, event_id)
+            self._merits(ev, moment, event_id, row["game_version"] if "game_version" in row.keys() else None)
         elif event == "Powerplay":
             self._merit_snapshot(ev)
         elif event == "GameModeChange":
@@ -1876,6 +1877,10 @@ class Deriver:
                         aboard[symbol] = aboard.get(symbol, 0) + (_int(item.get("Count")) or 0)
                 for symbol in list(held):
                     held[symbol] = min(held[symbol], aboard.get(symbol, 0))
+        elif event == "ColonisationContribution":
+            for symbol, amount in construction_delivery(ev).items():
+                self._free_space(amount, moment)
+                self._drop(symbol, amount)
         elif event == "EjectCargo":
             count = _int(ev.get("Count")) or 0
             commodity = commodity_symbol(str(ev.get("Type") or ""))
@@ -2001,7 +2006,7 @@ class Deriver:
             return 0
         return None
 
-    def _merits(self, ev: dict[str, Any], moment: datetime, event_id: int) -> None:
+    def _merits(self, ev: dict[str, Any], moment: datetime, event_id: int, game_version: str | None = None) -> None:
         """Apparie un `PowerplayMerits` à la vente en attente dont le montant l'explique le mieux.
 
         Le jeu émet les mérites de plusieurs ventes rapprochées dans un ordre qui n'est pas celui des ventes,
@@ -2033,7 +2038,9 @@ class Deriver:
             return
         if self._pair_bounty(gained, moment, event_id):
             return
-        if self._silent_kill(gained, moment, event_id):
+        if self.rules.power_kills.legacy_reward(iso_utc(moment), game_version) and self._silent_kill(
+            gained, moment, event_id
+        ):
             return
         # dans la foulée d'une remise ou d'un meurtre, les mérites sont les siens et ne sont jamais proposés aux dons :
         # ceux d'un don tombent dans la seconde de sa mission rendue, et une remise et un don ne se rendent pas à
@@ -2368,6 +2375,9 @@ class Deriver:
         visit = self._ensure_visit(row, at, moment, event_id)
         if event == "CommitCrime":
             kind, detail = self._murder(ev, visit, detail)
+            game_version = row["game_version"] if "game_version" in row.keys() else None
+            if kind == "power_kill" and not self.rules.power_kills.legacy_reward(at, game_version):
+                return
         if event in DATA_SALES:
             # une vente de données reprend d'abord les lignes de sa rafale que le juge avait prises pour des
             # affectations (elle paie avant d'être écrite) : avant d'être numérotée, puisque ces affectations quittent
@@ -3202,8 +3212,9 @@ def _derivation_events(conn: sqlite3.Connection) -> sqlite3.Cursor:
     names = sorted(DERIVED_EVENTS)
     placeholders = ", ".join("?" for _ in names)
     return conn.execute(
-        "SELECT event_id, timestamp, event, system_address, star_system, payload, file_id, line_no"
-        " FROM journal_events"
+        "SELECT event_id, timestamp, event, system_address, star_system, payload, file_id, line_no,"
+        " CASE WHEN event IN ('PowerplayMerits','CommitCrime') THEN (SELECT game_version FROM journal_files"
+        " WHERE journal_files.file_id=journal_events.file_id) END AS game_version FROM journal_events"
         f" WHERE event IN ({placeholders}) ORDER BY file_id, line_no",
         names,
     )

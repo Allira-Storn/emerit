@@ -30,7 +30,7 @@ from contextlib import closing, contextmanager
 from contextvars import ContextVar
 from copy import copy, deepcopy
 from dataclasses import asdict, dataclass, field, fields, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from fractions import Fraction
 from functools import cache, partial
 from itertools import islice
@@ -46,6 +46,7 @@ from emerit import (
     mining_attribution,
     mining_loops,
     rank_prose,
+    ranking_refresh,
     rare_eligibility,
     ship_role_reader,
     ship_roles,
@@ -74,6 +75,7 @@ from emerit.powerplay import (
     activity_for,
     can_acquire,
     canonical_power,
+    cycle_start,
     iso_utc,
     now_iso,
     parse_timestamp,
@@ -93,6 +95,7 @@ from emerit.rules import (
     RES_RANK,
     Activity,
     DownwardPrice,
+    FocusRules,
     GameRules,
     StatePrices,
     VerificationRules,
@@ -1019,7 +1022,10 @@ def age_hours(now: datetime, stamp: str | None) -> float | None:
     if not stamp:
         return None
     try:
-        return (now - parse_timestamp(stamp)).total_seconds() / 3600.0
+        age = (now - parse_timestamp(stamp)).total_seconds() / 3600.0
+        if (validity := ranking_refresh.observing.get()) is not None:
+            validity.age(age)
+        return age
     except ValueError:
         return None
 
@@ -2053,25 +2059,21 @@ def _discover_laser_sites(conn, systems, settings, rules, requirements, selectio
         return
     by_class = _laser_goods_by_class(goods)
     floors = _laser_dock_floors(requirements)
-    sql, params = _laser_buyer_query(floors, goods)
+    buyer_sql, buyer_params = _laser_buyer_query(floors, goods)
+    buyer_sql += " AND s.system_address = ?"
     states = tuple(rules.hostile_states)
-    sql += (
-        " AND (s.powerplay_state = 'Unoccupied' OR ((s.powerplay_state IS NULL OR s.controlling_power = ?"
+    targets = conn.execute(
+        "SELECT s.system_address, s.name, s.powerplay_state, s.powers, s.conflict_progress, s.x, s.y, s.z"
+        " FROM systems s WHERE (s.powerplay_state = 'Unoccupied'"
+        " OR ((s.powerplay_state IS NULL OR s.controlling_power = ?"
         " OR s.powerplay_state IN (" + ",".join("?" for _ in states) + "))"
         " AND EXISTS (SELECT 1 FROM body_rings b WHERE b.system_address = s.system_address)))"
+        " ORDER BY s.system_address",
+        (settings.power, *states),
     )
-    params += (settings.power, *states)
     spent = _orders_below_effective_demand(
         conn, floors, goods, now or datetime.now(UTC), rules.state_prices.demand_refill_minutes
     )
-    orders = {}
-    for address, name, market, symbol, _price in conn.execute(sql, params):
-        if (
-            address not in systems
-            and market not in selection.excluded(address)
-            and (not spent or (market, symbol) not in spent)
-        ):
-            orders.setdefault((address, name), set()).add(symbol)
     own = [
         power_loops.Place(a, n, (x, y, z), state)
         for a, n, x, y, z, state in repo.power_systems(conn, settings.power)
@@ -2087,24 +2089,36 @@ def _discover_laser_sites(conn, systems, settings, rules, requirements, selectio
     support_goods = {}
     all_goods = set(goods)
 
-    def supports(place, symbols):
+    def support_ores(place):
         if place.address not in support_goods:
             support_goods[place.address] = available(place.address, place.name, all_goods)
-        return not symbols.isdisjoint(support_goods[place.address])
+        return support_goods[place.address]
 
-    for (address, name), symbols in orders.items():
-        row = conn.execute(
-            "SELECT powerplay_state, powers, conflict_progress, x, y, z FROM systems WHERE system_address = ?",
-            (address,),
-        ).fetchone()
-        if row[0] == "Unoccupied":
-            if None in row[3:] or not can_acquire(stored_powers(row[1], row[2]), settings.power):
+    for address, name, state, powers, conflict, x, y, z in targets:
+        if address in systems:
+            continue
+        if state == "Unoccupied" and (
+            None in (x, y, z) or not can_acquire(stored_powers(powers, conflict), settings.power)
+        ):
+            continue
+        excluded = selection.excluded(address)
+        ores = None
+        # Discovery needs one compatible buyer. Detailed evaluation will still compare
+        # every eligible market, commodity and ship for each admitted destination.
+        for _, _, market, symbol, _price in conn.execute(buyer_sql, (*buyer_params, address)):
+            if market in excluded or (market, symbol) in spent:
                 continue
-            target = power_loops.Place(address, name, tuple(row[3:]), row[0])
-            if any(supports(place, symbols) for _, place in acquisition_sources(target, own, rules)):
+            if ores is None:
+                if state == "Unoccupied":
+                    target = power_loops.Place(address, name, (x, y, z), state)
+                    ores = set().union(*(support_ores(place) for _, place in acquisition_sources(target, own, rules)))
+                else:
+                    ores = available(address, name, all_goods)
+                if not ores:
+                    break
+            if symbol in ores:
                 systems[address] = name
-        elif available(address, name, symbols):
-            systems[address] = name
+                break
 
 
 def laser_market_prospects(
@@ -2878,7 +2892,8 @@ def _stations(conn: sqlite3.Connection, address: int) -> list[sqlite3.Row]:
         "SELECT s.system_address, s.market_id, s.station_name, s.station_type, s.dist_from_star_ls,"
         " MAX(s.is_carrier, COALESCE(m.is_carrier, 0)) AS is_carrier,"
         " s.is_stronghold_carrier, s.faction_state, s.faction_state_at, s.economy, s.status, s.body_name,"
-        " s.controlling_faction, s.services, f.state AS faction_display, f.active_states AS faction_active,"
+        " s.controlling_faction, s.services, s.services_at, f.state AS faction_display,"
+        " f.active_states AS faction_active,"
         " f.observed_at AS faction_observed_at, f.active_states_observed AS faction_active_observed,"
         " s.faction_state_observed,"
         f" s.last_seen_at, {_STATION_PAD_SQL} AS max_pad"
@@ -3053,6 +3068,8 @@ def state_price(
     if (price or 0) <= 0 or not observed:
         return None
     table = rules.state_prices
+    if (validity := ranking_refresh.observing.get()) is not None:
+        validity.means.add(commodity)
     mean = means.get(commodity) or table.means.get(commodity)
     if not mean:
         return None
@@ -3067,6 +3084,8 @@ def state_price(
         after = parse_timestamp(str(since)) - when if since else latest - when
     except ValueError:
         return None
+    if now is not None and latest > now and (validity := ranking_refresh.observing.get()) is not None:
+        validity.limit((latest - now).total_seconds())
     if after <= STATE_PRICE_TOLERANCE or now is not None and latest > now:
         return None  # le prix est aussi récent que l'état : il le reflète déjà
     age = age_hours(now, confirmed_at(row)) if now is not None else None
@@ -4591,10 +4610,22 @@ def power_kill_score(
     speed = (calibration.action_speed or {}).get("power_kill")
     # l'unité mesurée ici dans l'effet d'aujourd'hui : celle de la sape ne dit rien de l'acquisition (D195)
     here = (calibration.power_kill_units_by_system or {}).get((int(address), target)) if address is not None else None
+    modern = calibration.modern_kill_units
+    if modern is not None and (None, target) in modern and (address, target) not in modern:
+        here = None
     unit = here or (calibration.power_kill_units or {}).get(target)
     weight = calibration.power_kill_weight
     if speed is not None and unit is not None and weight is not None:
-        return _ranked_kill_score(activity, rules, target, unit, weight, speed, local=here is not None)
+        return _ranked_kill_score(
+            activity,
+            rules,
+            target,
+            unit,
+            weight,
+            speed,
+            local=here is not None,
+            historical=modern is not None and (address if here else None, target) not in modern,
+        )
     measured = (calibration.power_kill_merits or {}).get(target)
     if measured is None or speed is None:
         return ActivityScore(
@@ -4770,6 +4801,10 @@ def power_kill_score(
         ",",
     )
     confidence = "B" if kills >= rules.score.min_samples and sessions > 1 else "C"
+    if calibration.modern_kill_rewards is not None and target not in calibration.modern_kill_rewards:
+        note = prose.text(N_(" · estimation issue des mesures antérieures à la version 4.5"))
+        detail = prose.add(detail, note) if prose.is_structured() else detail + note
+        confidence = "C"
     return ActivityScore(
         "power_kills", _activity_name(activity), round(per_kill * per_hour, 1), confidence, detail, source="measured"
     )
@@ -4784,11 +4819,12 @@ def _ranked_kill_score(
     speed: tuple[float, int],
     *,
     local: bool,
+    historical: bool = False,
+    share: float = 0.0,
 ) -> ActivityScore:
     """Les kills de puissance chiffrés par la loi du rang : unité × (rang moyen de tes cibles + crime en
     déstabilisation)."""
     law = rules.power_kills
-    share = law.crime_share if target == "undermining" else 0.0
     per_kill = unit[0] * (weight[0] + share)
     per_hour, sessions = speed
     word = prose.text(N_("ici")) if local else prose.text(N_("en {0}"), _rank_native(effect_text(target)))
@@ -5118,7 +5154,11 @@ def _ranked_kill_score(
             )
         else:
             detail += prose.text(N_(" ; unité mesurée ailleurs : d'un système à l'autre, elle va du simple au double"))
-    if local and unit[1] >= rules.score.min_samples:
+    if historical:
+        note = prose.text(N_(" · estimation issue des mesures antérieures à la version 4.5"))
+        detail = prose.add(detail, note) if prose.is_structured() else detail + note
+        confidence = "C"
+    elif local and unit[1] >= rules.score.min_samples:
         confidence = "A"
     else:
         confidence = "B" if unit[1] >= rules.score.min_samples and sessions > 1 else "C"
@@ -5295,6 +5335,8 @@ def price_decay(
     age = age_hours(now, confirmed_at(row))
     if not price or age is None:
         return None
+    if (validity := ranking_refresh.observing.get()) is not None:
+        validity.means.add(commodity)
     mean = means.get(commodity) or rules.state_prices.means.get(commodity)
     found = rules.price_decay.factor(float(price), mean, age)
     if found is None:
@@ -5563,6 +5605,12 @@ def state_starts(
     return systems
 
 
+def _observe_rounded_age(validity: ranking_refresh.Validity, hours: float, unit_hours: int) -> None:
+    """The displayed whole hour or day changes at the next half-unit. Recompute at ties."""
+    next_hours = (math.ceil(hours / unit_hours - 0.5) + 0.5) * unit_hours
+    validity.limit((next_hours - hours) * 3600)
+
+
 def sibling_price_text(info: Mapping[str, Any], now: datetime | None = None) -> str:
     """Describe the local observation and a newer comparable station price, identifying the source station, its age
     and the resulting estimate.
@@ -5571,6 +5619,9 @@ def sibling_price_text(info: Mapping[str, Any], now: datetime | None = None) -> 
     if now is not None and info.get("seen_at"):
         age = age_hours(now, str(info["seen_at"]))
         if age is not None:
+            if (validity := ranking_refresh.observing.get()) is not None:
+                validity.limit((48 - age) * 3600)
+                _observe_rounded_age(validity, age, 24 if age >= 48 else 1)
             when = (
                 prose.text(N_(", relevé il y a {0} j"), _rank_native(age / 24, ".0f"))
                 if age >= 48
@@ -5655,6 +5706,17 @@ def _apply_state_prices(
     names = {market_id: station["station_name"] for market_id, station in stations.items()}
     systems = state_starts(conn, current, stations) if conn is not None else {}
     as_of = iso_utc(now) if now else None
+    validity = ranking_refresh.observing.get()
+
+    def witness_expires(stamp: str) -> None:
+        # The SQL and journal comparisons use UTC strings at whole seconds.
+        # For a legacy timestamp with a different spelling, replay the comparison.
+        try:
+            moment = parse_timestamp(stamp)
+            canonical = iso_utc(moment) == stamp
+        except ValueError:
+            canonical = False
+        validity.limit((moment - now).total_seconds() if canonical else 0)
 
     @cache
     def witnessed(market_id: int, states: frozenset[str], at: str, until: str) -> bool:
@@ -5662,8 +5724,16 @@ def _apply_state_prices(
         if not state or not state.get("complete") or not at or at > until:
             return False
         system = systems.get(state.get("system_address"))
-        return system is not None and system.quoted_under(
-            market_id, state["faction"], states, at, until, as_of or until
+        if system is None:
+            return False
+        return system.quoted_under(
+            market_id,
+            state["faction"],
+            states,
+            at,
+            until,
+            as_of or until,
+            on_expiry=witness_expires if validity is not None and now is not None else None,
         )
 
     apply_sibling_prices(rows, current, names, rules, now, max_age_hours=max_age_hours)
@@ -5879,10 +5949,20 @@ def _consumed_demand(confirmed, sales, now, refill_minutes):
         share = 1.0
         if now is not None:
             elapsed = age_hours(now, sold_at)
+            if elapsed is None:
+                ranking_refresh.uncertain_clock()
             if elapsed is not None and elapsed < 0:
+                # The sale starts consuming demand at its own timestamp.
+                if (validity := ranking_refresh.observing.get()) is not None:
+                    validity.limit(-elapsed * 3600)
                 continue
             if elapsed is not None and refill_minutes > 0:
                 share = max(0.0, 1.0 - elapsed * 60.0 / refill_minutes)
+                if share > 0:
+                    ranking_refresh.uncertain_clock()
+            elif elapsed is not None and (validity := ranking_refresh.observing.get()) is not None:
+                # Without a refill the sale counts until the source query's lookback ends.
+                validity.limit(max(0.0, (OWN_SALES_HOURS - elapsed) * 3600))
         consumed += int(round(tons * share))
     return consumed
 
@@ -7073,12 +7153,22 @@ class _DestinationMarkets:
             if commodities:
                 query += " AND commodity IN (" + ", ".join("?" for _ in commodities) + ")"
                 params.extend(commodities)
+            observed = conn.execute(query, params).fetchall()
+            self.observed_ports = {row["market_id"] for row in observed}
+            if commodities is None:
+                # Only mined goods can contribute a sale or a sister-port quote for
+                # that sale. Keep evidence of a documented market even without one.
+                observed = [
+                    row for row in observed if row["commodity"] in rules.asteroid or row["commodity"] in rules.planetary
+                ]
             self.raw = _adjust_demand(
-                conn.execute(query, params).fetchall(),
+                observed,
                 repo.own_sales_since(conn, list(stations), iso_utc(now - timedelta(hours=OWN_SALES_HOURS))),
                 now,
                 rules.state_prices.demand_refill_minutes,
             )
+        else:
+            self.observed_ports = set()
         self._buyers = None
 
     def has_buyer(self, ports, commodities):
@@ -7228,6 +7318,7 @@ def _market_options(
     if markets is None:
         markets = _DestinationMarkets(conn, fixed, rules, settings, now, means)
     rows = markets.rows(eligible)
+    has_market_data = not markets.observed_ports.isdisjoint(eligible)
     options: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
     rearm_by_market = {
@@ -7468,10 +7559,10 @@ def _market_options(
         # Save pristine geometry and market facts before scoring annotates any option.
         markets.templates[template_key] = (
             [item.copy() for item in options],
-            bool(rows),
+            has_market_data,
             [item.copy() for item in rejected],
         )
-    return options, bool(rows), rejected
+    return options, has_market_data, rejected
 
 
 PROOF_RANK = {"mesuré": 0, "note": 1, "liste": 2}  # la preuve la plus forte l'emporte
@@ -7709,6 +7800,8 @@ def acquisition_sources(
         if reach is not None and distance <= float(reach):
             out.append((distance, place))
     out.sort(key=lambda item: (item[0], item[1].name))
+    if (validity := ranking_refresh.observing.get()) is not None:
+        validity.include_origins(out, 1)
     return out
 
 
@@ -9005,6 +9098,8 @@ def _acquisition_choice(
     role_contexts: Mapping[str, ship_roles.RoleEvaluationContext] | None = None,
     role_metadata_cache: dict[int, _MarketRole] | None = None,
     markets: _DestinationMarkets | None = None,
+    *,
+    sources: Sequence[tuple[float, power_loops.Place]],
 ) -> tuple[AcquisitionSource | None, str]:
     """L'appui où miner pour cette cible : celui dont la meilleure vente ici rapporte le plus de mérites à l'heure, par
     la même chaîne que le score (débit mesuré là-bas sur tes sessions de la marchandise visée, sinon estimé, mérites
@@ -9012,7 +9107,6 @@ def _acquisition_choice(
     vente utilisable. Un appui estimé (confiance C) ne passe devant un appui mesuré qu'en promettant
     `[score.acquisition] estimate_margin` de plus (choix d'Emerit). (None, motif) quand aucun appui à portée ou aucun
     minerai d'appui ne se vend ici."""
-    sources = acquisition_sources(target, context.own, rules)
     if not sources:
         mining = rules.mining_rules
         reach = _joined(
@@ -9547,6 +9641,9 @@ def evaluate_system(
     res_level, res_source, res_seen_at, res_details = _res_evidence(conn, address, rules)
     drop = trials.res_verification(conn, address, rules, now)
     if drop is not None:
+        if drop["valid"] and (validity := ranking_refresh.observing.get()) is not None:
+            elapsed = (now - parse_timestamp(drop["at"])).total_seconds()
+            validity.limit(rules.verification.res_drop_valid_days * 86400 - elapsed)
         res_details.append({"kind": "drop", **drop})
         if drop["valid"] and RES_RANK.get(drop["res_class"], -1) >= RES_RANK.get(res_level or "", -1):
             res_level, res_source, res_seen_at = drop["res_class"], "drop", drop["at"]
@@ -9588,12 +9685,21 @@ def evaluate_system(
 
     # carrier forteresse : connu, ou absence vérifiée par tes passages
     candidate.carrier_status, carrier_details = _carrier_status(conn, address, stations)
+    evidence = trials.carrier_verification(conn, address, rules, now) if candidate.carrier_status == "inconnu" else None
+    if evidence and evidence["valid"] and (validity := ranking_refresh.observing.get()) is not None:
+        # The absence is valid through the last allowed cycle, including every day before that tick.
+        try:
+            expires = cycle_start(evidence["cycle_id"] + rules.verification.carrier_absence_valid_cycles)
+        except OverflowError:
+            pass  # A cycle beyond the representable dates cannot expire during a later evaluation.
+        else:
+            validity.limit((expires - now).total_seconds())
     carrier_check = None
     # la question ne se pose que dans un Stronghold hostile : ailleurs la vérification ne prouve rien (un carrier ne
     # tient que dans un Stronghold, le tien ne gêne pas ton renforcement), et l'évaluation dit plus bas « sans objet »
     # au lieu d'afficher un « carrier forteresse absent » que la règle rend vain (relecture de l'écran Ici, 28/09/2026)
     if candidate.carrier_status == "inconnu" and not _carrier_moot(candidate, rules):
-        carrier_check = trials.carrier_verification(conn, address, rules, now)
+        carrier_check = evidence
         if carrier_check is not None:
             carrier_details = {**carrier_details, "verification": carrier_check}
             if carrier_check["valid"]:
@@ -9617,9 +9723,8 @@ def evaluate_system(
                 )
     elif candidate.carrier_status == "inconnu":
         # Keep the discovery scan visible on the sheet even when it contributes no verification points.
-        moot_check = trials.carrier_verification(conn, address, rules, now)
-        if moot_check is not None and moot_check["valid"]:
-            carrier_details = {**carrier_details, "verification": moot_check}
+        if evidence is not None and evidence["valid"]:
+            carrier_details = {**carrier_details, "verification": evidence}
 
     # tes essais
     summary = trials.summarize(conn, address, recent=rules.score.basket_sessions)
@@ -10091,6 +10196,8 @@ def _evaluate_mining_plan(
     )
     mining_ship = ship
     if candidate.pp_activity == "acquisition":
+        if "acquisition_sources" not in local_memo:
+            local_memo["acquisition_sources"] = acquisition_sources(target_place, loop_context.own, rules)
         source, blocked_why = _acquisition_choice(
             conn,
             candidate,
@@ -10112,6 +10219,7 @@ def _evaluate_mining_plan(
             role_contexts=role_contexts,
             role_metadata_cache=role_metadata_cache,
             markets=markets,
+            sources=local_memo["acquisition_sources"],
         )
         if source is None:
             candidate.evidence["acquisition_block"] = blocked_why
@@ -10618,6 +10726,8 @@ def _evaluate_mining_plan(
             candidate.add_reason(price_decay_text(best["price_decay"]))
             candidate.add_check(prose.text(N_("prix attendu d'après l'âge du relevé, à confirmer à l'amarrage")))
         elif stale is not None and stale > settings.market_fresh_hours:
+            if (validity := ranking_refresh.observing.get()) is not None:
+                _observe_rounded_age(validity, stale, 24)
             candidate.add_check(
                 prose.text(
                     N_("prix à confirmer à l'amarrage : plus revu depuis {0} j"), _rank_native(stale / 24, ".0f")
@@ -11795,6 +11905,31 @@ def generate(
         )
 
 
+def _focus_deadlines(focus: Mapping[tuple[int, str], bool], rules: FocusRules, moment: datetime) -> dict[int, float]:
+    """First change in the effective daily bonus for each system with a recorded present or future focus."""
+    today = rules.day(moment)
+    positive = defaultdict(set)
+    for (address, day), focused in focus.items():
+        if focused and day >= today:
+            try:
+                parsed = date.fromisoformat(day)
+            except ValueError:
+                continue
+            if parsed.isoformat() == day:  # Only the exact day keys used by evaluate_system can match.
+                positive[address].add(parsed)
+    deadlines = {}
+    current = date.fromisoformat(today)
+    for address, days in positive.items():
+        boundary = min(days)
+        if current == boundary:
+            while boundary in days and boundary < date.max:
+                boundary += timedelta(days=1)
+            if boundary in days:
+                continue
+        deadlines[address] = rules.day_start(boundary.isoformat()).timestamp()
+    return deadlines
+
+
 def _generate(
     conn: sqlite3.Connection,
     settings: Settings,
@@ -11897,42 +12032,84 @@ def _generate(
         selected = local_ranking_scope.select(conn, universe, local_scope, max_systems=RANKING_MAX_ROWS)
         local_selection(selected)
         universe = selected.systems
+    refresh = ranking_refresh.active.get() if stream_sink is not None and local_scope is None else None
+    thresholds = (0, rules.state_prices.min_age_hours, settings.market_max_age_hours, settings.market_fresh_hours)
+    if refresh is not None:
+        focus_deadlines = _focus_deadlines(focus, rules.focus, moment)
+        calibrations = tuple(plan.calibration for plan in plans) if plans else (calibration,)
+        shared_inputs = (
+            goals,
+            carriers,
+            followed,
+            reference,
+            territory,
+            loop_context.own,
+            {addr: tuple(row) for addr, row in penalties.items()},
+            readings,
+            focus,
+            squadron,
+            chosen,
+            *calibrations,
+        )
+        shared_origins = {place.address for place in loop_context.own}
+        for cal in calibrations:
+            for trip in (*cal.loops.loops, *cal.loops.trips):
+                shared_origins.add(trip.origin)
+        refresh.prepare(
+            conn,
+            shared_inputs,
+            shared_origins,
+            means,
+            universe,
+        )
     candidates: list[Candidate] = []
     for index, (address, name) in enumerate(universe.items(), start=1):
-        candidate = evaluate_system(
-            conn,
-            address,
-            name,
-            settings,
-            rules,
-            moment,
-            reference,
-            commodities,
-            goals,
-            methods=methods,
-            calibration=calibration,
-            territory=territory,
-            penalties=penalties,
-            penalty_readings=readings,
-            focus=focus,
-            carriers=carriers,
-            means=means,
-            squadron=squadron,
-            activities=chosen,
-            followed_faction=followed,
-            loop_context=loop_context,
-            fleet=ships,
-            selection=selection,
-            role_snapshot=role_snapshot,
-            role_loops=role_loops,
-            fleet_configurations=plans,
-            cargo_configurations=cargo_configurations,
-            role_fingerprint=role_fingerprint,
-        )
-        if stream_sink is None:
-            candidates.append(candidate)
-        else:
-            stream_sink(candidate)
+        if refresh is not None and (received := refresh.receive(conn, address, name)) is not None:
+            stream_sink(received)
+            if pace is not None and index % PACE_EVERY == 0:
+                pace()
+            continue
+        validity = ranking_refresh.Validity(moment, thresholds) if refresh is not None else None
+        if validity is not None:
+            validity.until = focus_deadlines.get(address, math.inf)
+        mark = ranking_refresh.observing.set(validity)
+        try:
+            candidate = evaluate_system(
+                conn,
+                address,
+                name,
+                settings,
+                rules,
+                moment,
+                reference,
+                commodities,
+                goals,
+                methods=methods,
+                calibration=calibration,
+                territory=territory,
+                penalties=penalties,
+                penalty_readings=readings,
+                focus=focus,
+                carriers=carriers,
+                means=means,
+                squadron=squadron,
+                activities=chosen,
+                followed_faction=followed,
+                loop_context=loop_context,
+                fleet=ships,
+                selection=selection,
+                role_snapshot=role_snapshot,
+                role_loops=role_loops,
+                fleet_configurations=plans,
+                cargo_configurations=cargo_configurations,
+                role_fingerprint=role_fingerprint,
+            )
+            if stream_sink is None:
+                candidates.append(candidate)
+            else:
+                stream_sink(candidate)
+        finally:
+            ranking_refresh.observing.reset(mark)
         if pace is not None and index % PACE_EVERY == 0:
             pace()
     # rang : statut, puis mérites par heure théoriques quand un score existe, puis prix retenu
@@ -12246,21 +12423,25 @@ class _IncrementalRanking:
         self._failed = False
         self._index_bytes = sys.getsizeof(self._offsets)
 
-    def add(self, candidate: Candidate) -> None:
+    def add(self, candidate: Candidate | ranking_refresh.ReusedRow) -> None:
         if self._finished or self._ordered or self._failed:
             raise RankingSpoolError("Ranking capture is already complete")
         try:
+            count = len(self._offsets) + 1
+            if count > RANKING_MAX_ROWS:
+                raise RankingCapacityExceeded("rows", count, RANKING_MAX_ROWS)
             self._add_encoded(candidate)
         except BaseException:
             self._failed = True
             raise
 
-    def _add_encoded(self, candidate: Candidate) -> None:
-        count = len(self._offsets) + 1
-        if count > RANKING_MAX_ROWS:
-            raise RankingCapacityExceeded("rows", count, RANKING_MAX_ROWS)
+    def _add_encoded(self, candidate: Candidate | ranking_refresh.ReusedRow) -> None:
         try:
-            order = _candidate_rank_key(candidate)
+            order = (
+                candidate.source.order
+                if isinstance(candidate, ranking_refresh.ReusedRow)
+                else _candidate_rank_key(candidate)
+            )
         except (TypeError, ValueError, OverflowError) as exc:
             raise RankingKeyRejected("Ranking index key cannot be constructed") from exc
         if any(type(value) not in (int, float, str) for value in order):
@@ -12279,15 +12460,22 @@ class _IncrementalRanking:
         )
         if self._index_bytes + charge > _RANKING_INDEX_MAX_CHARGED_BYTES:
             raise RankingCapacityExceeded("index bytes", self._index_bytes + charge, _RANKING_INDEX_MAX_CHARGED_BYTES)
-        values = (
-            ranking_candidate_row(candidate, self._projection, fleet_catalogue=self._fleet_catalogue)
-            if self._summary
-            else materialize_candidate(candidate, self._projection, display_facts=True).as_row()
-        )
-        try:
-            _row, frame = repo.encode_candidate_frame(1, values)
-        except repo.CandidateWriteError as exc:
-            raise RankingDataRejected("Ranking candidate cannot be encoded") from exc
+        if isinstance(candidate, ranking_refresh.ReusedRow):
+            refresh = ranking_refresh.active.get()
+            if refresh is None or refresh.pending is not candidate:
+                raise RankingDataRejected("Ranking reuse was not verified in this source snapshot")
+            refresh.pending = None
+            frame = candidate.frame
+        else:
+            values = (
+                ranking_candidate_row(candidate, self._projection, fleet_catalogue=self._fleet_catalogue)
+                if self._summary
+                else materialize_candidate(candidate, self._projection, display_facts=True).as_row()
+            )
+            try:
+                _row, frame = repo.encode_candidate_frame(1, values)
+            except repo.CandidateWriteError as exc:
+                raise RankingDataRejected("Ranking candidate cannot be encoded") from exc
         if len(frame) - 8 > RANKING_MAX_ROW_BYTES:
             raise RankingCapacityExceeded("row bytes", len(frame) - 8, RANKING_MAX_ROW_BYTES)
         total = self._total + len(frame)

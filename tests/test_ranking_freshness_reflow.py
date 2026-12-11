@@ -19,6 +19,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QTableWidget, QTabWidget, QV
 from emerit import checks, i18n, market_selection, rank_prose, ship_role_reader, ship_roles, terms
 from emerit.app import qt, theme
 from emerit.rules import load_rules
+from tests.test_role_profile_view import snapshot
 
 NOW = datetime(2026, 9, 14, 20, tzinfo=UTC)
 ADMITTED_ABSENT = ship_role_reader.Snapshot(ship_roles.RoleDocument(), (), (), "synthetic-admitted-absent")
@@ -182,6 +183,49 @@ def _grow_after_fill(app: QApplication, shell: QWidget, host: ProfileHost) -> No
     _dispatch_and_capture(app, shell)
 
 
+@pytest.mark.parametrize("language", ["fr", "en"])
+def test_profile_commands_stay_in_place_as_fleet_arrives_during_recalculation(native_app, language, conn, settings):
+    shell, host = _native_profile(native_app, language)
+    try:
+        fleet = snapshot(conn, settings)
+        job = {"requested": "journals", "available": True, "running": False}
+        host.engine.settings.jobs_enabled = True
+        host.engine.ranking_job_state = lambda: job
+        host._ranking_display_state = "unavailable"
+        host._global_admission = {"state": "unavailable", "read_failed": True, "admission_only": True}
+        for width in (1920, 1520, 944):
+            shell.resize(width, 800)
+            job["running"] = False
+            host.engine.role_snapshot = lambda: None
+            host._show_profile()
+            pending_summary = host.profile_summary.text()
+            host._show_freshness()
+            _dispatch_and_capture(native_app, shell)
+            controls = (host.profile_button, host.local_ranking_button, host.freshness)
+            before = [w.mapTo(host, QPoint(0, 0)) for w in controls]
+            assert not host.recompute_button.isEnabled()
+            assert host.recompute_button.isHidden() and host.local_global_status.isHidden()
+            short_height = host.freshness.height()
+            job["running"] = True
+            host.engine.role_snapshot = lambda: fleet
+            host._show_profile()
+            assert len(host.profile_summary.text()) > len(pending_summary)
+            host._show_freshness()
+            _dispatch_and_capture(native_app, shell)
+            assert not host.recompute_button.isEnabled()
+            assert [w.mapTo(host, QPoint(0, 0)) for w in controls] == before
+            assert short_height <= host.local_ranking_button.height() + 6
+            assert host.freshness.height() <= host.local_ranking_button.height() + 6
+            assert not host.profile_warning.isVisible()
+            assert host.freshness.text() == i18n.tr("Recalcul en cours")
+            _assert_geometry(shell, host, host.freshness.text(), manual=False)
+        job.update(running=False, requested=None, due_at="later")
+        host._show_freshness()
+        assert host.recompute_button.isEnabled() and host.recompute_button.isVisibleTo(shell)
+    finally:
+        _close(native_app, shell)
+
+
 def _five_facts(host: ProfileHost) -> str:
     host._last_run = {
         "generated_at": (NOW - timedelta(hours=43)).isoformat(),
@@ -242,7 +286,7 @@ def _assert_first_paint(recorder: PaintRecorder, text: str) -> None:
     assert first["below_top"] >= first["bar_bottom"]
 
 
-def _assert_geometry(shell: QWidget, host: ProfileHost, text: str) -> None:
+def _assert_geometry(shell: QWidget, host: ProfileHost, text: str, *, manual: bool = True) -> None:
     label, holder, bar, button = host.freshness, host.freshness_pair, host.profile_bar, host.recompute_button
     assert label.text() == text and label.textFormat() == Qt.TextFormat.PlainText
     assert label.wordWrap() and label.hasHeightForWidth()
@@ -251,8 +295,9 @@ def _assert_geometry(shell: QWidget, host: ProfileHost, text: str) -> None:
     assert bar.objectName() == "profileBar" and "QFrame#profileBar" in bar.styleSheet()
     assert holder.width() <= bar.contentsRect().width()
     assert holder.mapTo(bar, QPoint(0, 0)).y() + holder.height() <= bar.height()
-    assert button.width() == button.sizeHint().width()
-    assert button.isVisibleTo(shell) and holder.rect().contains(button.geometry())
+    assert button.isVisibleTo(shell) == manual
+    if manual:
+        assert button.width() == button.sizeHint().width() and holder.rect().contains(button.geometry())
     assert host.below.mapTo(host, QPoint(0, 0)).y() >= bar.mapTo(host, QPoint(0, 0)).y() + bar.height()
 
 

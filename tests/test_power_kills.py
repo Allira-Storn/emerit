@@ -213,7 +213,7 @@ def test_the_unit_is_read_on_every_kill_whatever_the_rank(settings: Settings) ->
     # par système ET par effet (D195) : l'unité de la sape d'un système ne dit rien de son acquisition
     assert cal.power_kill_units_by_system == {(900, "reinforcement"): (48.0, 2), (902, "undermining"): (64.0, 3)}
     assert cal.power_kill_weight == (6.8, 5)
-    assert cal.power_kill_merits == {"reinforcement": (312.0, 2), "undermining": (481.0, 3)}
+    assert cal.power_kill_merits == {"reinforcement": (312.0, 2)}
     # et le crime seul se mesure à part : 33 par meurtre, le rang des agents n'y entre plus
     assert cal.action_yield_by_system[("crime_kill", 902, "undermining")] == (33.0, 2, 2)
     conn.close()
@@ -226,10 +226,10 @@ def test_the_estimate_uses_the_unit_measured_here(settings: Settings) -> None:
     )
     scores = {s["key"]: s for s in candidate.activity_scores or []}
     kills = scores["power_kills"]
-    assert "par kill ici" in kills["detail"] and "Mortel 545" in kills["detail"]
-    assert kills["confidence"] == "A"  # trois kills au rang connu, ici même
+    assert "par kill ici" in kills["detail"] and "Mortel 512" in kills["detail"]
+    assert kills["confidence"] == "C"  # pre-4.5 measurements, even at this location
     speed = calibrate(conn, RULES, power="Arissa Lavigny-Duval").action_speed["power_kill"][0]
-    assert kills["merits_per_hour"] == round(64.0 * (6.8 + RULES.power_kills.crime_share) * speed, 1)
+    assert kills["merits_per_hour"] == round(64.0 * 6.8 * speed, 1)
     conn.close()
 
 

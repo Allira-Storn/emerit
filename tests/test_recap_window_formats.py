@@ -550,6 +550,8 @@ def _page() -> SimpleNamespace:
         bgs_errors=[],
         invalidations=[],
         mission_discovery=SimpleNamespace(clear=lambda: None),
+        justice_button=SimpleNamespace(setVisible=lambda value: None, setChecked=lambda value: None),
+        justice_detail=SimpleNamespace(setPlainText=lambda value: None),
     )
     page.bgs = SimpleNamespace(
         receive=lambda *args, **kwargs: page.bgs_received.append((args, kwargs)),

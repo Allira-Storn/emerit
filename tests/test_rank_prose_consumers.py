@@ -532,6 +532,8 @@ def test_initial_freshness_does_not_infer_disabled_from_an_undeclared_job():
 
 
 def test_click_reports_native_request_before_start_and_preserves_a_request_during_the_job():
+    from unittest.mock import patch
+
     # No Engine/MainWindow constructor is used; the real local scheduler owns
     # requested/running/finished facts, with a fixed clock before its creation.
     engine = AppEngine.__new__(AppEngine)
@@ -559,9 +561,11 @@ def test_click_reports_native_request_before_start_and_preserves_a_request_durin
         return "Synthetic success"
 
     job = engine.scheduler.add(Job("candidates", "Synthetic", compute))
-    owner = SimpleNamespace(engine=engine, _show_freshness=show)
+    owner = SimpleNamespace(engine=engine, _show_freshness=show, _show_empty=lambda: None)
     MainWindow.recompute_destinations(owner)
     assert readings[-1][0]["requested"] == "manuel" and not readings[-1][0]["running"]
+    with patch.object(engine, "request", side_effect=AssertionError("Duplicate ranking request")):
+        MainWindow.recompute_destinations(owner)
     assert "recalcul demandé" in readings[-1][1]["text"] and "en cours" not in readings[-1][1]["text"]
     assert engine.scheduler.run_job(job) == "ok"
     assert readings[-1][0]["running"] and "recalcul en cours" in readings[-1][1]["text"]

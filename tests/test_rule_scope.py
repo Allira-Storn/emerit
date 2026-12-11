@@ -376,7 +376,8 @@ def test_the_followed_faction_rule_lives_in_the_rules_file() -> None:
         assert "{faction}" in activity.followed_faction_reason and "2026" in activity.followed_faction_source
     assert not RULES.activities["bounty_hunting"].followed_faction  # une activité légale n'est pas touchée
     assert "Law & Disorder" in RULES.followed_faction_note  # provisoire, et la fiche le dit
-    assert kills.is_crime("undermining") and kills.is_crime("acquisition") and not kills.is_crime("reinforcement")
+    assert all(not kills.is_crime(effect) for effect in ("undermining", "acquisition", "reinforcement"))
+    assert kills.followed_conduct("undermining", system=True, port=False) == "warn"
     with pytest.raises(ValueError, match="followed_faction"):
         rules_module._activities({"activities": {"x": {"followed_faction": "éviter"}}})
 

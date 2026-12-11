@@ -114,6 +114,7 @@ PRODUCERS = {
     "DataScanned": {"Type": "DataLink"},
     "HoloscreenHacked": {"PowerBefore": "Li Yong-Rui"},
     "CommitCrime": {"CrimeType": "murder", "Faction": "Invented faction", "Victim": "Invented pilot"},
+    "ColonisationContribution": {"MarketID": 1001, "Contributions": [{"Name": "$steel_name;", "Amount": 3}]},
     "PowerplayDeliver": {"Power": "Arissa Lavigny-Duval", "Type": "politicalprisoners", "Count": 3},
     "SellExplorationData": {"BaseValue": 1000, "TotalEarnings": 1000, "Systems": ["Invented survey"]},
     "MultiSellExplorationData": {"BaseValue": 1000, "TotalEarnings": 1000, "Discovered": []},
@@ -128,10 +129,10 @@ PRODUCERS = {
 
 
 @pytest.mark.parametrize("name", PRODUCERS)
-def test_twenty_actions_require_their_native_producer(tracker, name):
+def test_actions_require_their_native_producer(tracker, name):
     feed(tracker, [event(name, 20, StarSystem="Synthetic Alpha", SystemAddress=ADDRESS, **PRODUCERS[name])])
     received = tracker.activity_snapshot()
-    assert len(PRODUCERS) == 20 and set(PRODUCERS) == oa.ACTION_EVENTS
+    assert set(PRODUCERS) == oa.ACTION_EVENTS
     assert len(received.actions) == 1 and received.actions[0].event == name
     assert received.actions[0].at == NOW - timedelta(seconds=480)
     assert received.actions[0].source.scope.startswith("live:")

@@ -37,7 +37,7 @@ def _files(root: Path, cutoff: datetime):
                 yield path, event
 
 
-def _roster(message):
+def _roster(message, game_version=None):
     members = message.get("Factions")
     if roster_names(message) is None:
         return None
@@ -50,7 +50,7 @@ def _roster(message):
         for member in members
     ):
         return None
-    rows = factions_list(message)
+    rows = factions_list(message, game_version)
     for row, member in zip(rows, members, strict=True):
         if not isinstance(member.get("FactionState"), str):
             row["state"] = None
@@ -114,7 +114,7 @@ def _packet(line, event, end, tolerance):
     at = history.archive_stamp(msg, header, end, tolerance)
     if at is None:
         return None
-    return msg, at
+    return msg, at, header.get("gameversion")
 
 
 def _in_area(msg, center, radius):
@@ -226,7 +226,7 @@ def read(conn, root, settings, cutoff, center, radius, powers):
                     admitted = _packet(line, event, end, settings.eddn_future_tolerance_seconds)
                     if admitted is None:
                         continue
-                    msg, at = admitted
+                    msg, at, game_version = admitted
                     market = msg.get("MarketID")
                     if type(market) is int and 0 < market < (1 << 63):
                         if event == "CarrierJump":
@@ -259,7 +259,7 @@ def read(conn, root, settings, cutoff, center, radius, powers):
                         seed_observations.receipt(
                             conn, "owner", msg["SystemAddress"], at, system_owner["Name"], "archive"
                         )
-                    roster = _roster(msg)
+                    roster = _roster(msg, game_version)
                     if roster:
                         seed_observations.receipt(conn, "roster", msg["SystemAddress"], at, roster, "archive")
                         economy = economy_name(msg.get("SystemEconomy"))

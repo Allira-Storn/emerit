@@ -288,6 +288,7 @@
       "Emerit : application de bureau": 1,
       "configuration invalide : {}": 1
     },
+    "src/emerit/app/ranking_checkpoint.py": {},
     "src/emerit/app/ranking_diagnostics.py": {},
     "src/emerit/app/rare_circuit_qt.py": {},
     "src/emerit/app/rare_nearby_qt.py": {},
@@ -485,6 +486,7 @@
     "src/emerit/journal/status.py": {},
     "src/emerit/journal/surface_sortie.py": {},
     "src/emerit/journal/tailer.py": {},
+    "src/emerit/justice.py": {},
     "src/emerit/local_activity_present.py": {},
     "src/emerit/local_ranking_scope.py": {},
     "src/emerit/logging_setup.py": {},
@@ -493,6 +495,7 @@
       "{} {} aux pénalités non mesurées laissée(s) de côté": 1
     },
     "src/emerit/market_facts.py": {},
+    "src/emerit/market_law.py": {},
     "src/emerit/market_selection.py": {},
     "src/emerit/markets.py": {},
     "src/emerit/mineral_role_context.py": {},
@@ -567,6 +570,7 @@
     "src/emerit/rank_prose.py": {},
     "src/emerit/ranking_admission.py": {},
     "src/emerit/ranking_filters.py": {},
+    "src/emerit/ranking_refresh.py": {},
     "src/emerit/rare_buyer_discovery.py": {},
     "src/emerit/rare_catalogue.py": {},
     "src/emerit/rare_catalogue_plan.py": {},
@@ -912,6 +916,7 @@
     "src/emerit/storage/market_regions.py": {},
     "src/emerit/storage/ranking_display.py": {},
     "src/emerit/storage/ranking_origin.py": {},
+    "src/emerit/storage/ranking_revisions.py": {},
     "src/emerit/storage/repo.py": {
       "focus_day = ?": 1,
       "origine de ciblage inconnue : {}": 1,

@@ -309,6 +309,8 @@ class Calibration:
     laser_loop: tuple[float | None, int] | None = field(default=None, kw_only=True)
     # Preserve the final positional constructor field and native observation
     # order. Fleet projections above are keyword-only.
+    modern_kill_rewards: frozenset[str] | None = field(default=None, kw_only=True)
+    modern_kill_units: frozenset[tuple[int | None, str]] | None = field(default=None, kw_only=True)
     market_sale_facts: tuple[MarketSaleFact, ...] = ()
 
     def basket_reference(self, method: str | None) -> tuple[float | None, int]:
@@ -618,6 +620,18 @@ def _action_yield_by_system(
     return out
 
 
+def _eligible_power_victim(row: sqlite3.Row, rules: GameRules) -> bool:
+    victim, controller = row["victim_power"], row["controlling_power"]
+    if victim not in rules.headquarters:
+        return False
+    if rules.power_kills.legacy_reward(row["killed_at"], row["game_version"]):
+        return True
+    return controller in rules.headquarters and (
+        (row["pp_activity"] == "undermining" and victim == controller)
+        or (row["pp_activity"] == "reinforcement" and victim != controller)
+    )
+
+
 def _action_speed(conn: sqlite3.Connection, rules: GameRules) -> dict[str, tuple[float, int]]:
     """Ta cadence par genre d'action : combien tu en fais par heure quand tu t'y mets.
 
@@ -638,13 +652,12 @@ def _action_speed(conn: sqlite3.Connection, rules: GameRules) -> dict[str, tuple
             sessions[-1].append((moment, int(row["merits"] or 0)))
         else:
             sessions.append([(moment, int(row["merits"] or 0))])
-    powers = set(rules.headquarters)
-    kills = [
-        parse_timestamp(str(row["killed_at"]))
-        for row in repo.power_kills(conn)
-        if str(row["victim_power"] or "") in powers
-    ]
-    for moment in sorted(kills):
+    kills = {True: [], False: []}
+    for row in repo.power_kills(conn):
+        legacy = rules.power_kills.legacy_reward(row["killed_at"], row["game_version"])
+        if _eligible_power_victim(row, rules) and (legacy or not row["murder"]):
+            kills[legacy].append(parse_timestamp(row["killed_at"]))
+    for moment in sorted(kills[False] or kills[True]):
         sessions = runs.setdefault("power_kill", [])
         if sessions and sessions[-1] and moment - sessions[-1][-1][0] <= idle:
             sessions[-1].append((moment, 1))
@@ -665,48 +678,66 @@ def _action_speed(conn: sqlite3.Connection, rules: GameRules) -> dict[str, tuple
     return out
 
 
-def _power_kill_merits(conn: sqlite3.Connection, rules: GameRules) -> dict[str, tuple[float, int]]:
+def _power_kill_merits(
+    rows: Sequence[sqlite3.Row], rules: GameRules
+) -> tuple[dict[str, tuple[float, int]], frozenset[str]]:
     """Ce que paie le kill d'un vaisseau de puissance, par type de cible : médiane de tes kills.
 
     Ce ne sont pas des primes ordinaires : la récompense en crédits (100 à 1 200) n'explique rien,
     seuls les mérites comptent (mesuré le 22 septembre 2026, 20 kills). En déstabilisation, le kill est un meurtre et
     son montant comprend le crime."""
-    powers = set(rules.headquarters)
-    by_target: dict[str, list[int]] = {}
-    for row in repo.power_kills(conn):
-        victim = str(row["victim_power"] or "")
-        if victim not in powers:
+    set(rules.headquarters)
+    samples: dict[str, dict[bool, list[int]]] = {}
+    for row in rows:
+        if not _eligible_power_victim(row, rules) or row["murder"]:
             continue
-        by_target.setdefault(str(row["pp_activity"] or ""), []).append(int(row["merits"] or 0))
-    return {target: (round(median(values), 1), len(values)) for target, values in by_target.items()}
+        legacy = rules.power_kills.legacy_reward(row["killed_at"], row["game_version"])
+        samples.setdefault(str(row["pp_activity"] or ""), {}).setdefault(legacy, []).append(int(row["merits"]))
+    selected = {target: eras.get(False) or eras[True] for target, eras in samples.items()}
+    return {t: (round(median(v), 1), len(v)) for t, v in selected.items()}, frozenset(
+        t for t, e in samples.items() if False in e
+    )
 
 
 def _power_kill_units(
-    conn: sqlite3.Connection, rules: GameRules
-) -> tuple[dict[str, tuple[float, int]], dict[tuple[int, str], tuple[float, int]], tuple[float, int] | None]:
+    rows: Sequence[sqlite3.Row], rules: GameRules
+) -> tuple[
+    dict[str, tuple[float, int]],
+    dict[tuple[int, str], tuple[float, int]],
+    tuple[float, int] | None,
+    frozenset[tuple[int | None, str]],
+]:
     """Estimate power-agent payout units by target type, system and effect, accounting for victim rank. Where
     appropriate, remove the crime award before normalizing by rank. The average victim rank supports estimates
     away from measured systems.
     """
     law = rules.power_kills
-    powers = set(rules.headquarters)
-    by_target: dict[str, list[float]] = {}
-    by_system: dict[tuple[int, str], list[float]] = {}
-    weights: list[int] = []
-    for row in repo.power_kills(conn):
+    set(rules.headquarters)
+    samples: dict[tuple[int | None, str], dict[bool, list[float]]] = {}
+    weights: dict[bool, list[int]] = {True: [], False: []}
+    for row in rows:
         weight = law.weight(row["victim_rank"])
-        if str(row["victim_power"] or "") not in powers or weight is None:
+        if not _eligible_power_victim(row, rules) or weight is None:
             continue
-        unit = int(row["merits"]) / (weight + (law.crime_share if int(row["murder"] or 0) else 0.0))
-        by_target.setdefault(str(row["pp_activity"] or ""), []).append(unit)
-        if row["system_address"] is not None:
-            by_system.setdefault((int(row["system_address"]), str(row["pp_activity"] or "")), []).append(unit)
-        weights.append(weight)
-    return (
-        {target: (round(median(values), 1), len(values)) for target, values in by_target.items()},
-        {address: (round(median(values), 1), len(values)) for address, values in by_system.items()},
-        (round(sum(weights) / len(weights), 2), len(weights)) if weights else None,
-    )
+        legacy = law.legacy_reward(row["killed_at"], row["game_version"])
+        if row["murder"] and not legacy:
+            continue
+        unit = int(row["merits"]) / (weight + (law.crime_share if row["murder"] else 0.0))
+        effect = str(row["pp_activity"] or "")
+        for address in {None, row["system_address"]}:
+            samples.setdefault((address, effect), {}).setdefault(legacy, []).append(unit)
+        weights[legacy].append(weight)
+    current = frozenset(key for key, eras in samples.items() if False in eras)
+    by_target, by_system = {}, {}
+    for (address, effect), eras in samples.items():
+        values = eras.get(False) or eras[True]
+        sample = round(median(values), 1), len(values)
+        if address is None:
+            by_target[effect] = sample
+        else:
+            by_system[address, effect] = sample
+    observed = weights[False] or weights[True]
+    return by_target, by_system, (round(sum(observed) / len(observed), 2), len(observed)) if observed else None, current
 
 
 def _market_sales(conn: sqlite3.Connection) -> list[tuple[str, str, str, str, int, int, float, int, float | None]]:
@@ -1542,7 +1573,9 @@ def _calibrate(
         handin_per_item,
         handin_action_yield,
     ) = _handin_rates(conn, rules)
-    power_units, power_units_here, power_weight = _power_kill_units(conn, rules)
+    paid_kills = repo.power_kills(conn)
+    power_units, power_units_here, power_weight, modern_kill_units = _power_kill_units(paid_kills, rules)
+    kill_merits, modern_kill_rewards = _power_kill_merits(paid_kills, rules)
     # une livraison de marchandises Powerplay se compte à l'unité, et seules comptent celles qui s'accordent entre
     # elles : la prime d'une assignation tombée au même instant n'entre pas dans ce que vaut une unité. Celle d'un
     # système se lit effet par effet dans `loop_measures.deliveries` ; la moyenne de la table des remises, primes
@@ -1608,10 +1641,12 @@ def _calibrate(
         market_sales=_project_market_sales(market_rows),
         market_sale_facts=market_facts,
         comparison_fingerprint=mining_context.fingerprint if mining_context is not None else None,
-        power_kill_merits=_power_kill_merits(conn, rules),
+        power_kill_merits=kill_merits,
+        modern_kill_rewards=modern_kill_rewards,
         power_kill_units=power_units,
         power_kill_units_by_system=power_units_here,
         power_kill_weight=power_weight,
+        modern_kill_units=modern_kill_units,
         action_speed=_action_speed(conn, rules),
         action_yield_by_system=action_yield_here,
         loops=loop_measures,

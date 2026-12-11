@@ -157,6 +157,7 @@ SHIP_NAMES: dict[str, tuple[str, str]] = {
     "mandalay": ("Mandalay", "Mandalay"),
     "mediumtransport01": ("Lynx Highliner", "Lynx Highliner"),
     "orca": ("Orca", "Orca"),
+    "mediumsmuggler01": ("Copperhead", "Copperhead"),
     "panthermkii": ("Panther Clipper Mk II", "Panther Clipper Mk II"),
     "python": ("Python", "Python"),
     "python_nx": ("Python Mk II", "Python Mk II"),

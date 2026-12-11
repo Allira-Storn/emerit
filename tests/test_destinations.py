@@ -363,12 +363,14 @@ def test_the_editor_applies_everything_at_once_and_says_why_it_refuses(
             native_request(name, **kwargs)
 
         engine.request = recorded_request  # type: ignore[method-assign]
+        window._show_freshness()
+        assert window.recompute_button.isHidden()
         window.recompute_button.click()
-        assert requested == ["candidates"]
-        assert engine.ranking_job_state()["requested"] == "manuel"
+        assert not requested
+        assert engine.ranking_job_state()["due_at"] is not None
         assert not engine.ranking_job_state()["running"]
+        assert window.destinations_empty.view["kind"] == "ranking_unavailable"
         assert "recalcul demandé" in window.freshness.text()
-        assert "recalcul en cours" not in window.freshness.text()
         window.on_engine_event("job", {"name": "candidates", "label": "table", "running": False, "status": "ok"})
         assert "recalcul en cours" not in window.freshness.text()
     finally:

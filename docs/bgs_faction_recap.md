@@ -20,9 +20,18 @@ directions in different systems stay distinguishable.
 
 The recap also includes the action types that can already be attributed to factions: failed or
 abandoned missions whose issuing faction is known, redeemed bounty and combat
-bond amounts, positive trade profit, exploration and biological-data sales,
+bond amounts, station purchases, positive trade profit, exploration and biological-data sales,
 and murders recorded in a faction's jurisdiction. Jurisdiction does not prove
 the victim's faction. Previously identified power agents remain separate.
+
+**Station purchases** total the credits spent in each faction and system during the selected period. A purchase
+uses the recorded total, or the unit price times quantity when the total is absent. The detail shows the supplier
+port when the docking and purchase identify the same market. The faction filter includes only purchases attributed
+to that faction. Recorded spending carries no influence estimate.
+
+**Construction site deliveries** in the all-factions view group the tonnes of each commodity by depot.
+The supplier and the construction site may be in different systems. Deliveries do not add to a faction's spending,
+mission or influence figures. The personal BGS preview includes the same deliveries for the selected period.
 
 Station-based attribution requires a received owner consistent with the current
 location and docking history. An old docking before a later jump is not proof

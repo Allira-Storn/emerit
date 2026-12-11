@@ -100,7 +100,7 @@ class Coordinator:
             )
         )
 
-    def _cancel_fence(self) -> tuple[Any, ...]:
+    def context_stamp(self) -> tuple[Any, ...]:
         """Cheap RAM-only revocation hint; final admission still checks full context."""
         engine = self._engine
         return (
@@ -187,7 +187,7 @@ class Coordinator:
                 raise LocalRankingRefused("Local source owner changed")
             key = self._key_locked(scope.center_name, scope.radius_ly)
             revision = engine.live.departure_revision() if not (engine._reference_override or "").strip() else None
-            fence = self._cancel_fence()
+            fence = self.context_stamp()
             with self._scope_lock:
                 if (
                     scope is not self._scope
@@ -295,7 +295,7 @@ class Coordinator:
                     if (
                         engine.stop_event.is_set()
                         or not self._owner.is_current(request.generation)
-                        or self._cancel_fence() != request.cancel_fence
+                        or self.context_stamp() != request.cancel_fence
                         or (
                             request.departure_revision is not None
                             and engine.live.departure_revision() != request.departure_revision
@@ -487,7 +487,7 @@ class Coordinator:
                 and admitted[0] is request.generation
                 and admitted[1] is request.ticket
                 and self._owner.is_current(request.generation)
-                and self._cancel_fence() == request.cancel_fence
+                and self.context_stamp() == request.cancel_fence
                 and (
                     request.departure_revision is None
                     or self._engine.live._departure_revision == request.departure_revision

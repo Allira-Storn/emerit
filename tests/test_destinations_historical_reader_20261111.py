@@ -103,14 +103,15 @@ def test_missing_head_is_not_invented(conn, engine):
     assert page["ranking_state"] == "unavailable" and page["historical_context"] is None
 
 
+@pytest.mark.parametrize("previous_version", [41, 42])
 def test_previous_derivation_survives_upgrade_as_history_until_the_next_publication(
-    conn, settings, engine, monkeypatch
+    conn, settings, engine, monkeypatch, previous_version
 ):
     projection = repo.CANDIDATE_PROJECTION_PARAMETER
     parameters = {projection: 1, ranking_admission.MINING_POLICY_PARAMETER: ranking_admission.MINING_POLICY_VERSION}
     with monkeypatch.context() as previous:
-        previous.setattr(trials, "DERIVE_VERSION", 41)
-        previous.setattr(ranking_admission, "DERIVE_VERSION", 41)
+        previous.setattr(trials, "DERIVE_VERSION", previous_version)
+        previous.setattr(ranking_admission, "DERIVE_VERSION", previous_version)
         _ready(conn, settings)
         evidence = {projection: 1, "merits_per_hour_est": 1234}
         rows = (repo.encode_candidate_values(1, _values(evidence)),)

@@ -50,6 +50,7 @@ from emerit import (
     ground,
     guide,
     i18n,
+    justice,
     loops,
     market_selection,
     mineral_role_context,
@@ -61,6 +62,7 @@ from emerit import (
     profile,
     rank_prose,
     ranking_admission,
+    ranking_refresh,
     rare_eddn_watch,
     rare_eligibility,
     rare_identity,
@@ -93,6 +95,7 @@ from emerit.app import (
     lock,
     navigation_trace,
     present,
+    ranking_checkpoint,
     ranking_diagnostics,
     revisit_choices,
     session_configuration,
@@ -263,6 +266,7 @@ def _log_ranking_read_refusal(stage: str, reason: str) -> None:
     stages = {"acquire", "qualify", "finish"}
     reasons = {
         "unqualified",
+        "read_failed",
         "missing_provenance",
         "context_changed",
         "head_changed",
@@ -950,6 +954,8 @@ class AppEngine:
         self._job_conn: sqlite3.Connection | None = None
         self._job_conn_path: str | None = None
         self._ranking_origin: RankingOrigin | None = None
+        self._ranking_baseline = None
+        self._ranking_checkpoint_origin = None
         self._ranking_publication: ranking_admission.CommittedRanking | None = None
         self._advance_ranking_inputs()
         self._ranking_dated_barrier = object()
@@ -1690,6 +1696,8 @@ class AppEngine:
             self._ranking_origin.invalidate()
             self._ranking_origin = None
             self._ranking_publication = None
+            self._ranking_baseline = None
+            self._ranking_checkpoint_origin = None
             self._advance_ranking_inputs()
         self._job_conn.close()
         self._job_conn = None
@@ -4511,6 +4519,7 @@ class AppEngine:
         locked: bool = False,
         _captured_roles: list[Any] | None = None,
         _dated_owner: list[Any] | None = None,
+        report_read_error: bool = False,
     ):
         """Receive one ranking decision and keep its reader snapshot open for the caller.
 
@@ -4628,6 +4637,8 @@ class AppEngine:
             _check_ranking_interest()
             if usage == "destinations":
                 ranking_diagnostics.info("read_acquire_failure category=%s", ranking_diagnostics.error(exc))
+            if report_read_error and isinstance(exc, (sqlite3.Error, OSError)):
+                raise
             return None
         except BaseException:
             # This stack was not transferred to the caller. Preserve the
@@ -4954,9 +4965,15 @@ class AppEngine:
         """Page de la dernière table, filtrée et triée par la base, distances depuis le lieu de départ du moment."""
         context = prose or self.ranking_prose()
         dated_owner = []
-        acquired = self._ranking_acquire("destinations", prose=context, _dated_owner=dated_owner)
+        reason = "unqualified"
+        try:
+            acquired = self._ranking_acquire(
+                "destinations", prose=context, _dated_owner=dated_owner, report_read_error=True
+            )
+        except (sqlite3.Error, OSError):
+            acquired, reason = None, "read_failed"
         if acquired is None:
-            _log_ranking_read_refusal("acquire", "unqualified")
+            _log_ranking_read_refusal("acquire", reason)
             presence, presence_epoch = self._ranking_head_presence()
             return {
                 "run": None,
@@ -4964,7 +4981,7 @@ class AppEngine:
                 "total": 0,
                 "filtered": 0,
                 "ranking_state": "unavailable",
-                "ranking_reason": "unqualified",
+                "ranking_reason": reason,
                 "ranking_snapshot_at": None,
                 "ranking_epoch": presence_epoch,
                 "ranking_head_presence": presence,
@@ -6281,6 +6298,12 @@ class AppEngine:
                 streamed_counts = {"recommandable": 0, "à vérifier": 0, "exclu": 0}
                 processed = 0
                 seconds_used = 0.0
+                previous = self._ranking_baseline
+                if self._ranking_checkpoint_origin is not origin:
+                    self._ranking_checkpoint_origin = origin
+                    previous = ranking_checkpoint.load(worker_settings.db_path, source, origin, context)
+                    self._ranking_baseline = previous
+                refresh = ranking_refresh.Refresh(origin, context, snapshot_time, previous)
 
                 def finish_batch():
                     nonlocal seconds_used
@@ -6289,19 +6312,49 @@ class AppEngine:
                     seconds_used = 0.0
 
                 def capture_candidate(candidate):
-                    nonlocal processed, seconds_used
                     self._check_ranking_stop()
+                    if isinstance(candidate, ranking_refresh.ReusedRow):
+                        reuse_row(candidate)
+                        advance(candidate.status)
+                        return
                     incremental.add(candidate)
+                    validity = ranking_refresh.observing.get()
+                    if validity is not None and refresh.next is not None:
+                        order, _, _, digest = incremental._offsets[-1]
+                        refresh.next.rows[candidate.system_address] = ranking_refresh.Row(
+                            order,
+                            digest,
+                            validity.until,
+                            tuple(sorted(validity.origins)) if validity.origins is not None else None,
+                            tuple(sorted(validity.means)),
+                        )
+                    advance(candidate.status)
+
+                def reuse_row(row):
+                    prior = row.source
+                    if incremental._fleet_catalogue.parameter is None and refresh.previous.catalogue is not None:
+                        incremental._fleet_catalogue = copy.deepcopy(refresh.previous.catalogue)
+                    incremental.add(row)
+                    digest = incremental._offsets[-1][3]
+                    refresh.next.rows[row.system_address] = ranking_refresh.Row(
+                        prior.order, digest, prior.until, prior.origins, prior.means
+                    )
+                    refresh.reused += 1
+
+                def advance(status):
+                    nonlocal processed, seconds_used
                     self._pace_global_ranking_for_archive()
                     processed += 1
                     seconds_used = self._pace_evaluated_system(processed, seconds_used)
-                    if candidate.status in streamed_counts:
-                        streamed_counts[candidate.status] += 1
+                    if status in streamed_counts:
+                        streamed_counts[status] += 1
                     if processed == 1 or processed % 1000 == 0:
                         ranking_diagnostics.info(
-                            "calculation_progress trace=%s evaluated=%d seconds=%.3f",
+                            "calculation_progress trace=%s processed=%d evaluated=%d reused=%d seconds=%.3f",
                             trace,
                             processed,
+                            processed - refresh.reused,
+                            refresh.reused,
                             time.monotonic() - started,
                         )
 
@@ -6311,6 +6364,7 @@ class AppEngine:
                     time.monotonic() - started,
                 )
                 source.set_progress_handler(self.stop_event.is_set, 100_000)
+                refresh_token = ranking_refresh.active.set(refresh)
                 try:
                     result = candidate_engine.generate_messages(
                         source,
@@ -6331,7 +6385,14 @@ class AppEngine:
                         self._check_ranking_stop()
                     raise
                 finally:
+                    ranking_refresh.active.reset(refresh_token)
                     source.set_progress_handler(None, 0)
+                ranking_diagnostics.info(
+                    "calculation_refresh trace=%s evaluated=%d reused=%d",
+                    trace,
+                    processed - refresh.reused,
+                    refresh.reused,
+                )
                 ranking_diagnostics.info(
                     "calculation_stage trace=%s stage=evaluated rows=%d seconds=%.3f",
                     trace,
@@ -6527,6 +6588,15 @@ class AppEngine:
                 if not candidate_engine.restore_ranking_writer_cache(conn):
                     self._close_job_writer()
             self._ranking_publication = publication if origin.active else None
+            if refresh.next is not None and len(refresh.next.rows) == len(encoded) and origin.active:
+                refresh.next.run = run_id
+                refresh.next.catalogue = (
+                    incremental._fleet_catalogue if incremental._fleet_catalogue.parameter else None
+                )
+                self._ranking_baseline = refresh.next
+                spool_scope.callback(ranking_checkpoint.save, worker_settings.db_path, refresh.next, publication.proof)
+            else:
+                self._ranking_baseline = None
             self._last_ranking_publication_at = self.clock()
             self.scheduler.space_pending_ranking(self._last_ranking_publication_at, CANDIDATES_SPACING)
             # These input and database revisions belong to the table that just committed.
@@ -10896,6 +10966,7 @@ class AppEngine:
         conn = self._read()
         try:
             routes = {part: self._personal_route(conn, kind) for part, kind in share.PERSONAL_KINDS.items()}
+            private_law = justice.private_recap(conn, legacy["activity"]["start"], legacy["activity"]["end"])
         finally:
             conn.close()
         bgs = copy.deepcopy(legacy["bgs_factions"])
@@ -10927,7 +10998,7 @@ class AppEngine:
             raise RecapSuperseded("Recap context changed")
         return {
             "period": legacy["period"],
-            "activity": copy.deepcopy(legacy["activity"]),
+            "activity": {**copy.deepcopy(legacy["activity"]), **({"private_law": private_law} if private_law else {})},
             "computed_at": legacy["computed_at"],
             "identity": identity,
             "bgs_factions": bgs,

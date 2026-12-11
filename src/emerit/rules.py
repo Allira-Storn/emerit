@@ -593,6 +593,15 @@ class PowerKillRules:
     crime_share: float = 0.0
     source: str = ""
 
+    legacy_crime_until: str = ""
+
+    def legacy_reward(self, at: str, game_version: str | None = None) -> bool:
+        """Prefer the client generation; use the documented transition date for older records."""
+        parts = str(game_version or "").split(".")
+        if len(parts) >= 2 and all(p.isascii() and p.isdigit() and len(p) <= 3 for p in parts[:2]):
+            return tuple(map(int, parts[:2])) < (4, 5)
+        return bool(self.legacy_crime_until and at and at[:10] < self.legacy_crime_until)
+
     def weight(self, rank: str | None) -> int | None:
         """Poids d'un rang de combat, ou None s'il est inconnu."""
         return self.rank_weights.get(rank) if rank else None
@@ -1139,7 +1148,12 @@ class Activity:
         """Ce que la règle de la faction suivie fait de l'activité ici : « avoid », « warn » ou "" (rien), pour une
         activité qui se fait pour ce type de cible et y est un crime. `system` : la faction suivie contrôle le système ;
         `port` : elle possède les ports orbitaux connus du système."""
-        if not self.followed_faction or pp_activity not in self.targets or not self.is_crime(pp_activity):
+        target_warning = self.legality == "power_war" and pp_activity in ("undermining", "acquisition")
+        if (
+            not self.followed_faction
+            or pp_activity not in self.targets
+            or not (target_warning or self.is_crime(pp_activity))
+        ):
             return ""
         owned = port if self.followed_faction_owner == "port" else system
         return self.followed_faction if owned else ""
@@ -1619,6 +1633,8 @@ class GameRules:
     focus: FocusRules = field(default_factory=FocusRules)
     combat: CombatRules = field(default_factory=CombatRules)
     bgs_goals: BgsGoalRules = field(default_factory=BgsGoalRules)
+    criminal_port_governments: tuple[str, ...] = ()
+    lawful_port_governments: tuple[str, ...] = ()
 
     # --- Powerplay ---------------------------------------------------------------------------------------
 
@@ -2573,6 +2589,10 @@ def _power_kills(section: Any) -> PowerKillRules:
         },
         measured_ranks=_names(section.get("measured_ranks")),
         crime_share=_number(section.get("crime_share"), 0.0),
+        legacy_crime_until=str(
+            section.get("legacy_crime_until")
+            or _read_packaged("game_rules.toml")["powerplay"]["power_kills"]["legacy_crime_until"]
+        ),
         source=str(section.get("source", "")),
     )
 
@@ -3222,6 +3242,8 @@ def parse_rules(
         squadron=_squadron(data.get("squadron")),
         combat=_combat(data.get("combat")),
         bgs_goals=_bgs_goal_rules(bgs.get("goals")),
+        criminal_port_governments=_names(bgs.get("criminal_port_governments")),
+        lawful_port_governments=_names(bgs.get("lawful_port_governments")),
     )
 
 

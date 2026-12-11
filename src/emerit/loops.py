@@ -36,7 +36,7 @@ from functools import lru_cache
 from statistics import median
 from typing import TYPE_CHECKING, Any
 
-from emerit import i18n, market_selection, mining_loops, ship_role_reader, ship_roles, travel_estimates
+from emerit import i18n, market_selection, mining_loops, ranking_refresh, ship_role_reader, ship_roles, travel_estimates
 from emerit import rank_prose as prose
 from emerit.catalog import PAD_RANK
 from emerit.catalog import ship_name as catalog_ship_name
@@ -1147,10 +1147,11 @@ class LoopContext:
                 uncertain = True
         return best, uncertain or not seen
 
-    def _read_offers(self, address: int, need: int) -> tuple[list[sqlite3.Row], list[sqlite3.Row]]:
+    def _read_offers(self, address: int, need: int) -> tuple[list[sqlite3.Row], list[sqlite3.Row], float]:
         admitted, removed = [], []
+        expires = math.inf
         if need > PAD_RANK["L"]:
-            return admitted, removed
+            return admitted, removed, expires
         excluded = self.selection.excluded(address)
         for row in self._station_rows(address):
             if row["is_carrier"] or row["is_stronghold_carrier"] or row["status"] in self.closed:
@@ -1159,12 +1160,14 @@ class LoopContext:
                 continue
             stamp = row["last_confirmed_at"] or row["observed_at"]
             try:
-                age = (self.now - parse_timestamp(str(stamp))).total_seconds() / 3600.0
+                observed = parse_timestamp(str(stamp))
+                age = (self.now - observed).total_seconds() / 3600.0
             except (ValueError, TypeError):
                 continue
             if age <= self.max_age_hours:
+                expires = min(expires, observed.timestamp() + self.max_age_hours * 3600)
                 (removed if row["market_id"] in excluded else admitted).append(row)
-        return admitted, removed
+        return admitted, removed, expires
 
     def _pad_rank(self) -> int:
         return PAD_RANK.get(self.required_pad, PAD_RANK["L"] + 1 if self.role_context is not None else 0)
@@ -1179,11 +1182,22 @@ class LoopContext:
                 _flood_origins(target, self, rules, measures) if measures is not None else _origins(target, self, rules)
             )
             self._last_origins[kind] = (key, origins)
-            return origins
-        return saved[1]
+        else:
+            origins = saved[1]
+        if (validity := ranking_refresh.observing.get()) is not None:
+            validity.include_origins(origins, 0 if measures is not None else 1)
+        return origins
 
     def _offers(self, address: int) -> list[sqlite3.Row]:
-        return self._offers_by_pad(address, self._pad_rank())[0]
+        offers, _, expires = self._offers_by_pad(address, self._pad_rank())
+        self._observe_offers(expires)
+        return offers
+
+    @staticmethod
+    def _observe_offers(expires: float) -> None:
+        # A cached purchase or sale can be used by several destinations and ships.
+        if (validity := ranking_refresh.observing.get()) is not None:
+            validity.until = min(validity.until, expires)
 
     def _read_possible_suppliers(self, states: tuple[str, ...], commodity: str) -> frozenset[int]:
         """An indexed necessary condition shared by all destinations of this effect and every hull."""
@@ -1217,11 +1231,14 @@ class LoopContext:
     def quotes(self, address: int, ceiling: int) -> list[Offer]:
         """Ce que les stations du système paient, à `ceiling` cr/t au plus : la moins chère d'abord, la mieux payée
         en mérites (une par marchandise, à la station qui la paie le moins)."""
-        return list(self._quotes_by_pad(address, self._pad_rank(), ceiling))
+        offers, expires = self._quotes_by_pad(address, self._pad_rank(), ceiling)
+        self._observe_offers(expires)
+        return list(offers)
 
-    def _read_quotes(self, address: int, need: int, ceiling: int) -> list[Offer]:
+    def _read_quotes(self, address: int, need: int, ceiling: int) -> tuple[list[Offer], float]:
         best: dict[str, Offer] = {}
-        for row in self._offers_by_pad(address, need)[0]:
+        offers, _, expires = self._offers_by_pad(address, need)
+        for row in offers:
             price = int(row["sell_price"] or 0)
             commodity = str(row["commodity"])
             if 0 < price <= ceiling and (commodity not in best or price < best[commodity].price):
@@ -1233,19 +1250,25 @@ class LoopContext:
                     row["last_confirmed_at"] or row["observed_at"],
                     pad=row["max_pad"],
                 )
-        return sorted(best.values(), key=lambda offer: (offer.price, offer.commodity))
+        return sorted(best.values(), key=lambda offer: (offer.price, offer.commodity)), expires
 
     def supplies(self, address: int) -> dict[str, Offer]:
         """Ce que les stations du système vendent (offre > 0), au prix d'achat le plus bas."""
-        return {key: offers[0] for key, offers in self._supplies_by_pad(address, self._pad_rank(), False).items()}
+        return {key: offers[0] for key, offers in self._supplies(address, excluded=False).items()}
 
     def excluded_supplies(self, address: int) -> dict[str, Offer]:
         """Fresh physical supply offers removed by this captured choice, for local provenance only."""
-        return {key: offers[0] for key, offers in self._supplies_by_pad(address, self._pad_rank(), True).items()}
+        return {key: offers[0] for key, offers in self._supplies(address, excluded=True).items()}
 
-    def _read_supplies(self, address: int, need: int, excluded: bool) -> dict[str, list[Offer]]:
+    def _supplies(self, address: int, *, excluded: bool) -> dict[str, list[Offer]]:
+        result, expires = self._supplies_by_pad(address, self._pad_rank(), excluded)
+        self._observe_offers(expires)
+        return result
+
+    def _read_supplies(self, address: int, need: int, excluded: bool) -> tuple[dict[str, list[Offer]], float]:
         sellers: dict[str, list[Offer]] = {}
-        for row in self._offers_by_pad(address, need)[int(excluded)]:
+        admitted, removed, expires = self._offers_by_pad(address, need)
+        for row in removed if excluded else admitted:
             price, supply = int(row["buy_price"] or 0), row["supply"]
             commodity = str(row["commodity"])
             if price > 0 and (supply is None or supply > 0):
@@ -1277,7 +1300,7 @@ class LoopContext:
                     continue
                 useful.append(offer)
             sellers[key] = useful
-        return sellers
+        return sellers, expires
 
 
 @dataclass(frozen=True, slots=True)
@@ -2600,7 +2623,7 @@ def _purchase_key(quote: Offer, bought: Offer, load: float, route: _Route, ceili
 def _available_good(quotes: Sequence[Offer], ctx: LoopContext, address: int, load: float, ceiling: float):
     if not isinstance(ctx, LoopContext):
         return _cheap_good(quotes, ctx.supplies(address))
-    supplies = ctx._supplies_by_pad(address, ctx._pad_rank(), False)
+    supplies = ctx._supplies(address, excluded=False)
     best = None
     best_key = None
     for quote in quotes:

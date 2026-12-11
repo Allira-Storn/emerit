@@ -360,14 +360,18 @@ def _faction_ops(system: dict[str, Any], address: int, seen_at: str) -> list[rep
     factions = factions_list(system)
     ops: list[repo.Op] = []
     complete = roster_names(system, spansh=True) is not None
+    if government := _text(system.get("government")):
+        ops.append((repo.set_system_government, (address, government, seen_at)))
+    if security := _text(system.get("security")):
+        ops.append((repo.set_system_security, (address, security, seen_at)))
     ops.append(
         (
             repo.set_system_details,
             (
                 address,
-                _text(system.get("security")),
+                None,
                 _text(system.get("allegiance")),
-                _text(system.get("government")),
+                None,
                 _text(system.get("secondaryEconomy")),
                 _int(system.get("bodyCount")),
             ),

@@ -258,13 +258,14 @@ def test_alert_receipt_restore_failure_never_replaces_original(settings, tmp_pat
 
 
 @pytest.mark.parametrize("revision", [None, 2**63 - 1])
-def test_installed_seed_starts_its_own_fleet_and_journal_revisions(settings, tmp_path, monkeypatch, revision):
+def test_installed_seed_starts_its_own_input_revisions(settings, tmp_path, monkeypatch, revision):
     from emerit import ship_role_reader
 
     incoming = _incoming(tmp_path, monkeypatch)
     path = tmp_path / "incoming.sqlite"
     conn = db.connect(path)
     conn.execute("BEGIN IMMEDIATE")
+    conn.execute("INSERT INTO ranking_input_changes(domain,owner) VALUES('port',752681)")
     if revision is None:
         conn.execute("DELETE FROM fleet_input_revision")
         conn.execute("DELETE FROM journal_event_revision")
@@ -281,10 +282,13 @@ def test_installed_seed_starts_its_own_fleet_and_journal_revisions(settings, tmp
         before = ship_role_reader.input_revision(conn)
         token = conn.execute("SELECT token FROM journal_event_revision WHERE id=1").fetchone()[0]
         assert len(token) == 16 and token != bytes(16)
+        assert conn.execute("SELECT 1 FROM ranking_input_changes LIMIT 1").fetchone() is None
         conn.execute("BEGIN IMMEDIATE")
+        conn.execute("UPDATE systems SET population=7654321 WHERE name='NEW'")
         repo.set_meta(conn, repo.MINING_CAPACITY_META_KEY, "240")
         conn.commit()
         assert ship_role_reader.input_revision(conn) == before + 1
+        assert {row[0] for row in conn.execute("SELECT domain FROM ranking_input_changes")} == {"system"}
     finally:
         conn.close()
 

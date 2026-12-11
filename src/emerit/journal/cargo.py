@@ -30,6 +30,21 @@ class CargoSnapshot:
     count: int | None
 
 
+def construction_delivery(data: dict[str, Any]) -> dict[str, int]:
+    """Decode a depot hand-in as one ship movement. Ignore incomplete receipts."""
+    received = data.get("Contributions")
+    amounts: dict[str, int] = {}
+    if isinstance(received, list):
+        for item in received:
+            if not isinstance(item, dict):
+                return {}
+            name, count = item.get("Name"), item.get("Amount")
+            if not isinstance(name, str) or not (key := commodity_symbol(name)) or type(count) is not int or count <= 0:
+                return {}
+            amounts[key] = amounts.get(key, 0) + count
+    return amounts
+
+
 def parse_cargo_snapshot(data: Any) -> CargoSnapshot | None:
     """Require an actual ship inventory, or an explicit empty ship total, and a valid date."""
     if not isinstance(data, dict) or data.get("Vessel") not in (None, "Ship"):

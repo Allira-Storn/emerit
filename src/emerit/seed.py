@@ -88,6 +88,8 @@ PRIVATE_TABLES = (
     "ground_sortie_resumptions",
     "ground_sorties",
     "ground_letters",
+    # Purging the source tables above also records their owners. Remove that local history last.
+    "ranking_input_changes",
 )
 
 
@@ -214,6 +216,7 @@ def _automatic_offer_snapshot(conn: sqlite3.Connection) -> AutomaticOfferAdmissi
         "fleet_input_revision",
         "journal_event_revision",
         "pp_cycle_revisions",
+        "ranking_input_changes",
         *_AUTOMATIC_MIXED_TABLES,
     }
     for _, tables in _AUTOMATIC_PROTECTED_TABLES:
@@ -245,6 +248,12 @@ def _automatic_offer_snapshot(conn: sqlite3.Connection) -> AutomaticOfferAdmissi
     for table in _AUTOMATIC_MIXED_TABLES:
         if _offer_rows(conn, f"SELECT 1 FROM {table} LIMIT 1"):
             return AutomaticOfferAdmission("unknown", "mixed_content")
+    if _offer_rows(
+        conn,
+        "SELECT 1 FROM ranking_input_changes WHERE domain NOT IN ('system','port','shared')"
+        " OR typeof(owner)!='integer' OR (domain='shared' AND owner!=0) OR revision<=0 LIMIT 1",
+    ):
+        return AutomaticOfferAdmission("unknown", "schema")
     if _offer_rows(conn, "SELECT 1 FROM meta WHERE typeof(key) NOT IN ('text','blob') LIMIT 1"):
         return AutomaticOfferAdmission("unknown", "unclassified_meta")
     preserved, params = seed_preservation._predicate(

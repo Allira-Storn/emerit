@@ -15,7 +15,7 @@ from collections.abc import Iterable
 from datetime import datetime, timedelta
 from typing import Any
 
-from emerit import ring_hotspots
+from emerit import ring_hotspots, terms
 from emerit.bgs import active_states_observed, game_word, roster_names
 from emerit.catalog import (
     classify_signal,
@@ -213,11 +213,12 @@ def _state_names(entries: Any) -> list[str]:
     return [s["State"] for s in entries if isinstance(s, dict) and isinstance(s.get("State"), str)]
 
 
-def factions_list(ev: dict[str, Any]) -> list[dict[str, Any]]:
+def factions_list(ev: dict[str, Any], game_version: str | None = None) -> list[dict[str, Any]]:
     """Toutes les factions d'un `FSDJump`/`Location`/`CarrierJump` avec leurs états actifs, en attente, en
     récupération : chacune fait les prix des stations qu'elle contrôle."""
     out: list[dict[str, Any]] = []
     members = ev.get("Factions")
+    modern = _law_generation(game_version)
     for entry in members if isinstance(members, list) else ():
         if not isinstance(entry, dict) or not isinstance(entry.get("Name"), str) or not entry["Name"].strip():
             continue
@@ -235,7 +236,9 @@ def factions_list(ev: dict[str, Any]) -> list[dict[str, Any]]:
                 "pending": _state_names(entry.get("PendingStates")),
                 "recovering": _state_names(entry.get("RecoveringStates")),
                 "allegiance": game_word(entry.get("Allegiance")),
-                "government": game_word(entry.get("Government")),
+                "government": "Criminal"
+                if modern and terms.canonical("government", game_word(entry.get("Government"))) == "Anarchy"
+                else game_word(entry.get("Government")),
             }
         )
     return out
@@ -289,13 +292,26 @@ def faction_controller(ev, factions):
     return name, state, states, economy, member.get("pending", [])
 
 
-def faction_ops(ev: dict[str, Any], address: int | None, seen_at: str, source: str = "journal") -> list[repo.Op]:
+def _law_generation(raw: Any) -> bool | None:
+    parts = str(raw or "").split(".")
+    if len(parts) < 2 or not all(p.isascii() and p.isdigit() and len(p) <= 3 for p in parts[:2]):
+        return None
+    return tuple(map(int, parts[:2])) >= (4, 5)
+
+
+def faction_ops(
+    ev: dict[str, Any], address: int | None, seen_at: str, source: str = "journal", game_version: str | None = None
+) -> list[repo.Op]:
     """Faction contrôlante, état BGS et états actifs d'un `FSDJump`/`Location`, économie du système ; et l'état
     de chaque faction présente, qui fait les prix de ses propres stations. Dans la zone d'une puissance suivie,
     le relevé entre aussi dans l'historique des factions et des conflits."""
     if address is None:
         return []
-    factions = factions_list(ev)
+    modern = _law_generation(game_version)
+    government = symbolic_name(ev.get("SystemGovernment"), "$government_")
+    factions = factions_list(ev, game_version)
+    if modern and government and terms.canonical("government", government) == "Anarchy":
+        government = "Criminal"
     owner = faction_controller(ev, factions)
     complete = roster_names(ev) is not None
     listed: list[repo.Op] = []
@@ -305,13 +321,24 @@ def faction_ops(ev: dict[str, Any], address: int | None, seen_at: str, source: s
         )
         history = (address, factions, owner[0] if owner else None, conflicts_list(ev), seen_at, source)
         listed.append((repo.record_faction_history, history))
+    if government:
+        listed.append((repo.set_system_government, (address, government, seen_at)))
+    security = symbolic_name(ev.get("SystemSecurity"), "$SYSTEM_SECURITY_")
+    if security:
+        if terms.canonical("security", security) == "anarchy":
+            if modern is True:
+                security = "uncontrolled"
+            elif modern is None:
+                localized = terms.canonical("security", ev.get("SystemSecurity_Localised"))
+                security = localized if localized in ("anarchy", "uncontrolled") else "unversioned"
+        listed.append((repo.set_system_security, (address, security, seen_at)))
     details = (
         repo.set_system_details,
         (
             address,
-            symbolic_name(ev.get("SystemSecurity"), "$SYSTEM_SECURITY_"),
+            None,
             ev.get("SystemAllegiance") if isinstance(ev.get("SystemAllegiance"), str) else None,
-            symbolic_name(ev.get("SystemGovernment"), "$government_"),
+            None,
             economy_name(ev.get("SystemSecondEconomy")),
             None,
         ),
@@ -398,6 +425,7 @@ def ops_from_journal_event(
     gateway_at: str | None,
     settings: Settings,
     enforce_scope: bool,
+    game_version: str | None = None,
 ) -> list[repo.Op]:
     """Opérations de stockage dérivées d'un événement de journal. Liste vide si rien n'est à retenir."""
     event = ev.get("event")
@@ -421,7 +449,7 @@ def ops_from_journal_event(
         if address is not None:
             x, y, z = pos if pos is not None else (None, None, None)
             ops.append((repo.upsert_system, (address, name, x, y, z, seen_at, _as_int(ev.get("Population")))))
-            ops.extend(faction_ops(ev, address, seen_at, source))
+            ops.extend(faction_ops(ev, address, seen_at, source, game_version))
         observation = pp_observation_from_event(ev, source=source, gateway_at=gateway_at)
         if observation is not None:
             ops.append((repo.record_pp_observation, (observation, settings.pp_sample_interval_minutes)))

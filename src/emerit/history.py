@@ -965,7 +965,7 @@ def archive_ops(
         return []
     ops: list[repo.Op] = []
     members = message.get("Factions")
-    factions = factions_list(message) if isinstance(members, list) else []
+    factions = factions_list(message, header.get("gameversion")) if isinstance(members, list) else []
     if factions:
         owner = message.get("SystemFaction") if isinstance(message.get("SystemFaction"), dict) else {}
         controlling = owner.get("Name") if isinstance(owner.get("Name"), str) else None

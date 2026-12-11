@@ -161,7 +161,7 @@ method = "laser"
 # cross-checked against Almanac-Core data/ships/ships.jsonc (20 November 2026).
 [mining.hull_pads]
 S = ["adder", "cobramkiii", "cobramkiv", "cobramkv", "diamondback", "diamondbackxl", "dolphin", "eagle", "empire_courier", "empire_eagle", "hauler", "sidewinder", "smallcombat01_nx", "viper", "viper_mkiv", "vulture"]
-M = ["asp", "asp_scout", "corsair", "federation_dropship", "federation_dropship_mkii", "federation_gunship", "ferdelance", "independant_trader", "krait_light", "krait_mkii", "lakonminer", "mamba", "mandalay", "mediumtransport01", "python", "python_nx", "pythonnx", "type6", "type8", "typex", "typex_2", "typex_3"]
+M = ["asp", "asp_scout", "corsair", "federation_dropship", "federation_dropship_mkii", "federation_gunship", "ferdelance", "independant_trader", "krait_light", "krait_mkii", "lakonminer", "mamba", "mandalay", "mediumsmuggler01", "mediumtransport01", "python", "python_nx", "pythonnx", "type6", "type8", "typex", "typex_2", "typex_3"]
 L = ["anaconda", "anacondamkii", "belugaliner", "cutter", "empire_trader", "explorer_nx", "federation_corvette", "orca", "panthermkii", "type7", "type9", "type9_military", "type10"]
 
 # Comparable proposed fits, not installed equipment or throughput multipliers.
@@ -534,8 +534,8 @@ detail_en = "Premium ammunition: -50%"
 faction = false
 
 [squadron.advantages.notoriety]
-detail = "-2 notoriété / 2 h, -100 000 Cr de primes ou d'amendes / 2 h"
-detail_en = "-2 notoriety / 2 h, -100,000 Cr of bounties or fines / 2 h"
+detail = "Cet avantage peut faire diminuer la notoriété du vaisseau. Son rythme en version 4.5 reste à mesurer."
+detail_en = "This perk can reduce ship notoriety over time. Its rate in version 4.5 still needs measurement."
 faction = false
 
 # Score v1 : mérites par heure théoriques (`emerit/score.py`). Chaque facteur vient d'abord de tes mesures, sur le
@@ -680,7 +680,7 @@ multiplier = 1.5
 # Apply jurisdiction guidance to the affected faction where the activity is a crime. The faction-influence
 # effect has not been isolated.
 [powerplay.followed_faction]
-provisional = "Ces règles provisoires reposent sur le Guide BGS et sur des observations des journaux du jeu. Frontier a annoncé le 24 septembre 2026 que la mise à jour Law & Disorder prévue pour décembre 2026 modifierait la juridiction et les paliers de criminalité."
+provisional = "Depuis Law & Disorder (9 décembre 2026), la juridiction dépend de la faction, de la puissance et, entre commandants, de la Fédération des pilotes. Les mesures d’influence antérieures à la version 4.5 restent historiques."
 
 [powerplay.activities.bounty_hunting]
 detail = "mérites à la destruction, pas à l'encaissement ; encaisser ensuite chez un contact de ta puissance ajoute un bonus"
@@ -729,13 +729,13 @@ needs = []
 unit = "kill"
 passive = "none"
 odyssey = false
-legality = "reinforcement_only"
+legality = "power_war"
 stronghold_carrier = "works"
-note = "en déstabilisation, seuls les agents de la puissance qui tient le système paient leur rang, et l'abattre est un meurtre qui paie le crime en plus ; ceux d'une autre puissance ou de la tienne ne paient que le crime ; marche même dans un système à porte-vaisseaux forteresse ; on les trouve aux signaux d'émissions de puissance, aux convois et aux tirs relevés (mesuré)"
+note = "Depuis Law & Disorder, la prévision pour un agent ennemi utilise le gain de rang. Vérifie la puissance de la cible et distingue les vaisseaux de sécurité."
 followed_faction = "warn"
 followed_faction_owner = "system"
-followed_faction_reason = "chaque agent abattu est un meurtre que {faction} enregistre (5 000 cr de prime), mais sa victime n'appartient à aucune faction mineure : aucune perte d'influence connue pour {faction}, aucune perte de réputation mesurée ; un policier ou un vaisseau de {faction} fait baisser son influence et ta réputation"
-followed_faction_source = "Journaux du jeu, vérification de septembre 2026. La réputation auprès de la faction locale est restée stable après 18 agents de puissance abattus. Elle a baissé après la destruction de cinq vaisseaux de police. Le Guide BGS 2025, p. 49–52, attribue la perte d'influence à la faction de la victime."
+followed_faction_reason = "La juridiction et la cible déterminent l’infraction. Un vaisseau de sécurité de {faction} peut intervenir contre un pilote hostile."
+followed_faction_source = "Frontier, Law & Disorder, 9 décembre 2026 (Powerplay et juridictions). En septembre 2026, la réputation auprès de la faction locale est restée stable après 18 agents de puissance abattus."
 
 [powerplay.activities.retrieve_specific_goods]
 detail = "conteneurs verrouillés des colonies (e-breach ou code) ; remise au contact d'un système d'appui en acquisition, d'un système à toi en déstabilisation"
@@ -1060,8 +1060,14 @@ acquisition = []
 [powerplay.power_kills]
 measured_ranks = ["Competent", "Expert", "Master", "Dangerous", "Deadly"]
 # An undermining murder can add a separate crime reward of about half the local unit.
+legacy_crime_until = "2026-12-09"
 crime_share = 0.516
 source = "Mesure sur 48 destructions d'agents appariées à une récompense dans les journaux, vérifiée le 25 septembre 2026."
+
+# Frontier, 9 December 2026: the operator of a port determines the BGS direction of a black-market sale.
+[bgs]
+criminal_port_governments = ["Anarchy", "Criminal"]
+lawful_port_governments = ["Communism", "Confederacy", "Cooperative", "Corporate", "Democracy", "Dictatorship", "Feudal", "Patronage", "Theocracy", "PrisonColony"]
 
 [powerplay.power_kills.rank_weights]
 Harmless = 1
@@ -1322,16 +1328,18 @@ max_counter_block_events = 1000
 cz_type_prefixes = ["$Warzone_Powerplay_Med:"]
 # Positive technical Item families only, checked on 2026-10-10 against EDCD FDevIDs:
 # https://raw.githubusercontent.com/EDCD/FDevIDs/master/outfitting.csv
+# Law & Disorder module symbols checked against EDSY eddb.js, commit 2e760844, 2026-12-10.
 # Unlisted hardpoint modules remain unknown. Display words belong to game_terms.
 weapon_families = [
   "Hpt_PulseLaser", "Hpt_PulseLaserBurst", "Hpt_BeamLaser", "Hpt_Cannon",
   "Hpt_Slugshot", "Hpt_MultiCannon", "Hpt_PlasmaAccelerator", "Hpt_Railgun",
-  "Hpt_BasicMissileRack", "Hpt_DumbfireMissileRack", "Hpt_MineLauncher",
+  "Hpt_BasicMissileRack", "Hpt_DumbfireMissileRack", "Hpt_MineLauncher", "Hpt_FSDDestabiliserMineLauncher",
   "Hpt_AdvancedTorpPylon", "Hpt_PlasmaShockCannon", "Hpt_ATMultiCannon",
   "Hpt_Guardian_PlasmaLauncher", "Hpt_Guardian_ShardCannon", "Hpt_Guardian_GaussCannon",
 ]
 nonweapon_families = [
   "Hpt_ChaffLauncher", "Hpt_ElectronicCountermeasure", "Hpt_HeatSinkLauncher",
+  "Hpt_ScanJammer", "Hpt_ManifestScanNeutraliser",
   "Hpt_PlasmaPointDefence", "Hpt_ShieldBooster", "Hpt_CargoScanner",
   "Hpt_CloudScanner", "Hpt_CrimeScanner", "Hpt_XenoScanner", "Hpt_XenoScannerMk2",
   "Hpt_MRAScanner", "Hpt_AntiUnknownShutdown", "Hpt_CausticSinkLauncher",

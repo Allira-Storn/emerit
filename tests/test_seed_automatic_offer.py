@@ -240,6 +240,23 @@ def test_removed_observations_leave_only_a_derived_cycle_revision(settings):
     assert read(settings).state == "unknown"
 
 
+def test_removed_system_leaves_only_a_derived_ranking_revision(settings):
+    local(settings, table="systems")
+    conn = db.connect(settings.db_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("DELETE FROM systems")
+        conn.commit()
+        assert conn.execute("SELECT 1 FROM ranking_input_changes WHERE domain='system' LIMIT 1").fetchone()
+        assert read(settings) == seed.AutomaticOfferAdmission("eligible", "only_preserved_choices")
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("UPDATE ranking_input_changes SET domain='unexpected'")
+        conn.commit()
+    finally:
+        conn.close()
+    assert read(settings) == seed.AutomaticOfferAdmission("unknown", "schema")
+
+
 @pytest.mark.parametrize(("table", "reason"), PROTECTED)
 def test_every_protected_category_has_a_real_row_even_without_systems(settings, table, reason):
     local(settings, table=table)

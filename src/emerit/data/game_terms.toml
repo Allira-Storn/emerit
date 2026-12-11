@@ -26,7 +26,7 @@
 # (puissances, systèmes, factions, stations, vaisseaux).
 
 schema_version = 1
-reference_date = "2026-10-05"
+reference_date = "2026-12-10"
 
 # --- états Powerplay ---------------------------------------------------------------------------------------------
 # Le jeu écrit PowerplayState en anglais dans tous les journaux, sans forme localisée. Le client français se lit sur
@@ -301,6 +301,14 @@ en = "Anarchy"
 en_status = "client"
 aliases = ["$government_Anarchy;"]
 
+[government.Criminal]
+fr = "Gouvernement criminel"
+fr_status = "emerit"
+en = "Criminal"
+en_status = "source"
+source = "EDCD/EDDI, December 2026 update to the Anarchy government."
+read_on = "2026-12-10"
+
 [government.Carrier]
 fr = "Propriétaire privé"
 fr_status = "client"
@@ -568,6 +576,56 @@ fr_status = "client"
 en = "Anarchy"
 en_status = "client"
 aliases = ["$GAlAXY_MAP_INFO_state_anarchy;"]
+
+[security.uncontrolled]
+fr = "Non contrôlé"
+fr_status = "client"
+en = "Un-Policed"
+en_status = "source"
+aliases = ["$GALAXY_MAP_INFO_state_lawless;", "Uncontrolled"]
+source = "French 4.5.0.0 client, Location and FSDJump. English: Frontier, Law & Disorder (security level changes), and EDCD/EDDI SecurityLevels, December 2026."
+read_on = "2026-12-10"
+
+[security.unversioned]
+fr = "Sécurité indéterminée (version du jeu inconnue)"
+fr_status = "emerit"
+en = "Uncertain security (game version unknown)"
+en_status = "emerit"
+
+[security.criminal_low]
+fr = "Sécurité criminelle faible"
+fr_status = "emerit"
+en = "Low Criminal Security"
+en_status = "source"
+aliases = ["$GALAXY_MAP_SECURITY_low_criminal;", "Low Criminal"]
+source = "Frontier, Law & Disorder release notes, Criminal Systems."
+read_on = "2026-12-09"
+
+[security.criminal_medium]
+fr = "Sécurité criminelle moyenne"
+fr_status = "emerit"
+en = "Medium Criminal Security"
+en_status = "source"
+aliases = ["$GALAXY_MAP_SECURITY_medium_criminal;", "Medium Criminal"]
+source = "Frontier, Law & Disorder release notes, Criminal Systems."
+read_on = "2026-12-09"
+
+[security.criminal_high]
+fr = "Sécurité criminelle élevée"
+fr_status = "emerit"
+en = "High Criminal Security"
+en_status = "source"
+aliases = ["$GALAXY_MAP_SECURITY_high_criminal;", "High Criminal"]
+source = "Frontier, Law & Disorder release notes, Criminal Systems."
+read_on = "2026-12-09"
+
+[station_service.UnderworldContact]
+fr = "Blanchisseur"
+fr_status = "emerit"
+en = "Record Cleaner"
+en_status = "source"
+source = "Frontier, Law & Disorder release notes, Paying off fines and bounties."
+read_on = "2026-12-09"
 
 # --- niveaux de pénalité de déstabilisation (SSP, BFP) ------------------------------------------------------------
 # The French client displayed the four penalty levels on the Powerplay panel on 27 September and 5 October 2026.

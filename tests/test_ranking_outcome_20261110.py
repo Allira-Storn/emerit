@@ -152,6 +152,7 @@ def test_real_engine_rejects_invalid_keys_without_replacing_previous_ranking(own
     before = dict(repo.latest_candidate_run(engine._job_conn))
     rows_before = list(repo.latest_candidates(engine._job_conn, before["run_id"]))
     monkeypatch.setattr(candidates, "_candidate_rank_key", lambda _candidate: (float("nan"),))
+    _res(engine._job_conn, 3341, "res_haz", "eddn", 0)
     engine.scheduler.request("candidates", inputs_changed=True)
     assert engine.scheduler.tick() == 1
     assert job.last_outcome == "invalid_data" and job.blocked_inputs_revision is not None
@@ -207,6 +208,7 @@ def test_invalid_encoded_candidate_blocks_retry_without_replacing_the_head(owner
         return result
 
     monkeypatch.setattr(candidates, "evaluate_system", invalid_evidence)
+    _res(engine._job_conn, 3354, "res_haz", "eddn", 0)
     scheduler.request("candidates", inputs_changed=True)
     assert scheduler.tick() == 1
     assert job.last_outcome == "invalid_data" and job.blocked_inputs_revision is not None

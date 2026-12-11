@@ -1,7 +1,7 @@
 # Destination ranking transport
 
-The window's native evaluator calculates every candidate under the same captured
-context and prepares each row as it goes, before sorting compact keys and file
+The window's native evaluator prepares or revalidates every candidate under the same captured
+context, before sorting compact keys and file
 offsets with Python's stable ordering. Stored window, local and command-line
 rankings use a versioned evidence projection for their lists, complete row
 details, filters and Strategy consumers. Full system sheets and command-line
@@ -11,6 +11,40 @@ carry provisional and final length-prefixed frames; neither is exported or
 logged. Their contents can include personal observations; they never live in the
 game journal directory. On Windows the standard library requests delete-on-close;
 failure of cleanup or an unusual crash must not be treated as proof of deletion.
+
+## Recalculating changed destinations
+
+Every global job rediscovers the eligible systems in its SQLite read snapshot. The first job after
+upgrading from a version without dependency tracking calculates each row. Subsequent jobs compare
+their settings, rules, fleet calibrations, shared observations and local source changes with the previous
+calculation. A different ship profile, for example, can change the best ship throughout the ranking.
+
+Schema 80 records a committed revision for each changed system or port and for shared inputs. Repeated
+changes to an owner replace its revision. Moving a station records its former system as well. A destination
+can depend on a nearby mining support system, a measured trade origin or other eligible suppliers.
+The comparison includes possible competitors to the previous winning offer. A change to a galactic commodity
+mean invalidates estimates that used that mean. Collection bookkeeping and moving a column do not affect scores.
+
+Each calculated row records when the passage of time could change a decision or its explanation. Examples
+include a quote crossing its freshness threshold, the end of a daily focus bonus and the expiry of a carrier
+observation. A sale with actively refilling demand is recalculated. Otherwise, when the inputs still match,
+Emerit checks the stored row against its original SHA-256 digest and updates elapsed-time fields from
+their observation dates. New, changed and unverifiable rows go through the full evaluator. All rows
+enter the same sort, validation and atomic publication. The local diagnostic log reports the numbers
+evaluated and reused.
+
+On Windows, a completed job also writes a bounded private dependency index, `ranking-inputs.cache`, beside
+the database. A Windows user-profile receipt protects its digest. On restart, the reader verifies the
+receipt, database file identity, ranking head, context, payload and checklist signature before using
+the index. An interrupted write leaves the previous complete file available. The next write replaces the
+single staging file. The seed contains neither the index nor the profile's revision history.
+An unavailable index triggers a fresh evaluation. The existing historical display remains available while it runs.
+
+When modifying the evaluator, bump `_POLICY_VERSION` in `app/ranking_checkpoint.py` for changes to scoring
+semantics, dependency coverage, time boundaries or the checkpoint format that are outside the existing
+rules, derivation, checklist and projection versions. Interface-only releases can reuse compatible scores.
+
+## Preparing the ranking files
 
 Each frame is bounded, decoded and verified against its exact canonical bytes.
 While sealing a native file, Emerit uses that verification to obtain the row,

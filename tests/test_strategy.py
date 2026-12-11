@@ -779,17 +779,11 @@ def test_the_followed_factions_jurisdiction_follows_the_victim(settings: Setting
     )
     assert "Jerome Archer est vulnérable à : Récupération de marchandises spécifiques (+50 % de mérites)." in reasons
     assert not any("pas de meurtres ici" in r for r in reasons)  # l'ancienne phrase, inexacte pour les agents
-    # l'effort ne se chiffre jamais sur une activité écartée : les agents de puissance, crime qu'elle enregistre, et à
-    # côté la meilleure activité sans crime
+    # The jurisdiction warning remains, while a rival agent is a Powerplay war target.
     effort = dict(card["metrics"])["Effort"]
-    assert effort == (
-        "≈ 6 min à 9 148 mérites/h (Élimination de vaisseaux de puissance, crime enregistré par M.A. Faction Corp.)"
-        " · sans crime : ≈ 8 min à 7 552 mérites/h (Vente de ressources minées)"
-    )
+    assert effort == "≈ 6 min à 9 148 mérites/h (Élimination de vaisseaux de puissance)"
     assert "7 552" not in effort.split("·")[0]
-    assert card["jurisdiction_help"].startswith(
-        "Élimination de vaisseaux de puissance : chaque agent abattu est un meurtre"
-    )
+    assert card["jurisdiction_help"].startswith("Élimination de vaisseaux de puissance : La juridiction et la cible")
     assert "Sources : " in card["jurisdiction_help"] and "Law & Disorder" in card["jurisdiction_help"]
     # la fiche, le terminal et Discord portent l'avertissement entier
     detail = strategy.detail(conn, RULES, prefs, TARGET, NOW, view=view)
@@ -883,7 +877,9 @@ def test_the_card_shows_the_jurisdiction_warning_whole(settings: Settings, monke
         # l'explication aussi, dans la langue de la fenêtre et ses termes d'affichage
         help_text = say(card["jurisdiction_help"], i18n.interface(), terms.language())
         assert english in labels and labels[english].toolTip() == help_text
-        assert help_text.startswith(f"{terms.term('activity', 'power_kills')}: each agent killed is a murder")
+        assert help_text.startswith(
+            f"{terms.term('activity', 'power_kills')}: The jurisdiction and the target determine the offence"
+        )
         widget.deleteLater()
     finally:
         i18n.install("fr")
@@ -903,7 +899,7 @@ def test_a_port_of_another_faction_keeps_the_holoscreens(settings: Settings) -> 
     effort = dict(card["metrics"])["Effort"]
     assert effort.startswith("≈ 3 min à 17 255 mérites/h (Piratage d'écrans holographiques, crime enregistré par le")
     assert "propriétaire du port)" in effort and "M.A. Faction" not in effort
-    assert effort.endswith("· sans crime : ≈ 8 min à 7 552 mérites/h (Vente de ressources minées)")
+    assert effort.endswith("· sans crime : ≈ 6 min à 9 148 mérites/h (Élimination de vaisseaux de puissance)")
     conn.close()
 
 

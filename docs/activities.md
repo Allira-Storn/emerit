@@ -66,8 +66,7 @@ Powerplay commodity hauling (a transaction, not a mission), cartographic data sa
 rounding that bites on small pages), organic samples (gross proceeds including the Vista Genomics First Logged bonus), holo-screen hacking
 (a fixed value per system and a per-minute cadence), Operation mode (a flat fee attached to no system), market
 activities (a margin threshold, a 500 cr/t price ceiling under which any resale floods the market whatever the
-margin), power agent kills (the victim's rank sets the bounty: Competent 4 to Deadly 8
-units of the system's rate; the kill is also a murder that pays the crime in undermining), donations, missions, scans
+margin), enemy Power agent kills (the victim's rank sets the estimated merit award), donations, missions, scans
 and data links, and more.
 
 Every power favours two activities (its ethos, +50 %) and is vulnerable to two undermining activities (+50 % for the
@@ -171,12 +170,35 @@ activity the `followed_faction` rule identifies the affected owner and gives its
   readable, greyed, with its reason, in the sheet's activity table, and is never retained.
 - **Holoscreen hacking** gets the same treatment when the followed faction owns the system's orbital ports (−3
   reputation per screen, measured).
-- **Power kills** stay, always with the warning "⚠ {faction} holds jurisdiction here: shoot {power}'s agents only,
-  never the police or its ships."; the effort line says the crime and gives the best activity without crime next to it.
+- **Enemy Power agents.** Check the target's affiliation and distinguish agents from security ships. Forecasts prefer
+  rewards recorded under the current rules. When a forecast uses older measurements, Emerit identifies the period.
+  Historical murder payments remain in the player's records. An ambiguous merit award does not establish a new kill.
 
-In your own power's systems killing an enemy agent is legal: nothing is left out, no warning. The Recap screen counts
-power agents killed in the faction's jurisdiction apart (neutral) from its ships or police killed (danger), reading the
-victim from its last complete scan. Community rules, provisional until Law & Disorder (December 2026).
+### Crime, trade and construction after Law & Disorder
+
+The system sheet distinguishes Un-Policed space and the three criminal security levels. Station services show a
+Record Cleaner when a service list records one. A minor faction's government alone does not establish system security.
+
+In Recap, **Crime and smuggling** shows dated observations from the current commander's journals. A later
+confirmation, surrender or payoff has its own entry. Statistics describe the interval between samples. A reset begins
+a new series. Current ship notoriety and outstanding debts cannot be inferred from those totals. These observations
+are local to Recap.
+
+The personal BGS report lists **station purchases** as credits spent at the supplying station, attributed to its
+recorded faction when available. **Construction site deliveries** list the tonnage of each commodity handed in at
+each depot during the selected period. A receipt also reduces the ship's remaining cargo. A purchase, a subsequent
+depot hand-in and a later market sale are three different journal events. None gives a numerical influence change.
+
+For a market sale the action details distinguish stolen cargo, local prohibition and the sale channel. A criminal
+faction can accept stolen goods on the open market. When the evidence identifies the owner and channel, the details
+explain the expected direction of the BGS effect. A supplying criminal faction is named only for a traceable lot.
+
+The Copperhead uses a medium pad. The Scanner Scrambler and FSD Destabiliser Mine Launcher are distinct from the
+Copperhead-exclusive Manifest Scan Neutraliser and Emissions Sink Stabiliser. Loadouts keep earlier Kill Warrant
+Scanners in history. The loadout recognises the mine launcher as a weapon. Travel estimates still use the ship's reported mass and range.
+The [EDSY equipment catalogue](https://github.com/taleden/EDSY/blob/2e7608446bafd5bee5b96e1cb64f8d2feb91a3a1/eddb.js) records the technical module names.
+
+See [Frontier's Law & Disorder release notes](https://steamcommunity.com/games/elitedangerous/announcements/detail/676265139769446349).
 
 ## Nine activities priced in merits per hour
 

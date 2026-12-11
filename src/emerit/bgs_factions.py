@@ -8,18 +8,19 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
-from emerit import bgs_missions, bgs_recap
+from emerit import bgs_missions, bgs_recap, market_law, terms
 from emerit.bgs import faction_key as canonical_key
 from emerit.i18n import N_, Lang
 from emerit.powerplay import parse_timestamp
 
-KINDS = ("mission", "failed", "bounties", "trade", "exploration", "organic", "power_kills", "faction_kills")
+CREDIT_KINDS = ("bounties", "purchase", "trade", "exploration", "organic")
+KINDS = ("mission", "failed", "bounties", "purchase", "trade", "exploration", "organic", "power_kills", "faction_kills")
 COLUMNS = (N_("Faction"), N_("Système"), N_("Missions et crans"), N_("Crédits relevés"), N_("Autres actions"))
 COLUMN_HELP = (
     N_("Faction nommée par les faits relevés ; ce choix ne change pas la faction suivie."),
     N_("Lieu reçu de l'action ou de son effet ; une localisation incomplète reste distincte."),
     N_("Remises distinctes et crans relevés, sans mesure de ton effet sur l'influence."),
-    N_("Montants relevés par catégorie ; seuls les bénéfices commerciaux positifs sont retenus."),
+    N_("Crédits dépensés en achats, bénéfices de vente positifs et autres remises, par catégorie."),
     N_("Échecs ou abandons et meurtres dans la juridiction ; la victime n'est pas attribuée à cette faction."),
 )
 DETAIL_COLUMNS = (N_("Date relevée"), N_("Action"), N_("Factions"), N_("Systèmes"), N_("Relevés et réserves"))
@@ -43,6 +44,7 @@ LABELS = {
     "mission": N_("Mission terminée"),
     "failed": N_("Mission échouée ou abandonnée"),
     "bounties": N_("Primes et obligations remises"),
+    "purchase": N_("Achats à la station"),
     "trade": N_("Bénéfice commercial positif"),
     "exploration": N_("Données d'exploration vendues"),
     "organic": N_("Données biologiques vendues"),
@@ -142,7 +144,7 @@ def validate(snapshot: Mapping[str, Any]) -> None:
     if not isinstance(snapshot["report_lang"], Lang) or not isinstance(snapshot["signature"], str):
         raise ValueError("Invalid BGS message context")
     facts = snapshot["facts"]
-    if not isinstance(facts, Mapping) or set(facts) != {
+    if not isinstance(facts, Mapping) or (set(facts) - {"deliveries"}) != {
         "schema_version",
         "period",
         "start",
@@ -152,6 +154,20 @@ def validate(snapshot: Mapping[str, Any]) -> None:
         "coverage",
     }:
         raise ValueError("Invalid BGS facts")
+    deliveries = facts.get("deliveries", [])
+    if not isinstance(deliveries, list):
+        raise ValueError("Invalid construction deliveries")
+    for depot in deliveries:
+        if (
+            not isinstance(depot, Mapping)
+            or set(depot) != {"address", "system", "market", "station", "cargo"}
+            or any(depot[k] is not None and not _int(depot[k], 1) for k in ("address", "market"))
+            or any(not _text(depot[k]) for k in ("station", "system"))
+            or not isinstance(depot["cargo"], Mapping)
+            or not depot["cargo"]
+            or any(not isinstance(k, str) or not k.strip() or not _int(v, 1) for k, v in depot["cargo"].items())
+        ):
+            raise ValueError("Invalid construction delivery")
     from emerit.contribution import PERIODS
 
     if (
@@ -175,12 +191,30 @@ def validate(snapshot: Mapping[str, Any]) -> None:
     for event in events:
         if (
             not isinstance(event, Mapping)
-            or set(event) != EVENT_FIELDS
+            or set(event) not in (EVENT_FIELDS, EVENT_FIELDS | {"market"}, EVENT_FIELDS | {"port"})
             or not _int(event["key"], 1)
             or event["key"] in keys
             or event["kind"] not in KINDS
         ):
             raise ValueError("Invalid BGS event")
+        if "port" in event and (
+            event["kind"] != "purchase" or not isinstance(event["port"], str) or not event["port"].strip()
+        ):
+            raise ValueError("Invalid purchase port")
+        if "market" in event:
+            market = event["market"]
+            if (
+                event["kind"] != "trade"
+                or not isinstance(market, Mapping)
+                or set(market) - {*market_law.FLAGS, "effect", "supplier"}
+                or any(type(market[k]) is not bool for k in market_law.FLAGS if k in market)
+                or ("effect" in market and market["effect"] not in market_law.EFFECTS)
+                or (
+                    "supplier" in market
+                    and (not isinstance(market["supplier"], str) or market.get("effect") != "lawful_black")
+                )
+            ):
+                raise ValueError("Invalid sale evidence")
         keys.add(event["key"])
         if not _text(event["giver"]) or not _reasons(event["reasons"]):
             raise ValueError("Invalid BGS event fields")
@@ -268,6 +302,10 @@ def subset_systems(snapshot: Mapping[str, Any], addresses: frozenset[int]) -> di
         {"key": key, "name": min(values, key=lambda value: (value.casefold(), value))} for key, values in names.items()
     ]
     factions.sort(key=lambda faction: (faction["name"].casefold(), faction["name"], faction["key"]))
+    if "deliveries" in result["facts"]:
+        result["facts"]["deliveries"] = [
+            depot for depot in result["facts"]["deliveries"] if depot["address"] in addresses
+        ]
     result["facts"].update(events=events, factions=factions, coverage=coverage(events))
     validate(result)
     return result
@@ -403,18 +441,37 @@ def _summaries(selected: list[tuple[Mapping[str, Any], list[Mapping[str, Any]]]]
             continue
         amount = sum(a["amount"] for a in entries if a["quantity_state"] == "known")
         missing = sum(a["quantity_state"] == "unknown" for a in entries)
-        value = (
-            _credits(amount, lang) if kind in ("bounties", "trade", "exploration", "organic") else _number(amount, lang)
-        )
+        value = _credits(amount, lang) if kind in CREDIT_KINDS else _number(amount, lang)
+        if kind == "purchase" and missing == len(entries):
+            value = lang.tr(UNKNOWN)
         text = lang.tr(N_("{0} : {1}")).format(lang.tr(LABELS[kind]), value)
         if missing:
             text += " · " + lang.tr(N_("Montants inconnus : {0}")).format(_number(missing, lang))
-        (credits if kind in ("bounties", "trade", "exploration", "organic") else others).append(text)
+        (credits if kind in CREDIT_KINDS else others).append(text)
     return ["\n".join(missions) if count else "", "\n".join(credits), "\n".join(others)]
+
+
+DELIVERY_LABEL = N_("Livraisons aux chantiers")
+
+
+def delivery_lines(depots: list[dict[str, Any]], lang: Lang) -> list[tuple[str, str]]:
+    result = []
+    for depot in depots:
+        station = depot["station"] or (
+            lang.tr(N_("Chantier {0}")).format(depot["market"]) if depot["market"] else lang.tr(N_("Chantier inconnu"))
+        )
+        place = " · ".join(filter(None, (depot["system"], station)))
+        quantities = ", ".join(
+            f"{terms.term('commodity', key, lang.code)} · {lang.num(n)} t" for key, n in depot["cargo"].items()
+        )
+        result.append((place, quantities))
+    return sorted(result)
 
 
 def summary_lines(snapshot: Mapping[str, Any], *, lang: Lang, faction_key: str | None = None) -> list[str]:
     selected = _select(snapshot, faction_key)
+    if not selected and snapshot["facts"].get("deliveries") and not snapshot["facts"]["events"]:
+        return ["", "", ""]
     if not selected and snapshot["facts"]["events"]:
         return [lang.tr(EMPTY_ATTRIBUTABLE), "", ""]
     return _summaries(selected, lang)
@@ -453,7 +510,7 @@ def rows(snapshot: Mapping[str, Any], *, lang: Lang, faction_key: str | None = N
             names[key].casefold(),
             name.casefold(),
             (mission_count, *amounts("mission")),
-            tuple(x for kind in ("bounties", "trade", "exploration", "organic") for x in amounts(kind)),
+            tuple(x for kind in CREDIT_KINDS for x in amounts(kind)),
             tuple(x for kind in ("failed", "power_kills", "faction_kills") for x in amounts(kind)),
         ]
         result.append(
@@ -499,12 +556,15 @@ def detail_rows(
                     + " · "
                     + lang.tr(N_("Crans relevés : {0}")).format(value)
                 )
-            elif event["kind"] in ("bounties", "trade", "exploration", "organic") and a["amount"] is not None:
+            elif event["kind"] in CREDIT_KINDS and a["amount"] is not None:
                 value = _credits(a["amount"], lang)
             details.append((a["faction_name"] or lang.tr(UNKNOWN)) + " · " + _place(a, lang) + " · " + value)
             details.extend(lang.tr(REASONS[r]) for r in a["reasons"])
         if event["giver"]:
             details.append(lang.tr(bgs_missions.REPORT_GIVER).format(event["giver"]))
+        if "port" in event:
+            details.append(event["port"])
+        details.extend(market_law.description(event.get("market", {}), lang))
         details.extend(lang.tr(REASONS[r]) for r in event["reasons"])
         moment = parse_timestamp(event["at"]).astimezone() if event["at"] else None
         texts = [
@@ -594,6 +654,21 @@ def report(
     ]
     groups = [(lang.tr(N_("Faction et système ({0})")).format(_number(len(records), lang)), fields)]
     if faction_key is None:
+        deliveries = delivery_lines(facts.get("deliveries", []), lang)
+        if deliveries:
+            groups.append(
+                (
+                    lang.tr(DELIVERY_LABEL),
+                    [
+                        {
+                            "name": share._clip(place, share.LIMITS["name"]),
+                            "value": share._clip(quantities, share.LIMITS["value"]),
+                            "inline": False,
+                        }
+                        for place, quantities in deliveries
+                    ],
+                )
+            )
         unassigned = detail_rows(snapshot, lang=lang, unattributed=True)
         details = [
             {

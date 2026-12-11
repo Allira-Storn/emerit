@@ -133,7 +133,14 @@ def test_the_seed_is_built_from_the_dump_without_personal_tables(settings: Setti
     path.write_bytes(raw)
     conn = db.connect_readonly(path)
     assert sorted(r[0] for r in conn.execute("SELECT name FROM systems")) == ["Edge", "Near"]
-    for table in ("journal_events", "source_requests", "candidates", "job_runs", "pp_cycle_revisions"):
+    for table in (
+        "journal_events",
+        "source_requests",
+        "candidates",
+        "job_runs",
+        "pp_cycle_revisions",
+        "ranking_input_changes",
+    ):
         assert conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
     assert int(conn.execute("PRAGMA user_version").fetchone()[0]) == SCHEMA_VERSION
     conn.close()

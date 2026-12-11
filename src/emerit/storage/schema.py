@@ -25,7 +25,7 @@ from emerit.catalog import (
     is_stronghold_carrier_name,
 )
 
-SCHEMA_VERSION = 78
+SCHEMA_VERSION = 80
 FACTION_LOOKUP_VERSION = 64
 CANDIDATE_SORT_INDEX_VERSION = 54
 SHIP_SORT_INDEX_VERSION = 56
@@ -2344,6 +2344,27 @@ def migrate_v78(conn: sqlite3.Connection) -> None:
         conn.execute("PRAGMA user_version=78")
 
 
+def migrate_v79(conn: sqlite3.Connection) -> None:
+    """Date security and service observations independently of other system and port fields."""
+    from emerit.storage.db import write_transaction
+
+    with write_transaction(conn):
+        for table, field in (("systems", "security_at"), ("systems", "government_at"), ("stations", "services_at")):
+            if field not in {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {field} TEXT")
+        conn.execute("PRAGMA user_version=79")
+
+
+def migrate_v80(conn: sqlite3.Connection) -> None:
+    """Track local market changes and changes to shared ranking inputs."""
+    from emerit.storage import ranking_revisions
+    from emerit.storage.db import write_transaction
+
+    with write_transaction(conn):
+        ranking_revisions.install(conn)
+        conn.execute("PRAGMA user_version=80")
+
+
 Migration = str | Callable[[sqlite3.Connection], None]
 
 MIGRATIONS: dict[int, Migration] = {
@@ -2425,6 +2446,8 @@ MIGRATIONS: dict[int, Migration] = {
     76: DDL_V76,
     77: migrate_v77,
     78: migrate_v78,
+    79: migrate_v79,
+    80: migrate_v80,
 }
 
 STATS_COLUMNS: tuple[str, ...] = (

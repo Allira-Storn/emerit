@@ -266,8 +266,12 @@ def travel_signature(payload: Mapping[str, Any]) -> str | None:
     relevant = []
     for module in modules:
         item = module.get("Item") if isinstance(module, Mapping) else None
-        if isinstance(item, str) and any(
-            part in item.lower() for part in ("hyperdrive", "fsd", "fueltank", "fuelscoop", "engine", "cargorack")
+        if (
+            isinstance(item, str)
+            and not item.casefold().startswith("hpt_")
+            and any(
+                part in item.lower() for part in ("hyperdrive", "fsd", "fueltank", "fuelscoop", "engine", "cargorack")
+            )
         ):
             relevant.append(
                 {

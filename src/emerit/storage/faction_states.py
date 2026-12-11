@@ -199,8 +199,18 @@ class SystemReadings:
             ]
         return self.spans[key]
 
-    def quoted_under(self, market: int, faction: str, wanted: States, at: str, until: str, as_of: str) -> bool:
-        """A direct quote witnessed under the same full regime on an earlier occasion."""
+    def quoted_under(
+        self,
+        market: int,
+        faction: str,
+        wanted: States,
+        at: str,
+        until: str,
+        as_of: str,
+        *,
+        on_expiry: Callable[[str], None] | None = None,
+    ) -> bool:
+        """A witnessed direct quote and, on request, when recorded evidence will disqualify it."""
         proof = StateReading(wanted, True)
         intervals = set()
         for first, last, reading in self._spans(faction, at, at):
@@ -228,14 +238,16 @@ class SystemReadings:
                 ).fetchone()
                 is not None
             )
-        if (
-            self.has_transfers
-            and self.conn.execute(
-                "SELECT 1 FROM station_owner_changes WHERE market_id=? AND observed_at BETWEEN ? AND ? LIMIT 1",
-                (market, at, as_of),
+        transfer = None
+        if self.has_transfers:
+            row = self.conn.execute(
+                "SELECT observed_at FROM station_owner_changes WHERE market_id=? AND observed_at>=?"
+                " ORDER BY observed_at LIMIT 1",
+                (market, at),
             ).fetchone()
-        ):
-            return False
+            transfer = row[0] if row else None
+            if transfer is not None and transfer <= as_of:
+                return False
         if self.local is None:
             self.local = _local_market_history(self.conn, self.address)
         owners = self.local.owners.get(market, ())
@@ -247,6 +259,7 @@ class SystemReadings:
         claims.extend(
             (stamp, reading) for stamp, port, reading in self.local.states.get(faction, ()) if port in (0, market)
         )
+        latest_proof_start = None
         for first, last in intervals:
             if any(first <= stamp <= as_of and faction not in names for stamp, names in self.local.rosters):
                 continue
@@ -255,8 +268,23 @@ class SystemReadings:
                 reading for start, end, reading in self._spans(faction, first, last) if end <= until or first <= start
             )
             if StateReading.merged((proof, *evidence)) == proof:
-                return True
-        return False
+                if on_expiry is None:
+                    return True
+                # All matching intervals must lose their proof before the result changes.
+                # A roster omission after the latest start breaks every surviving interval.
+                latest_proof_start = max(first, latest_proof_start or first)
+        if latest_proof_start is None:
+            return False
+        breaks = [transfer] if transfer is not None else []
+        breaks.extend(stamp for stamp, name in owners if stamp >= prior and stamp > as_of and name != faction)
+        breaks.extend(
+            stamp
+            for stamp, names in self.local.rosters
+            if stamp >= latest_proof_start and stamp > as_of and faction not in names
+        )
+        if breaks:
+            on_expiry(min(breaks))
+        return True
 
 
 @dataclass(slots=True)

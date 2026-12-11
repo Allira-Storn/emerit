@@ -23,7 +23,13 @@ from typing import Any
 from emerit import combat, fleet, observed_activity, profile, trials
 from emerit.catalog import commodity_symbol
 from emerit.config import Settings
-from emerit.journal.cargo import LIMPETS, CargoSnapshot, parse_cargo_snapshot, read_cargo_snapshot
+from emerit.journal.cargo import (
+    LIMPETS,
+    CargoSnapshot,
+    construction_delivery,
+    parse_cargo_snapshot,
+    read_cargo_snapshot,
+)
 from emerit.powerplay import iso_utc, parse_timestamp
 from emerit.records import EventRow
 from emerit.rules import GameRules
@@ -275,7 +281,9 @@ class LiveTracker:
             session = self._deriver.session
             if session is not None and session.last_mining_dt == at:
                 admission = "session"
-        elif row.event == "MarketBuy":
+        elif row.event == "MarketBuy" or (
+            row.event == "ColonisationContribution" and cargo_admitted and construction_delivery(data)
+        ):
             admission = "cargo"
         if admission is None or (row.event == "ShipTargeted" and oa.integer(data.get("ScanStage")) != 3):
             return
@@ -288,6 +296,10 @@ class LiveTracker:
         quantity = oa.integer(data.get("Count"))
         if row.event == "MiningRefined":
             quantity = 1 if commodity else None
+        if row.event == "ColonisationContribution":
+            delivered = construction_delivery(data)
+            quantity = sum(delivered.values())
+            commodity = next(iter(delivered)) if len(delivered) == 1 else None
         credits = None
         if row.event == "MarketBuy":
             credits = oa.number(data.get("TotalCost"))
@@ -358,6 +370,7 @@ class LiveTracker:
                 transfers = data.get("Transfers")
                 movement = (
                     event in ("MarketSell", "MarketBuy")
+                    or (event == "ColonisationContribution" and bool(construction_delivery(data)))
                     or (event in ("MiningRefined", "CollectCargo", "EjectCargo", "LaunchDrone") and sortie is None)
                     or (event == "CargoTransfer" and isinstance(transfers, list) and bool(transfers))
                     or (event == "DockSRV" and sortie is not None and sortie.count != 0)
@@ -401,6 +414,10 @@ class LiveTracker:
                         continue
                     self._cargo_delta(item.get("Type"), count if item["Direction"] == "toship" else -count)
                     admitted = True
+        elif event == "ColonisationContribution":
+            for symbol, count in construction_delivery(data).items():
+                self._cargo_delta(symbol, -count)
+                admitted = True
         elif event in ("MarketSell", "MarketBuy"):
             count = self._cargo_tons(data.get("Count"))
             if count is not None:
@@ -498,7 +515,8 @@ class LiveTracker:
         placeholders = ", ".join("?" for _ in names)
         rows = conn.execute(
             "SELECT event_id, timestamp, event, system_address, star_system, market_id, body_id, payload"
-            f" FROM journal_events WHERE event IN ({placeholders}) ORDER BY timestamp DESC, event_id DESC LIMIT ?",
+            f" FROM journal_events WHERE event IN ({placeholders}) ORDER BY timestamp DESC,"
+            " file_id DESC, line_no DESC, event_id DESC LIMIT ?",
             [*names, limit],
         ).fetchall()
         bounded = len(rows) >= limit

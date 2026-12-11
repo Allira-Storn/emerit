@@ -93,6 +93,11 @@ class BgsFactionWorkView(QWidget):
         layout.addWidget(self.limits)
         self.coverage = self._label(muted=True)
         layout.addWidget(self.coverage)
+        self.deliveries = QTextBrowser()
+        self.deliveries.setAccessibleName(tr("Livraisons aux chantiers"))
+        self.deliveries.setMaximumHeight(110)
+        self.deliveries.hide()
+        layout.addWidget(self.deliveries)
         self.status = self._label(muted=True)
         layout.addWidget(self.status)
 
@@ -196,6 +201,8 @@ class BgsFactionWorkView(QWidget):
         self.report_scope.clear()
         self.scope_count.clear()
         self.coverage.clear()
+        self.deliveries.clear()
+        self.deliveries.hide()
         self.status.clear()
         for label in self.summary:
             label.clear()
@@ -307,6 +314,17 @@ class BgsFactionWorkView(QWidget):
         ):
             label.setText(text)
             label.setVisible(bool(text))
+        deliveries = (
+            bgs_factions.delivery_lines(snapshot["facts"].get("deliveries", []), ui)
+            if self.selected_faction is None
+            else []
+        )
+        self.deliveries.setPlainText(
+            "\n".join([ui.tr(bgs_factions.DELIVERY_LABEL), *(f"{place} · {cargo}" for place, cargo in deliveries)])
+            if deliveries
+            else ""
+        )
+        self.deliveries.setVisible(bool(deliveries))
         overview = bgs_factions.overview(snapshot, lang=ui)
         self.coverage.setText("\n".join(overview[2:]))
         self.coverage.setVisible(bool(self.coverage.text()))

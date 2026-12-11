@@ -2399,6 +2399,25 @@ def _others_text(
     return (" ; " if lang is None else lang.tr(" ; ")).join(shown)
 
 
+def _cleaner_service(station: Mapping[str, Any], lang: Lang | None, code: str | None) -> str | None:
+    services = station.get("services")
+    if isinstance(services, str):
+        try:
+            services = json.loads(services)
+        except ValueError:
+            return None
+    if not isinstance(services, (list, tuple)) or not any(
+        terms.canonical("station_service", service) == "UnderworldContact" for service in services
+    ):
+        return None
+    label = marked_term("station_service", "UnderworldContact", code)
+    translate = lang.tr if lang else i18n.lang("fr").tr
+    date = station.get("services_at")
+    if date:
+        return translate(N_("{0} (relevé du {1})")).format(label, fmt_day(date))
+    return translate(N_("{0} (date inconnue)")).format(label)
+
+
 def _station_text(
     station: dict[str, Any], system_name: str = "", *, lang: Lang | None = None, terms_code: str | None = None
 ) -> str:
@@ -2425,6 +2444,8 @@ def _station_text(
             )
             who = f"{now_state['faction']} " if now_state.get("faction") else ""
             parts.append(lang.tr("{0}{1} ({2})").format(who, states, fmt_day(now_state["at"])))
+        if cleaner := _cleaner_service(station, lang, code):
+            parts.append(cleaner)
         if station.get("status"):
             parts.append(lang.tr("statut reçu : {0}").format(station["status"]))
         return lang.tr("{0} ({1})").format(station.get("station_name") or lang.tr("station inconnue"), ", ".join(parts))
@@ -2440,6 +2461,8 @@ def _station_text(
         states = marked_states(now_state["states"]) if now_state["states"] else marked_state(now_state["state"])
         who = f"{now_state['faction']} " if now_state.get("faction") else ""
         parts.append(f"{who}{states} ({fmt_day(now_state['at'])})")
+    if cleaner := _cleaner_service(station, None, None):
+        parts.append(cleaner)
     if station.get("status"):
         parts.append(f"état {station['status']}")
     return f"{station.get('station_name') or '?'} ({', '.join(parts)})"

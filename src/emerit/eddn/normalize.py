@@ -188,7 +188,12 @@ def normalize_eddn(
         if out_of_scope(message, settings) and "PowerplayState" not in message:
             return Outcome(schema, dropped="scope")
         ops = ops_from_journal_event(
-            message, source="eddn", gateway_at=gateway_at, settings=settings, enforce_scope=True
+            message,
+            source="eddn",
+            gateway_at=gateway_at,
+            settings=settings,
+            enforce_scope=True,
+            game_version=header.get("gameversion"),
         )
         return Outcome(schema, ops)
 

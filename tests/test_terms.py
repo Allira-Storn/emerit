@@ -44,6 +44,7 @@ RULES = load_rules()
 
 ALLEGIANCES = {"Empire", "Federation", "Alliance", "Independent", "PilotsFederation", "Thargoid", "Guardian"}
 GOVERNMENTS = {
+    "Criminal",
     "Anarchy",
     "Carrier",
     "Communism",
@@ -107,7 +108,17 @@ def test_every_key_known_to_the_code_has_a_term_in_each_client_or_says_it_is_mis
     assert set(terms.keys("government")) == GOVERNMENTS
     assert set(terms.keys("economy")) == ECONOMIES
     assert set(terms.keys("station_economy")) == {"Damaged", "Repair", "Rescue"}  # rangées à part des 13
-    assert set(terms.keys("security")) == {"low", "medium", "high", "anarchy"}
+    assert set(terms.keys("security")) == {
+        "low",
+        "medium",
+        "high",
+        "anarchy",
+        "uncontrolled",
+        "unversioned",
+        "criminal_low",
+        "criminal_medium",
+        "criminal_high",
+    }
     assert terms.keys("penalty_level") == PENALTY_LEVELS
     assert set(terms.keys("penalty_name")) == {"ssp", "bfp"}
     assert set(terms.keys("combat_rank")) == COMBAT_RANKS
@@ -130,7 +141,10 @@ def test_every_key_known_to_the_code_has_a_term_in_each_client_or_says_it_is_mis
                 assert (status == "missing") == (lang not in entry.words), (family, key, lang)
                 if status in terms.PROVEN:  # Evidence reviewed through 7 October, including the ground-location term.
                     assert entry.source, (family, key)
-                    assert date.fromisoformat(entry.read_on) <= date(2026, 10, 7), (family, key)
+                    assert date.fromisoformat(entry.read_on) <= date.fromisoformat(terms.lexicon().reference_date), (
+                        family,
+                        key,
+                    )
 
 
 def test_the_file_refuses_an_entry_without_status_or_an_ambiguous_spelling() -> None:
@@ -181,6 +195,7 @@ LOCALISED: list[tuple[str, str, str]] = [
     ("security", "$SYSTEM_SECURITY_medium;", "Haute sécurité"),
     ("security", "$SYSTEM_SECURITY_high;", "Très haute sécurité"),
     ("security", "$GAlAXY_MAP_INFO_state_anarchy;", "Anarchie"),
+    ("security", "uncontrolled", "Non contrôlé"),
     ("bgs_state", "$FactionState_None;", "Aucun"),
 ]
 

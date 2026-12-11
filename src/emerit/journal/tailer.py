@@ -48,6 +48,8 @@ REPLAY_ON_RESCAN = frozenset(
         repo.upsert_body,
         repo.upsert_body_mining_locations,
         repo.upsert_system,
+        repo.set_system_government,
+        repo.set_system_security,
         repo.mark_ring_scanned,
         repo.set_station_body,  # corps des bases au sol approchées (`ApproachSettlement`), retenu depuis le 18/09/2026
         # états de chaque faction d'un système (tes sauts) et faction qui tient une station (tes amarrages) : ce
@@ -149,6 +151,7 @@ class FileState:
     size: int = 0
     line_count: int = 0
     commander_scope: str | None = None
+    game_version: str | None = None
 
 
 @dataclass(slots=True)
@@ -224,6 +227,11 @@ class JournalTailer:
                 for name, scope in repo.load_journal_scopes(conn).items():
                     if name in self.files:
                         self.files[name].commander_scope = scope
+                for name, version in conn.execute(
+                    "SELECT file_name,game_version FROM journal_files WHERE game_version IS NOT NULL"
+                ):
+                    if name in self.files:
+                        self.files[name].game_version = version
                 self._dataset_id = fleet.dataset_id(repo.get_meta(conn, fleet.DATASET_KEY))
                 meta = repo.get_meta(conn, CONTEXT_META_KEY)
                 if meta:
@@ -377,21 +385,27 @@ class JournalTailer:
             cut = data.rfind(b"\n")
             if cut < 0:
                 continue
+            end = cut + 1
+            committed = self.files.get(path.name)
+            offset = committed.offset if committed is not None else None
+            repair_scope = offset is not None and 0 <= offset <= end and (offset == 0 or data[offset - 1] == 10)
+            boundary = offset if repair_scope else end
             replay_state = FileState()
-            rows, ops, _header, _markets, line_count, _latest = self._process(data[: cut + 1], replay_state, context)
+            rows, ops, _, _, line_count, _ = self._process(data[:boundary], replay_state, context)
+            scope_at_cursor = replay_state.commander_scope
+            if boundary < end:
+                # The live reader owns the durable cursor. Replay its uncommitted suffix
+                # with the same identity, game version, byte offsets and journal context.
+                replay_state.offset, replay_state.line_count = boundary, line_count
+                tail_rows, tail_ops, _, _, line_count, _ = self._process(data[boundary:end], replay_state, context)
+                rows.extend(tail_rows)
+                ops.extend(tail_ops)
             lines += line_count
             batch: list[tuple[Any, tuple[Any, ...]]] = []
             if rows:
                 batch.append((repo.insert_journal_rows, (path.name, rows)))
-            committed = self.files.get(path.name)
-            if (
-                committed is not None
-                and committed.offset <= cut + 1
-                and (committed.offset == 0 or data[committed.offset - 1] == 10)
-            ):
-                prefix_state = FileState()
-                self._process(data[: committed.offset], prefix_state, JournalContext())
-                batch.append((repo.restore_journal_scope, (path.name, committed.offset, prefix_state.commander_scope)))
+            if repair_scope:
+                batch.append((repo.restore_journal_scope, (path.name, offset, scope_at_cursor)))
             batch.extend(op for op in ops if op[0] in REPLAY_ON_RESCAN)
             if batch:
                 callback = self._committed_callback(rows)
@@ -510,7 +524,7 @@ class JournalTailer:
                     break
         if not chunk and not truncated:
             return 0
-        processed = FileState(state.offset, state.size, state.line_count, state.commander_scope)
+        processed = replace(state)
         rows, ops, header, market_events, line_count, latest = self._process(chunk, processed)
         ops.extend(self._ground_ops(rows))
         new_offset = state.offset + len(chunk)
@@ -524,7 +538,13 @@ class JournalTailer:
         batch.append((_check_import_cursor, (self._cursor_marker,)))
         batch.append((repo.set_meta, (CONTEXT_META_KEY, self.context.to_meta())))
         pending = PendingFile(
-            FileState(offset=new_offset, size=size, line_count=line_count, commander_scope=processed.commander_scope),
+            FileState(
+                offset=new_offset,
+                size=size,
+                line_count=line_count,
+                commander_scope=processed.commander_scope,
+                game_version=processed.game_version,
+            ),
             [replace(row) for row in rows],
             tuple(batch),
             line_count - state.line_count,
@@ -786,6 +806,7 @@ class JournalTailer:
             event = ev.get("event")
             state.commander_scope = fleet.identity_cursor(self._dataset_id, state.commander_scope, ev)
             if event == "Fileheader":
+                state.game_version = ev.get("gameversion")
                 header = {
                     "gameversion": ev.get("gameversion"),
                     "build": ev.get("build"),
@@ -802,7 +823,12 @@ class JournalTailer:
             rows.append(row)
             ops.extend(
                 ops_from_journal_event(
-                    ev, source="journal", gateway_at=None, settings=self.settings, enforce_scope=False
+                    ev,
+                    source="journal",
+                    gateway_at=None,
+                    settings=self.settings,
+                    enforce_scope=False,
+                    game_version=state.game_version,
                 )
             )
             market_id = ev.get("MarketID")

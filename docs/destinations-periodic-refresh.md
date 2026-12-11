@@ -36,6 +36,12 @@ On a new database, opening Destinations before its first ranking shows the defau
 or a column selection. A filter chosen by the player can still be saved before the first result. Receiving a normal
 ranking page preserves the existing first-use column selection and filter migration.
 
+While the first global calculation is running, a visible Destinations screen can show systems within 25 ly of
+the departure. This requires known departure coordinates and a confirmed absence of a saved ranking. The preview
+uses the local ranking calculation with the player's ship configurations and filters. The global ranking replaces
+it automatically when published. Choosing a local ranking or returning to the global view takes precedence for
+the rest of the session. A hidden or minimized screen reads the new table when the player returns.
+
 ## Ranking after restart
 
 Each new session recalculates the global ranking. A compatible saved ranking can be viewed with its date during

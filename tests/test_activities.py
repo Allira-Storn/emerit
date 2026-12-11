@@ -46,7 +46,7 @@ def test_the_catalogue_holds_every_activity_with_its_targets() -> None:
         assert set(activity.needs) <= NEEDS, key
         assert set(activity.undermining_against) <= POWERS, key
         assert activity.unit in {"credits", "tonne", "item", "scan", "kill", "mission", "hack"}, key
-        assert activity.legality in {"legal", "illegal", "reinforcement_only", "if_not_caught"}, key
+        assert activity.legality in {"legal", "illegal", "reinforcement_only", "if_not_caught", "power_war"}, key
 
 
 def test_the_ethos_and_vulnerability_tables_name_real_activities_and_powers() -> None:
@@ -241,7 +241,8 @@ def test_combat_and_holoscreen_rules_localize_measurements_without_changing_clie
         assert ("no RES recorded" if ui == "en" else "sans RES relevé") in bounties
         kills = section_text("power_kills")
         assert "Sample System" in kills and language.significant(72.5) in kills
-        assert terms.term("effect", "reinforcement", client) in kills and "Lawless" in kills
+        assert terms.term("effect", "reinforcement", client) in kills
+        assert ("isolated merit award" if ui == "en" else "gain de mérites isolé") in kills
         assert terms.term("effect", "undermining") in kills
         assert ("3 kills" if ui == "en" else "3 destructions") in kills
         assert ("What earns merits" if ui == "en" else "Ce qui paie") in section_text("commit_crimes")

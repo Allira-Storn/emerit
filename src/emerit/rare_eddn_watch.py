@@ -242,6 +242,8 @@ _SYSTEM_OPERATIONS = {
     repo.upsert_system: (6, 7),
     repo.set_system_faction: (6, 7, 8),
     repo.set_system_details: (6,),
+    repo.set_system_security: (3,),
+    repo.set_system_government: (3,),
     repo.set_system_factions: (4, 5, 6),
     repo.record_faction_history: (6, 7),
 }

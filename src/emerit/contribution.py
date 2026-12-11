@@ -39,9 +39,11 @@ from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from typing import Any
 
-from emerit import focus, influence, pledge, terms, tracking
+from emerit import focus, influence, justice, market_law, pledge, terms, tracking
 from emerit.bgs import faction_key, same_faction
+from emerit.catalog import PLAYER_CARRIER_STATION_TYPES
 from emerit.i18n import N_, Lang
+from emerit.journal.cargo import construction_delivery
 from emerit.powerplay import (
     can_acquire,
     canonical_power,
@@ -237,6 +239,8 @@ class _Context:
     faction: str | None = None  # la faction qui contrôle le système (l'avantage de faction de l'escadron y vaut)
     station_faction: str | None = None
     station_fact: str | None = None  # independently proved owner for the enriched recap only
+    station_market_id: int | None = None
+    station_government: str | None = None
     operation: bool = False
     pledged_power: str = ""
     # les puissances présentes (`present_powers`), None si l'arrivée ne les dit pas
@@ -279,6 +283,8 @@ class _Context:
             and (ev.get("event") != "Location" or ev.get("Docked") is True)
         )
         self.station_fact = self.station_faction if compatible else None
+        self.station_market_id = ev.get("MarketID") if compatible and type(ev.get("MarketID")) is int else None
+        self.station_government = ev.get("StationGovernment") if compatible else None
 
 
 def _pilot(ev: Mapping[str, Any], *keys: str) -> str | None:
@@ -395,35 +401,49 @@ def _gain_kind(
     return _kind(ctx, power, rules, _handin_kind(rules, handin, moment, gained))
 
 
-def _seed_context(conn: sqlite3.Connection, begin: str, admitted: dict[int, int]) -> _Context:
+def _personal_scope(conn: sqlite3.Connection) -> tuple[str, tuple]:
+    """Legacy databases can use anonymous records only while no other owner is known."""
+    owner = repo.active_journal_scope(conn)
+    if (
+        owner is None
+        and conn.execute("SELECT 1 FROM journal_events WHERE commander_scope IS NOT NULL LIMIT 1").fetchone()
+    ):
+        return " AND 0", ()
+    return " AND commander_scope IS ?", (owner,)
+
+
+def _seed_context(
+    conn: sqlite3.Connection, begin: str, admitted: dict[int, int], scope: tuple[str, tuple] = ("", ())
+) -> _Context:
     """L'état au début d'une période : dernier saut ou arrivée, dernier amarrage, dernier changement de mode."""
     ctx = _Context(pledged_power=pledge.before(conn, begin, admitted) or "")
+    owner_sql, owners = scope
     seed = conn.execute(
         "SELECT event, payload, timestamp, event_id FROM journal_events WHERE timestamp < ? AND event IN (?, ?, ?)"
-        " ORDER BY timestamp DESC, event_id DESC LIMIT 1",
-        (begin, *CONTEXT_EVENTS),
+        f"{owner_sql} ORDER BY timestamp DESC, event_id DESC LIMIT 1",
+        (begin, *CONTEXT_EVENTS, *owners),
     ).fetchone()
     if seed is not None:
         ctx.arrive({**_payload(seed), "event": seed["event"]})
         docking = conn.execute(
             "SELECT event, payload, timestamp, event_id FROM journal_events WHERE timestamp < ?"
             " AND event IN ('Docked', 'Undocked')"
-            " ORDER BY timestamp DESC, event_id DESC LIMIT 1",
-            (begin,),
+            f"{owner_sql} ORDER BY timestamp DESC, event_id DESC LIMIT 1",
+            (begin, *owners),
         ).fetchone()
-        proof = ctx.station_fact
+        proof = ctx.station_fact, ctx.station_market_id, ctx.station_government
         if docking is not None:
             newer = (docking["timestamp"], docking["event_id"]) > (seed["timestamp"], seed["event_id"])
             if docking["event"] == "Docked":
                 ctx.dock(_payload(docking))  # legacy values deliberately retain their historical contract
                 if not newer:
-                    ctx.station_fact = proof
+                    ctx.station_fact, ctx.station_market_id, ctx.station_government = proof
             elif newer:
                 ctx.station_fact = None
     mode = conn.execute(
         "SELECT payload FROM journal_events WHERE timestamp < ? AND event = 'GameModeChange'"
-        " ORDER BY timestamp DESC, event_id DESC LIMIT 1",
-        (begin,),
+        f"{owner_sql} ORDER BY timestamp DESC, event_id DESC LIMIT 1",
+        (begin, *owners),
     ).fetchone()
     if mode is not None:
         ctx.operation = str(_payload(mode).get("GameMode") or "") == "Operation"
@@ -948,8 +968,8 @@ def _other_bgs(
             )
     elif event == "CommitCrime" and str(ev.get("CrimeType") or "") == "murder":
         kind = "power_kills" if _power_agent(pilots, ev) else "faction_kills"
-        owner = ev.get("Faction")
-        add(owner, 1, owner, lambda: 1, () if faction_key(owner) else ("unknown_jurisdiction",))
+        for owner in justice.faction_issuers(ev) or [None]:
+            add(owner, 1, owner, lambda: 1, () if faction_key(owner) else ("unknown_jurisdiction",))
     else:
         return None
     return {"kind": kind, "giver": giver, "assignments": items}
@@ -960,6 +980,78 @@ class _BgsFacts:
 
     def __init__(self) -> None:
         self.events: list[dict[str, Any]] = []
+        self.depots: dict[tuple[int | None, str | None, int | None, str | None], dict[str, int]] = {}
+
+    def purchased(self, row: sqlite3.Row, ev: Mapping[str, Any], dock: Mapping[str, Any], ctx: _Context) -> None:
+        market = ev.get("MarketID")
+        matched = type(market) is int and market > 0 and dock.get("MarketID") == market
+        if matched and isinstance(dock.get("StationType"), str) and dock["StationType"] in PLAYER_CARRIER_STATION_TYPES:
+            return
+        owner = ctx.station_fact if matched and ctx.station_market_id == market else None
+        station = dock.get("StationName") if matched else None
+        amount = _recorded_amount(ev.get("TotalCost"))
+        if "TotalCost" not in ev:
+            price, count = _recorded_amount(ev.get("BuyPrice")), _recorded_amount(ev.get("Count"))
+            if price is not None and count:
+                amount = price * count
+        address = dock.get("SystemAddress", ctx.address) if matched else ev.get("SystemAddress")
+        system = dock.get("StarSystem", ctx.name) if matched else ev.get("StarSystem")
+        assignment = _assignment(
+            0, owner, address, system, amount, reasons=() if owner else ("unknown_station_faction",)
+        )
+        self.add(
+            row["event_id"],
+            row["timestamp"],
+            {
+                "kind": "purchase",
+                "giver": None,
+                "assignments": [assignment],
+                **({"port": station} if isinstance(station, str) and station.strip() else {}),
+            },
+        )
+
+    def delivered(self, ev: dict[str, Any], dock: Mapping[str, Any]) -> None:
+        cargo = construction_delivery(ev)
+        if not cargo:
+            return
+        market = ev.get("MarketID")
+        market = market if type(market) is int and market > 0 else None
+        place = dock if market is not None and market == dock.get("MarketID") else {}
+        address = place.get("SystemAddress")
+        system, station = place.get("StarSystem"), place.get("StationName")
+        key = (
+            address if type(address) is int and address > 0 else None,
+            system if isinstance(system, str) and system.strip() else None,
+            market,
+            station if isinstance(station, str) and station.strip() else None,
+        )
+        totals = self.depots.setdefault(key, {})
+        for commodity, amount in cargo.items():
+            totals[commodity] = totals.get(commodity, 0) + amount
+
+    def depot_totals(self) -> list[dict[str, Any]]:
+        groups: dict[int | None, list] = {}
+        for (address, system, market, station), cargo in self.depots.items():
+            groups.setdefault(market, []).append((address, system, station, cargo))
+        records = []
+        for market, entries in groups.items():
+            addresses = {address for address, _, _, _ in entries if address is not None}
+            systems = {system for _, system, _, _ in entries if system is not None}
+            stations = {station for _, _, station, _ in entries if station is not None}
+            totals: dict[str, int] = {}
+            for _, _, _, cargo in entries:
+                for commodity, amount in cargo.items():
+                    totals[commodity] = totals.get(commodity, 0) + amount
+            records.append(
+                {
+                    "address": next(iter(addresses)) if len(addresses) == 1 and len(systems) <= 1 else None,
+                    "system": next(iter(systems)) if len(systems) == 1 and len(addresses) <= 1 else None,
+                    "market": market,
+                    "station": next(iter(stations)) if len(stations) == 1 else None,
+                    "cargo": dict(sorted(totals.items())),
+                }
+            )
+        return records
 
     def add(self, key: int, moment: str, found: Mapping[str, Any]) -> None:
         try:
@@ -976,6 +1068,7 @@ class _BgsFacts:
             {
                 "key": key,
                 "kind": found["kind"],
+                **{k: found[k] for k in ("market", "port") if k in found},
                 "at": at,
                 "giver": giver,
                 "assignments": assignments,
@@ -1068,6 +1161,7 @@ class _BgsFacts:
             "events": self.events,
             "factions": records,
             "coverage": bgs_factions.coverage(self.events),
+            **({"deliveries": self.depot_totals()} if self.depots else {}),
         }
 
 
@@ -1092,11 +1186,13 @@ def _summarize(
     squad_set = {int(address) for address in squad}
     begin, finish = iso_utc(start), iso_utc(end)
     real, parts = pledge.merit_lines(conn, begin, finish)
-    ctx = _seed_context(conn, begin, real)
+    owner_sql, owners = _personal_scope(conn) if bgs_facts is not None else ("", ())
+    ctx = _seed_context(conn, begin, real, (owner_sql, owners))
     givers: dict[int, str] = {}
     for row in conn.execute(
-        "SELECT payload FROM journal_events WHERE event = 'MissionAccepted' AND timestamp >= ? AND timestamp < ?",
-        (iso_utc(start - timedelta(days=MISSION_MEMORY_DAYS)), finish),
+        "SELECT payload FROM journal_events WHERE event = 'MissionAccepted' AND timestamp >= ? AND timestamp < ?"
+        f"{owner_sql}",
+        (iso_utc(start - timedelta(days=MISSION_MEMORY_DAYS)), finish, *owners),
     ):
         ev = _payload(row)
         if isinstance(ev.get("MissionID"), int) and isinstance(ev.get("Faction"), str):
@@ -1114,8 +1210,8 @@ def _summarize(
     for row in conn.execute(
         "SELECT payload FROM journal_events WHERE event = 'ShipTargeted' AND timestamp >= ? AND timestamp < ?"
         " AND timestamp >= COALESCE((SELECT MAX(timestamp) FROM journal_events WHERE timestamp < ?"
-        " AND event IN (?, ?, ?)), '') ORDER BY timestamp, event_id",
-        (iso_utc(start - SCAN_MEMORY), begin, begin, *CONTEXT_EVENTS),
+        f" AND event IN (?, ?, ?){owner_sql}), ''){owner_sql} ORDER BY timestamp, event_id",
+        (iso_utc(start - SCAN_MEMORY), begin, begin, *CONTEXT_EVENTS, *owners, *owners),
     ):
         _scanned(pilots, _payload(row))
 
@@ -1180,15 +1276,58 @@ def _summarize(
         if token.get("entry") is not None:
             token["entry"].update(kind=kind, squadron=squadron, focus=focus)
 
-    events = _sources(EVENTS)
+    events = _sources((*EVENTS, *market_law.RECEIPTS, "LoadGame", "Shutdown") if bgs_facts is not None else EVENTS)
+    source_lot = market_law.SourceLot()
+    lot_owner = None
+    dock, dock_scope = {}, None
+    if bgs_facts is not None:
+        prior = conn.execute(
+            "SELECT event,payload,commander_scope FROM journal_events WHERE timestamp<? "
+            "AND event IN ('Docked','Undocked','FSDJump','CarrierJump','Location','LoadGame','Shutdown') "
+            f"{owner_sql} ORDER BY timestamp DESC,file_id DESC,line_no DESC LIMIT 1",
+            (begin, *owners),
+        ).fetchone()
+        if prior is not None:
+            data = _payload(prior)
+            if prior["event"] == "Docked" or prior["event"] == "Location" and data.get("Docked") is True:
+                dock, dock_scope = data, prior["commander_scope"]
     marks = ", ".join("?" for _ in events)
     for row in conn.execute(
-        f"SELECT event_id, event, timestamp, payload FROM journal_events WHERE timestamp >= ? AND timestamp < ?"
-        f" AND event IN ({marks}) ORDER BY timestamp, event_id",
-        (begin, finish, *events),
+        "SELECT event_id, event, timestamp, payload, commander_scope FROM journal_events WHERE"
+        " timestamp >= ? AND timestamp < ?"
+        f" AND event IN ({marks}){owner_sql} ORDER BY timestamp, file_id, line_no, event_id",
+        (begin, finish, *events, *owners),
     ):
         event, moment = str(row["event"]), str(row["timestamp"])
         ev = _payload(row)
+        if bgs_facts is not None:
+            if event in (*CONTEXT_EVENTS, "Docked", "Undocked", "LoadGame", "Shutdown"):
+                dock = ev if event == "Docked" or event == "Location" and ev.get("Docked") is True else {}
+                dock_scope = row["commander_scope"]
+            elif event in ("MarketBuy", "ColonisationContribution"):
+                port_record = dock if row["commander_scope"] == dock_scope else {}
+                if event == "MarketBuy":
+                    bgs_facts.purchased(row, ev, port_record, ctx)
+                else:
+                    bgs_facts.delivered(ev, port_record)
+        trade_facts = None
+        if bgs_facts is not None and (event in market_law.RECEIPTS or event == "MarketSell"):
+            if row["commander_scope"] != lot_owner:
+                source_lot.forget()
+                lot_owner = row["commander_scope"]
+            market = ev.get("MarketID")
+            proved = (
+                ctx.station_fact
+                and type(market) is int
+                and market > 0
+                and market == ctx.station_market_id
+                and market == dock.get("MarketID")
+                and row["commander_scope"] == dock_scope
+            )
+            port = market_law.port_type(ctx.station_government, rules) if proved else None
+            origin = source_lot.observe(event, ev, ctx.station_fact if port == "criminal" and lot_owner else None)
+            if event == "MarketSell" and not rules.power_kills.legacy_reward(moment):
+                trade_facts = market_law.sale(ev, port, origin)
         if event in PLEDGE_EVENTS and (event != "PowerplayMerits" or real.get(int(row["event_id"]), 0) > 0):
             reported = pledge.affiliation(event, ev)
             if reported is not None:
@@ -1263,6 +1402,8 @@ def _summarize(
             else None
         )
         if other is not None and bgs_facts is not None:
+            if trade_facts:
+                other["market"] = trade_facts
             bgs_facts.add(int(row["event_id"]), moment, other)
         if not faction:
             continue

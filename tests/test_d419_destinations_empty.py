@@ -53,6 +53,34 @@ def test_first_ranking_is_distinct_only_when_its_absence_was_received(presence, 
 
 
 @pytest.mark.parametrize(
+    "job,read_error,expected",
+    [
+        ({"requested": "journals"}, False, "scheduled"),
+        ({"running": True}, False, "computing"),
+        ({"running": True}, True, "ranking_unavailable"),
+        ({"last_status": "erreur", "inputs_blocked": True}, False, "calculation_failed"),
+        ({"due_at": "future periodic run"}, False, "ranking_unavailable"),
+    ],
+)
+def test_unavailable_previous_ranking_describes_the_actual_replacement(job, read_error, expected):
+    view = present.destinations_empty(
+        run=None,
+        filtered=0,
+        total=0,
+        known_systems=None,
+        running=False,
+        jobs=True,
+        ranking_state="unavailable",
+        ranking_head_presence="present",
+        job_state={"available": True, **job},
+        read_error=read_error,
+    )
+    assert view["kind"] == expected
+    if expected in ("scheduled", "computing"):
+        assert "automatiquement" in view["lines"][0] and view["action"] is None
+
+
+@pytest.mark.parametrize(
     "error,running,job_status,notice",
     [
         ("synthetic error", False, None, "lecture impossible"),

@@ -220,6 +220,7 @@ VERIF_COLUMNS = 2  # les boutons de vérification des Destinations : C R / T E /
 # Décision 14 : l'écran d'ouverture peut changer une seule fois, dans les trente premières secondes, si tu n'as rien
 # touché ; ensuite Emerit ne change plus d'écran de lui-même
 OPENING_RECHECK_SECONDS = 30
+FIRST_RANKING_RADIUS_LY = 25
 OPENING_SETTLE_MS = 2000  # un lot de journaux arrivé : la réévaluation attend la fin de la rafale
 # « rien touché » : aucun appui de souris (barre de titre et bords de la fenêtre compris : la glisser vers un autre
 # écran, c'est cliquer), aucune touche, aucun tour de molette dans une fenêtre d'Emerit
@@ -474,6 +475,21 @@ def _table_read_reason(error: object) -> str:
         value = error.args[0]
         return value if type(value) is str and value in _HISTORICAL_READ_REASONS else "read_error"
     return error if type(error) is str and error in _HISTORICAL_READ_REASONS else "read_error"
+
+
+def _destination_progress(window: MainWindow, job: Mapping[str, Any]) -> str | None:
+    received = getattr(window, "_global_admission", None) or {}
+    return present.ranking_progress(
+        job,
+        jobs=window.engine.settings.jobs_enabled,
+        running=getattr(window, "_ranking_running", False),
+        first_ranking=received.get("head_presence") == "absent",
+    )
+
+
+def _global_read_failed(received: Mapping[str, Any] | None) -> bool:
+    """Distinguish a failed read from a readable ranking produced under earlier rules."""
+    return bool(received and received.get("read_failed") and not received.get("admission_only"))
 
 
 def _previous_context_page(payload: Mapping[str, Any]) -> bool:
@@ -1124,6 +1140,9 @@ class MainWindow(
         self._local_mode = False
         self._local_running = False
         self._local_stopping = False
+        self._nearby_preview = False
+        self._nearby_preview_attempt = None
+        self._nearby_preview_dismissed = False
         self._global_admission = None
         self._first_paint_token = 0
         self._first_paint_attempted = None
@@ -1942,8 +1961,14 @@ class MainWindow(
         j'affiche » : on distingue d'un coup d'œil ce qui se calcule de ce qui ne fait que s'afficher."""
         self.profile_bar = _RankingProfileBar()
         self.profile_bar.setObjectName("profileBar")
-        row = FlowLayout(self.profile_bar)
-        row.setContentsMargins(12, 4, 8, 4)
+        profile = QVBoxLayout(self.profile_bar)
+        profile.setContentsMargins(12, 4, 8, 4)
+        profile.setSpacing(4)
+        summary = QHBoxLayout()
+        profile.addLayout(summary)
+        row = FlowLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        profile.addLayout(row)
         title = QLabel(tr("Ce que j'évalue"))
         theme.set_font(title, "subtitle")
         title.setToolTip(tr(present.PROFILE_HELP))
@@ -1976,18 +2001,16 @@ class MainWindow(
         spacer = QWidget()  # la place qui reste sur la ligne : la fraîcheur et « Recalculer » vont à droite
         self.freshness = QLabel("")
         self.freshness.setTextFormat(Qt.TextFormat.PlainText)
-        self.freshness.setMinimumHeight(self.freshness.fontMetrics().lineSpacing() * 2 + 4)
         self._freshness_style = ""
         self._last_run: dict[str, Any] | None = None
         self._table_error: str | None = None
         self._ranking_running = False
         self.recompute_button = QPushButton(tr("Demander le recalcul global"))
         self.recompute_button.clicked.connect(self.recompute_destinations)
-        self._show_recompute()
-        row.addWidget(title)
-        row.addWidget(self.profile_warning)
-        row.addWidget(self.profile_summary)
-        row.addWidget(self.profile_button)
+        summary.addWidget(title)
+        summary.addWidget(self.profile_warning)
+        summary.addWidget(self.profile_summary, 1)
+        summary.addWidget(self.profile_button)
         self.mineral_search_button = QPushButton(tr(mineral_search_qt.view.TITLE))
         self.mineral_search_button.clicked.connect(self.open_mineral_search)
         row.addWidget(self.mineral_search_button)
@@ -2007,10 +2030,9 @@ class MainWindow(
         row.addWidget(spacer, 1)
         # la pastille et le bouton qui la corrige passent à la ligne d'un bloc, jamais « Recalculer » seul
         self.freshness_pair = _ranking_freshness_pair(self.freshness, self.recompute_button)
-        # Keep the same readable status area as ranking messages change; the
-        # pair may still wrap as a unit when the window becomes narrower.
+        # Reserve a stable width for the controls. Long messages can wrap to their actual height.
         self.freshness.setFixedWidth(self.freshness.fontMetrics().horizontalAdvance("M" * 26))
-        self.freshness.setMinimumHeight(self.freshness.fontMetrics().lineSpacing() * 4 + 8)
+        self.freshness.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         row.addWidget(self.freshness_pair)
         layout.addWidget(self.profile_bar)
         self.ranking_scope_help = QLabel(
@@ -2034,9 +2056,6 @@ class MainWindow(
         self.local_global_status.setTextFormat(Qt.TextFormat.PlainText)
         self.local_global_status.setWordWrap(True)
         self.local_global_status.setMinimumHeight(self.local_global_status.fontMetrics().lineSpacing())
-        policy = self.local_global_status.sizePolicy()
-        policy.setRetainSizeWhenHidden(True)
-        self.local_global_status.setSizePolicy(policy)
         layout.addWidget(self.local_global_status)
         self._profile_style = ""
         self._show_profile()
@@ -2054,10 +2073,38 @@ class MainWindow(
 
     def calculate_local_ranking(self) -> None:
         """Request a complete, separately owned ranking for the selected radius."""
+        self._start_local_ranking(self._current_filter().max_distance, preview=False)
+
+    def _maybe_start_nearby_preview(self) -> None:
+        received = self._global_admission or {}
+        if (
+            self._nearby_preview_dismissed
+            or self._local_scope is not None
+            or received.get("state") != "unavailable"
+            or received.get("head_presence") != "absent"
+            or _global_read_failed(received)
+            or received.get("previous_snapshot_at")
+            or not self._ranking_page_exposed()
+        ):
+            return
+        reference = self._local_reference_info or {}
+        job = self.engine.ranking_job_state()
+        if (
+            not reference.get("known")
+            or not reference.get("name")
+            or not job.get("running")
+            or not self.engine.ranking_origin_ready()
+        ):
+            return
+        attempt = (reference["name"], job.get("last_started_at"), self.engine._local_ranking.context_stamp())
+        if self._nearby_preview_attempt != attempt and self.engine.ranking_epoch_matches(received.get("epoch")):
+            self._nearby_preview_attempt = attempt
+            self._start_local_ranking(FIRST_RANKING_RADIUS_LY, preview=True)
+
+    def _start_local_ranking(self, radius: float | None, *, preview: bool) -> None:
         if self._local_stopping or self.quitting or self.engine.stop_event.is_set():
             return
         self._invalidate_first_paint()
-        radius = self._current_filter().max_distance
         reference = getattr(self, "_local_reference_info", None) or {}
         if radius is None:
             self.local_ranking_status.setText(tr("Choisis un rayon en AL pour calculer un classement local."))
@@ -2067,6 +2114,9 @@ class MainWindow(
             self.local_ranking_status.setText(tr("Choisis un point de départ dont les coordonnées sont connues."))
             self.local_ranking_status.setVisible(True)
             return
+        self._nearby_preview = preview
+        if not preview:
+            self._nearby_preview_dismissed = True
         owner = self.engine._local_ranking
         authority = self.engine._local_scope_authority
         revoked = False
@@ -2075,6 +2125,7 @@ class MainWindow(
             revoked = True
             scope = owner.observe(authority, receipt, reference["name"], float(radius))
         except Exception:  # noqa: BLE001 - do not expose technical or private details in the window
+            self._nearby_preview = False
             had_local = self._local_mode
             if revoked:
                 self._local_scope = None
@@ -2089,7 +2140,9 @@ class MainWindow(
                     self._hide_local_ranking()
                 self._schedule_local_cleanup()
                 self.refresh_candidates()
-            self.local_ranking_status.setText(tr("Le calcul local ne peut pas démarrer. Réessaie."))
+            self.local_ranking_status.setText(
+                tr("Affiché : classement global") if preview else tr("Le calcul local ne peut pas démarrer. Réessaie.")
+            )
             self.local_ranking_status.setVisible(True)
             self._show_local_global_status(self.engine.ranking_job_state())
             return
@@ -2108,7 +2161,11 @@ class MainWindow(
             self._hide_local_ranking()
             self.refresh_candidates()
         self.local_ranking_status.setText(
-            tr("Calcul local en cours pour {0} · {1} AL.").format(scope.center_name, present.amount_text(radius))
+            (
+                tr("Recherche dans un rayon de {1} AL autour de {0} pendant le premier calcul global…")
+                if preview
+                else tr("Calcul local en cours pour {0} · {1} AL.")
+            ).format(scope.center_name, present.amount_text(radius))
         )
         self.local_ranking_status.setVisible(True)
         self._show_local_global_status(self.engine.ranking_job_state())
@@ -2144,6 +2201,9 @@ class MainWindow(
             return
         self._local_running = False
         if request is None or not self.engine._local_ranking.is_request_current(request):
+            if self._nearby_preview:
+                self._return_to_global()
+                return
             if isinstance(choices, local_ranking_store.LocalResourceLimit):
                 message = tr(
                     "Le calcul local a dépassé une limite de ressources. Tu peux réessayer avec un rayon plus petit."
@@ -2158,12 +2218,21 @@ class MainWindow(
         self._set_global_return_available(True)
         self._table_quick = None
         self._repopulate_filters(choices)
-        self.refresh_candidates_table(force=True)
+        if self._nearby_preview and not self._ranking_page_exposed():
+            self._ranking_choices_due = True
+        else:
+            self.refresh_candidates_table(force=True)
 
     def show_global_ranking(self) -> None:
+        self._nearby_preview_dismissed = True
+        self._return_to_global()
+
+    def _return_to_global(self) -> None:
         if self._local_stopping or self.quitting or self.engine.stop_event.is_set():
             return
         self._invalidate_first_paint()
+        preview = self._nearby_preview
+        self._nearby_preview = False
         try:
             self.engine._local_ranking.issue_scope_receipt(self.engine._local_scope_authority)
         except ValueError:
@@ -2190,7 +2259,10 @@ class MainWindow(
         self.local_ranking_status.setText(tr("Affiché : classement global"))
         self._table_quick = None
         self._hide_local_ranking()
-        self.refresh_candidates()
+        if preview and not self._ranking_page_exposed():
+            self._ranking_choices_due = True
+        else:
+            self.refresh_candidates()
 
     def _schedule_local_cleanup(self) -> None:
         """Retire private files away from the user interface after leaving local mode."""
@@ -2202,6 +2274,13 @@ class MainWindow(
             return
         self._appliers["local_cleanup"] = lambda _result: None
         self.local_ranking_views.request("local_cleanup", cleanup)
+
+    def _leave_changed_local_ranking(self, message: str) -> None:
+        preview = self._nearby_preview
+        self._return_to_global()
+        if not preview:
+            self.local_ranking_status.setText(message)
+            self.local_ranking_status.setVisible(True)
 
     def _hide_local_ranking(self) -> None:
         """Never leave a revoked local result painted as if it remained admissible."""
@@ -2237,9 +2316,7 @@ class MainWindow(
         request = self._local_request
         if request is not None and self.engine._local_ranking.is_request_current(request):
             return True
-        self.show_global_ranking()
-        self.local_ranking_status.setText(tr("Le contexte a changé. Calcule à nouveau pour ce rayon."))
-        self.local_ranking_status.setVisible(True)
+        self._leave_changed_local_ranking(tr("Le contexte a changé. Calcule à nouveau pour ce rayon."))
         return False
 
     def _publish_rare_nearby(self, result: rare_nearby.Result) -> None:
@@ -2361,22 +2438,35 @@ class MainWindow(
         """Keep a received global result distinct from the currently displayed local one."""
         if not hasattr(self, "local_global_status"):
             return
-        visible = not self._local_stopping
+        received = self._global_admission
+        progress = _destination_progress(self, job_state)
+        showing_progress = (
+            progress
+            and not getattr(self, "_local_mode", False)
+            and received
+            and received["state"] == "unavailable"
+            and not _global_read_failed(received)
+            and not self._table_error
+            and job_state.get("last_status") != "erreur"
+            and not received.get("previous_snapshot_at")
+        )
+        visible = not self._local_stopping and not showing_progress
         self.local_global_status.setVisible(visible)
         if not visible:
             return
-        received = self._global_admission
         if received is None:
             text = tr("Classement global — état non encore reçu")
         elif received.get("state") == "historical":
             text = tr("Résultat précédent du {0} — réglages actuels non vérifiés.").format(
                 present._fmt_moment(received["snapshot_at"])
             )
+            if progress and not getattr(self, "_local_mode", False):
+                text += " " + tr(present.RANKING_AUTOMATIC_DETAIL)
             text += "\n" + present.historical_ranking_context(getattr(self, "_historical_context", None))
             text += "\n" + tr(
                 "Les notes gardent la langue du calcul d'origine. Ouvre une fiche pour une nouvelle évaluation."
             )
-        elif received["read_failed"]:
+        elif _global_read_failed(received):
             text = tr("Classement global — dernière lecture en échec")
         elif received["state"] == "unavailable":
             text = tr("Classement global — dernier état reçu : indisponible")
@@ -2395,8 +2485,12 @@ class MainWindow(
             text += " · " + tr("résultat précédent calculé le {0}").format(
                 present._fmt_moment(received["previous_snapshot_at"])
             )
-        if job_state.get("running"):
+        if job_state.get("running") and (
+            not received or received["state"] != "historical" or getattr(self, "_local_mode", False)
+        ):
             text += " · " + tr("calcul global en cours")
+        elif progress == "scheduled" and getattr(self, "_local_mode", False):
+            text += " · " + present.ranking_progress_title(progress)
         if job_state.get("last_status") == "erreur":
             text += " · " + tr("dernier calcul global en échec")
         self.local_global_status.setText(text)
@@ -2405,17 +2499,29 @@ class MainWindow(
         """La pastille de fraîcheur du classement (`present.ranking_freshness`), neutre ou en avertissement."""
         job_state = self.engine.ranking_job_state()
         self._show_local_global_status(job_state)
+        progress = _destination_progress(self, job_state)
+        if hasattr(self, "recompute_button"):
+            self._show_recompute(job_state)
+            # Paging may append a read error to the dated result. Reserve its space only while showing that table.
+            dated_table = getattr(self, "_ranking_display_state", None) in (
+                "current",
+                "dated",
+            ) and present.valid_snapshot_time(getattr(self, "_ranking_snapshot_at", None))
+            self.freshness.setMinimumHeight(3 * self.freshness.fontMetrics().lineSpacing() + 8 if dated_table else 0)
         if getattr(self, "_ranking_display_state", None) == "historical":
-            failed = bool(self._table_error) or (self._global_admission or {}).get("read_failed", True)
-            self.freshness.setText(
-                tr("Résultat précédent · vérification indisponible")
-                if failed
-                else tr("Résultat précédent · réglages non vérifiés")
-            )
+            failed = bool(self._table_error) or _global_read_failed(self._global_admission)
+            if progress and not failed:
+                self.freshness.setText(present.ranking_progress_title(progress))
+            else:
+                self.freshness.setText(
+                    tr("Résultat précédent · vérification indisponible")
+                    if failed
+                    else tr("Résultat précédent · réglages non vérifiés")
+                )
             self.freshness.setToolTip(
                 tr("Ce résultat conservé n'est pas une recommandation avec tes réglages actuels.")
             )
-            style = theme.chip_style(theme.color("warn" if failed else "muted"))
+            style = theme.chip_style(theme.color("warn")) if failed else theme.muted_style()
             if style != self._freshness_style:
                 self._freshness_style = style
                 self.freshness.setStyleSheet(style)
@@ -2460,7 +2566,19 @@ class MainWindow(
                 "tip": tr("Le classement ne peut pas être utilisé avec les données et réglages actuels."),
                 "tone": "warn",
             }
-        if state in ("current", "dated", "unavailable"):
+        if (
+            progress
+            and state in (None, "unavailable")
+            and not self._table_error
+            and (progress == "computing" or job_state.get("last_status") != "erreur")
+            and not _global_read_failed(getattr(self, "_global_admission", None))
+        ):
+            fresh = {
+                "text": present.ranking_progress_title(progress),
+                "tip": tr(present.RANKING_AUTOMATIC_DETAIL),
+                "tone": "muted",
+            }
+        elif state in ("current", "dated", "unavailable"):
             if self._table_error:
                 fresh["text"] += " · " + tr("lecture impossible")
                 fresh["tip"] += "\n" + tr("Lecture impossible : {0}").format(self._table_error)
@@ -2475,7 +2593,7 @@ class MainWindow(
         if self.freshness.text() != fresh["text"]:
             self.freshness.setText(fresh["text"])
         self.freshness.setToolTip(fresh["tip"])
-        style = theme.chip_style(theme.color(fresh["tone"]))
+        style = theme.muted_style() if fresh["tone"] == "muted" else theme.chip_style(theme.color(fresh["tone"]))
         if style != self._freshness_style:
             self._freshness_style = style
             self.freshness.setStyleSheet(style)
@@ -2627,12 +2745,15 @@ class MainWindow(
         for each in self.sheets:
             each._guide_event()
 
-    def _show_recompute(self) -> None:
-        """« Recalculer » ne sert que si les tâches automatiques tournent : coupées dans la configuration, le bouton
-        est inactif et son infobulle dit pourquoi (un clic qui échouait menait à une impasse)."""
+    def _show_recompute(self, job_state: Mapping[str, Any] | None = None) -> None:
+        """Keep the request available between runs and explain an already queued or running job."""
         jobs = self.engine.settings.jobs_enabled
-        self.recompute_button.setEnabled(jobs)
-        self.recompute_button.setToolTip(tr(present.LOCAL_RECOMPUTE_HELP) if jobs else tr(present.JOBS_OFF_TEXT))
+        if job_state is None:
+            job_state = self.engine.ranking_job_state()
+        progress = _destination_progress(self, job_state)
+        self.recompute_button.setVisible(not progress)
+        self.recompute_button.setEnabled(jobs and not progress)
+        self.recompute_button.setToolTip(tr(present.LOCAL_RECOMPUTE_HELP if jobs else present.JOBS_OFF_TEXT))
 
     def recompute_destinations(self) -> None:
         """Request the existing local candidate job and report its actual scheduler state."""
@@ -2640,18 +2761,20 @@ class MainWindow(
             self.statusBar().showMessage(tr("tâches automatiques coupées : le classement ne se recalcule pas"), 8000)
             return
         try:
-            self.engine.request("candidates")
+            if not _destination_progress(self, self.engine.ranking_job_state()):
+                self.engine.request("candidates")
         except KeyError:  # le moteur n'a pas encore déclaré ses tâches
             self.statusBar().showMessage(tr("le moteur démarre : réessaie dans un instant"), 6000)
             return
         self._show_freshness()
+        self._show_empty()
 
     def on_filter_changed(self, *_args: object) -> None:
         self.pending_filter = None
         self._invalidate_first_paint()
         scope = self._local_scope
-        if scope is not None and self._current_filter().max_distance != scope.radius_ly:
-            self.show_global_ranking()
+        if scope is not None and not self._nearby_preview and self._current_filter().max_distance != scope.radius_ly:
+            self._return_to_global()
             self.local_ranking_status.setText(tr("Le rayon a changé. Calcule à nouveau pour ce rayon."))
             self.local_ranking_status.setVisible(True)
             return
@@ -3553,7 +3676,11 @@ class MainWindow(
                 ranking_state=inputs.get("ranking_state"),
                 ranking_head_presence=inputs.get("ranking_head_presence"),
                 job_state=self.engine.ranking_job_state() if inputs["run"] is None else None,
-                read_error=bool(self._table_error),
+                read_error=bool(
+                    self._table_error
+                    or inputs.get("ranking_reason") == "read_failed"
+                    or (inputs.get("ranking_state") == "unavailable" and _global_read_failed(self._global_admission))
+                ),
             )
         state = inputs.get("ranking_state") if inputs else None
         if state not in ("current", "dated", "historical", "unavailable", "local_current", "local_dated"):
@@ -4637,13 +4764,13 @@ class MainWindow(
                 and scope.departure_revision is not None
                 and (scope.departure_revision != self.engine.live._departure_revision)
             ):
-                self.show_global_ranking()
-                self.local_ranking_status.setText(tr("Le point de départ a changé. Calcule à nouveau pour ce rayon."))
-                self.local_ranking_status.setVisible(True)
+                self._leave_changed_local_ranking(tr("Le point de départ a changé. Calcule à nouveau pour ce rayon."))
             self.pending.update({"guide", "context"})  # ta position a changé : le bandeau la suit
         elif kind in ("derived", "candidates", "started"):
             self.pending.update({"candidates", "guide", "activity", "context"})
             if kind == "candidates":
+                if self._nearby_preview and data.get("run_id") and data.get("ranking_epoch"):
+                    self._return_to_global()
                 self.strategy_page.mark_stale()
                 self.pending.add("strategy")
                 for each in self.sheets:
@@ -4666,6 +4793,8 @@ class MainWindow(
             with navigation_trace.job_delivery(visit, known_job, bool(data.get("running"))):
                 if data.get("name") == "candidates":  # la pastille de « Ce que j'évalue » dit le recalcul en cours
                     self._ranking_running = bool(data.get("running"))
+                    if self._ranking_running:
+                        self._maybe_start_nearby_preview()
                     self._show_freshness()
                     self._show_empty()  # « Premier classement en calcul… » tant qu'il n'y a pas de table
                 self._show_health()  # la tâche en cours, sa réussite ou son erreur : la santé et la bannière suivent
@@ -5102,6 +5231,7 @@ class MainWindow(
             self.refresh_candidates()
         elif not self._ranking_choices_pending:
             self.refresh_candidates_table()
+        self._maybe_start_nearby_preview()
 
     def _periodic_ranking_visible(self) -> bool:
         return (
@@ -6203,7 +6333,7 @@ class MainWindow(
             self._ranking_choices_due = False
             request = self._local_request
             if request is None or not self.engine._local_ranking.is_request_current(request):
-                self.show_global_ranking()
+                self._return_to_global()
                 return
             # Choices belong to this immutable completed result and were received
             # together with it. Source notifications cannot change them.
@@ -6306,9 +6436,7 @@ class MainWindow(
         if self._local_mode and (
             self._local_request is None or not self.engine._local_ranking.is_request_current(self._local_request)
         ):
-            self.show_global_ranking()
-            self.local_ranking_status.setText(tr("Le contexte a changé. Calcule à nouveau pour ce rayon."))
-            self.local_ranking_status.setVisible(True)
+            self._leave_changed_local_ranking(tr("Le contexte a changé. Calcule à nouveau pour ce rayon."))
             return
         spec = self._current_filter()
         sort = self.sort_spec
@@ -6683,9 +6811,7 @@ class MainWindow(
             if local_request is not self._local_request:
                 return
             if not self.engine._local_ranking.is_request_current(local_request):
-                self.show_global_ranking()
-                self.local_ranking_status.setText(tr("Le contexte a changé. Calcule à nouveau pour ce rayon."))
-                self.local_ranking_status.setVisible(True)
+                self._leave_changed_local_ranking(tr("Le contexte a changé. Calcule à nouveau pour ce rayon."))
                 return
         page = payload.get("page") or {}
         dated = local_request is None and prelude is None and page.get("ranking_state") == "dated"
@@ -6959,11 +7085,20 @@ class MainWindow(
                     if page["ranking_state"] in ("current", "dated", "historical")
                     else None
                 )
+                failure = payload.get("read_failure") or {}
                 self._global_admission = {
+                    "admission_only": (
+                        failure.get("stage") == "admission"
+                        and failure.get("reason") not in ("read_error", "read_failed")
+                        and failure.get("fallback") != "failed"
+                        and page.get("ranking_reason") != "read_failed"
+                    ),
                     "state": page["ranking_state"],
+                    "head_presence": page.get("ranking_head_presence"),
+                    "epoch": page.get("ranking_epoch"),
                     "snapshot_at": snapshot,
                     "previous_snapshot_at": snapshot or previous_snapshot,
-                    "read_failed": bool(payload.get("read_failure")),
+                    "read_failed": bool(failure) or page.get("ranking_reason") == "read_failed",
                     "previous_context_page": _previous_context_page(payload),
                 }
         previous_page = getattr(self, "_page_pending_previous", None)
@@ -7205,7 +7340,14 @@ class MainWindow(
             parameters = (run or {}).get("parameters") or {}
             unknown = int(parameters.get("unknown_positions") or 0)
             self.local_ranking_status.setText(
-                tr("Classement local partiel · {0} · {1} AL · Calcul terminé").format(
+                (
+                    tr(
+                        "Destinations dans un rayon de {1} AL autour de {0} · "
+                        "Le classement global s’affichera automatiquement."
+                    )
+                    if self._nearby_preview
+                    else tr("Classement local partiel · {0} · {1} AL · Calcul terminé")
+                ).format(
                     local_request.center_name, present.amount_text(local_request.radius_ly, lang=current_context.lang)
                 )
                 + (" · " + tr("données modifiées depuis le calcul") if page["ranking_state"] == "local_dated" else "")
@@ -7238,6 +7380,9 @@ class MainWindow(
         self._show_empty()
         MainWindow._record_page_clear_result(self)
         self._periodic_candidates_received(payload)
+
+        if page.get("ranking_head_presence") == "absent":
+            self._maybe_start_nearby_preview()
 
     def _refresh_local_ages(
         self, moment: datetime, context: rank_prose.RankProseContext, *, prepared: Mapping[str, Any] | None = None

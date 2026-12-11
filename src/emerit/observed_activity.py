@@ -17,6 +17,7 @@ ACTION_EVENTS = frozenset(
         "ProspectedAsteroid",
         "LaunchDrone",
         "MarketBuy",
+        "ColonisationContribution",
         "MarketSell",
         "Bounty",
         "ShipTargeted",

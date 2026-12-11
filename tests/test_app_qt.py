@@ -589,7 +589,7 @@ def test_candidates_table_sorts_by_headers_and_filters(settings: Settings, monke
         assert window._historical_context["reference_system"] == (previous_run.get("reference_system") or None)
         context_text = present.historical_ranking_context(window._historical_context)
         assert context_text in window.local_global_status.text()
-        assert window.freshness.text() == "Résultat précédent · vérification indisponible"
+        assert window.freshness.text() == "Résultat précédent · réglages non vérifiés"
         assert not engine.ranking_still_current(engine.ranking_epoch())
         current_page = engine.candidates_page(
             window._current_filter(), window.sort_spec, window.row_limit, prose=engine.ranking_prose()
@@ -623,7 +623,7 @@ def test_candidates_table_sorts_by_headers_and_filters(settings: Settings, monke
         assert window._historical_context["reference_system"] == (previous_run.get("reference_system") or None)
         context_text = present.historical_ranking_context(window._historical_context)
         assert context_text in window.local_global_status.text()
-        assert window.freshness.text() == "Résultat précédent · vérification indisponible"
+        assert window.freshness.text() == "Résultat précédent · réglages non vérifiés"
         assert not engine.ranking_still_current(engine.ranking_epoch())
         current_page = engine.candidates_page(
             window._current_filter(), window.sort_spec, window.row_limit, prose=engine.ranking_prose()

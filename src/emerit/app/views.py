@@ -23,6 +23,7 @@ from emerit import (
     applied_rules,
     catalog,
     contribution,
+    market_law,
     market_selection,
     mining_loops,
     rank_prose,
@@ -354,8 +355,7 @@ def _remote_native_sale_guard(
             or count <= 0
             or count != quantity
             or any(type(body.get(key)) is not int for key in ("MarketID", "SellPrice", "TotalSale"))
-            or body.get("StolenGoods") is not False
-            or body.get("BlackMarket") is not False
+            or market_law.sale_legality(body, row["timestamp"]) is not True
         ):
             return unknown
         dock_row = conn.execute(

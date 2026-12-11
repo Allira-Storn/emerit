@@ -206,8 +206,13 @@ def test_opt_out_never_allocates_collector_and_opt_in_scans_events_only_once(con
     conn.set_trace_callback(seen.append)
     acquire(conn)
     conn.set_trace_callback(None)
-    main_query = "SELECT event_id, event, timestamp, payload FROM journal_events WHERE timestamp >="
-    assert len([query for query in seen if query.startswith(main_query)]) == 1
+    scans = [
+        query
+        for query in seen
+        if query.startswith("SELECT event_id, event, timestamp, payload")
+        and " FROM journal_events WHERE timestamp >=" in query
+    ]
+    assert len(scans) == 1
     assert len([query for query in seen if query.startswith("SELECT system_address, name FROM systems")]) == 1
 
     def forbidden():

@@ -258,7 +258,7 @@ def test_role_styles_are_distinct_and_passive_callers_remain_passive() -> None:
     callers: list[str] = []
     for path in (root / "qt.py", root / "system_sheet.py", root / "strategy_board.py"):
         callers.extend(re.findall(r"theme\.chip_style\([^\n]+", path.read_text(encoding="utf-8")))
-    historical_call = 'theme.chip_style(theme.color("warn" if failed else "muted"))'
+    historical_call = 'theme.chip_style(theme.color("warn")) if failed else theme.muted_style()'
     assert callers.count(historical_call) == 1
     tree = ast.parse((root / "qt.py").read_text(encoding="utf-8"))
     main = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "MainWindow")
@@ -276,7 +276,9 @@ def test_role_styles_are_distinct_and_passive_callers_remain_passive() -> None:
         for node in ast.walk(branch)
         if isinstance(node, ast.Assign) and any(ast.unparse(target) == "style" for target in node.targets)
     ]
-    assert [ast.unparse(value) for value in styles] == ["theme.chip_style(theme.color('warn' if failed else 'muted'))"]
+    assert [ast.unparse(value) for value in styles] == [
+        "theme.chip_style(theme.color('warn')) if failed else theme.muted_style()"
+    ]
     label_calls = [
         node
         for node in ast.walk(branch)

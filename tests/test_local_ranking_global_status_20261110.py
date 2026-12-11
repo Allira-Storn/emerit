@@ -34,6 +34,98 @@ def test_no_global_admission_is_distinct_from_local_result(owner, qapp):  # noqa
         coordinator.shutdown()
 
 
+@pytest.mark.parametrize("manual", [False, True])
+def test_first_global_ranking_replaces_only_the_automatic_preview(owner, qapp, monkeypatch, manual):  # noqa: F811
+    engine, coordinator, window = _window(owner)
+    try:
+        monkeypatch.setattr(window, "_ranking_page_exposed", lambda: True)
+        monkeypatch.setattr(engine, "ranking_job_state", lambda: {"running": True, "last_started_at": "first"})
+        monkeypatch.setattr(engine, "ranking_origin_ready", lambda: False)
+        window.refresh_candidates()
+        assert window._local_scope is None
+        monkeypatch.setattr(engine, "ranking_origin_ready", lambda: True)
+        window._refresh_returned_ranking()
+        assert window._nearby_preview and window._local_mode
+        assert window._local_request.radius_ly == 25
+        assert "25 AL autour de Kamadhenu" in window.local_ranking_status.text()
+        assert "automatiquement" in window.local_ranking_status.text()
+        assert [row["system_address"] for row in window.visible_rows] == [1]
+        assert window.distance_filter.value() == 10
+        window.on_filter_changed()
+        assert window._nearby_preview and window._local_mode
+        if manual:
+            window.calculate_local_ranking()
+            assert window._local_request.radius_ly == 10
+        engine._job_candidates()
+        window.on_engine_event("candidates", {**engine.last_candidates, "ranking_epoch": engine.ranking_epoch()})
+        assert not window._nearby_preview
+        assert window._local_mode == manual
+        if not manual:
+            assert window._global_admission["state"] in ("current", "dated")
+            assert window.local_ranking_status.text() == "Affiché : classement global"
+    finally:
+        window.stop_views()
+        window.deleteLater()
+        coordinator.shutdown()
+
+
+@pytest.mark.parametrize("receive_while_hidden", [False, True])
+def test_published_global_wins_over_a_late_nearby_preview(owner, qapp, monkeypatch, receive_while_hidden):  # noqa: F811
+    engine, coordinator, window = _window(owner)
+    delayed = []
+
+    class DelayedWorker:
+        def request(self, name, compute):
+            if name == "local_ranking":
+                delayed.append(compute)
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(window, "_ranking_page_exposed", lambda: True)
+            patch.setattr(engine, "ranking_job_state", lambda: {"running": True, "last_started_at": "first"})
+            patch.setattr(engine, "ranking_origin_ready", lambda: True)
+            patch.setattr(window, "local_ranking_views", DelayedWorker())
+            window.refresh_candidates()
+            window._maybe_start_nearby_preview()
+            assert window._local_running and len(delayed) == 1
+            result = delayed[0]()
+            if receive_while_hidden:
+                patch.setattr(window, "_ranking_page_exposed", lambda: False)
+                with monkeypatch.context() as hidden:
+                    hidden.setattr(window, "refresh_candidates_table", lambda **kw: pytest.fail("hidden local read"))
+                    window._apply_local_ranking(result)
+                    assert window._local_mode and window._ranking_choices_due
+            engine._job_candidates()
+            window.on_engine_event("candidates", {**engine.last_candidates, "ranking_epoch": engine.ranking_epoch()})
+            window._apply_local_ranking(result)
+            assert not window._local_mode and not window._local_running
+            if receive_while_hidden:
+                assert window._ranking_choices_due and window._global_admission["state"] == "unavailable"
+                patch.setattr(window, "_ranking_page_exposed", lambda: True)
+                window._refresh_returned_ranking()
+            assert window._global_admission["state"] in ("current", "dated")
+    finally:
+        window.stop_views()
+        window.deleteLater()
+        coordinator.shutdown()
+
+
+def test_first_global_preview_respects_an_explicit_return_to_global(owner, qapp, monkeypatch):  # noqa: F811
+    engine, coordinator, window = _window(owner)
+    try:
+        window.calculate_local_ranking()
+        monkeypatch.setattr(window, "_ranking_page_exposed", lambda: True)
+        monkeypatch.setattr(engine, "ranking_job_state", lambda: {"running": True, "last_started_at": "first"})
+        monkeypatch.setattr(engine, "ranking_origin_ready", lambda: True)
+        window.show_global_ranking()
+        assert window._global_admission["head_presence"] == "absent"
+        assert window._local_scope is None and not window._nearby_preview
+    finally:
+        window.stop_views()
+        window.deleteLater()
+        coordinator.shutdown()
+
+
 def test_unavailable_global_then_local_result_and_job_facts(owner, qapp, monkeypatch):  # noqa: F811
     engine, coordinator, window = _window(owner)
     try:

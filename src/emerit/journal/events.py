@@ -10,6 +10,7 @@ import json
 from collections.abc import Iterable
 from typing import Any
 
+from emerit import justice
 from emerit.catalog import STRONGHOLD_CARRIER_NAMES, is_stronghold_carrier_name
 from emerit.records import EventRow
 
@@ -43,6 +44,10 @@ RETAINED_EVENTS: frozenset[str] = frozenset(
         "VehicleSwitch",
         # les crimes : un meurtre au signal d'émissions de puissance paie des mérites (mesuré, 22 meurtres)
         "CommitCrime",
+        "CrimeConfirm",
+        "CrimeBountyPayoff",
+        "Surrender",
+        "Statistics",
         "Resurrect",
         # Powerplay
         "Powerplay",
@@ -97,6 +102,7 @@ RETAINED_EVENTS: frozenset[str] = frozenset(
         "EjectCargo",
         "Cargo",
         "CargoTransfer",
+        "ColonisationContribution",
         # le véhicule planétaire (4 octobre 2026) : le Rhino mine au sol dans sa propre soute ; sa sortie et son retour
         # bornent une session planétaire, et un transfert de cale pendant la sortie n'est pas un porte-vaisseaux
         "LaunchSRV",
@@ -192,6 +198,8 @@ def should_retain(ev: dict[str, Any], carrier_names: Iterable[str] = STRONGHOLD_
     event = ev.get("event")
     if event not in RETAINED_EVENTS:
         return False
+    if event == "Statistics":
+        return bool(justice.statistics(ev))
     if event == "Scan":
         return bool(ev.get("Rings")) or ev.get("Landable") is True
     if event == "ShipTargeted":
@@ -205,6 +213,15 @@ def should_retain(ev: dict[str, Any], carrier_names: Iterable[str] = STRONGHOLD_
 
 def redact(ev: dict[str, Any]) -> dict[str, Any]:
     event = str(ev.get("event"))
+    if event == "Statistics":
+        return {"timestamp": ev.get("timestamp"), "event": event, **justice.statistics(ev)}
+    if event in ("CrimeConfirm", "CrimeBountyPayoff", "Surrender"):
+        receipt = {"timestamp": ev.get("timestamp"), "event": event, "Jurisdictions": justice.authorities(ev)}
+        if event == "CrimeBountyPayoff":
+            for key, limit in (("WasGlobalPayoff", 1), ("MaxTierPaidOff", 5)):
+                if type(ev.get(key)) is int and 0 <= ev[key] <= limit:
+                    receipt[key] = ev[key]
+        return receipt
     if event == "CommunityGoal" and isinstance(ev.get("CurrentGoals"), list):
         goals = [
             {key: value for key, value in goal.items() if key not in GOAL_PLAYER_FIELDS}

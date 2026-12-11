@@ -579,9 +579,9 @@ def _parse_proof(parameters: Mapping[str, Any] | None, *, historical: bool) -> S
     ):
         return AdmissionRefusal("invalid_provenance")
     versions = (data["version"], data["semantics"], data["derive_version"])
-    # Derivation 42 changed merit attribution. The previous projected scores are still readable as recorded.
+    # These earlier derivations used the same stored row format. Only the historical reader may show them.
     if versions != (VERSION, SEMANTICS, DERIVE_VERSION) and not (
-        historical and (*versions, projection_version) == (1, 1, 41, 1)
+        historical and (*versions, projection_version) in ((1, 1, 41, 1), (1, 1, 42, 1))
     ):
         return AdmissionRefusal("unsupported_semantics")
     if (

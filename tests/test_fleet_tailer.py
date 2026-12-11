@@ -92,8 +92,9 @@ def test_restart_uses_only_committed_file_cursor(settings):
         assert scope == fleet.scope_for(COLLECTION, "F_SYNTHETIC")
 
 
-def test_rescan_repairs_only_null_proof_and_keeps_offsets(settings):
-    journal(
+@pytest.mark.parametrize("has_suffix", [False, True])
+def test_rescan_repairs_only_null_proof_and_keeps_offsets(settings, monkeypatch, has_suffix):
+    path = journal(
         settings,
         "Journal.synthetic.01.log",
         [
@@ -115,14 +116,35 @@ def test_rescan_repairs_only_null_proof_and_keeps_offsets(settings):
     with db.connect_readonly(settings.db_path) as conn:
         before = list(conn.execute("SELECT event_id,payload FROM journal_events"))
         offset = conn.execute("SELECT offset_bytes FROM journal_files").fetchone()[0]
+    if has_suffix:
+        journal(settings, path.name, [("LoadGame", {"FID": "F_SECOND", "ShipID": 3})], append=True)
+    complete = path.read_bytes()
+    with path.open("ab") as stream:
+        stream.write(b'{"event":"unfinished')
+    chunks = []
+    process = tailer._process
+
+    def observe(chunk, state, context):
+        chunks.append(bytes(chunk))
+        return process(chunk, state, context)
+
+    monkeypatch.setattr(tailer, "_process", observe)
     for _ in range(2):
+        chunks.clear()
         tailer.rescan()
         assert tailer.wait_rescan(10)
+        assert b"".join(chunks) == complete
     writer.stop()
     with db.connect_readonly(settings.db_path) as conn:
         assert [tuple(row) for row in before] == [
-            tuple(row) for row in conn.execute("SELECT event_id,payload FROM journal_events")
+            tuple(row)
+            for row in conn.execute("SELECT event_id,payload FROM journal_events WHERE byte_offset < ?", (offset,))
         ]
+        if has_suffix:
+            row = conn.execute(
+                "SELECT line_no,byte_offset,commander_scope FROM journal_events WHERE line_no=3"
+            ).fetchone()
+            assert tuple(row) == (3, offset, fleet.scope_for(COLLECTION, "F_SECOND"))
         assert conn.execute("SELECT offset_bytes FROM journal_files").fetchone()[0] == offset
         assert conn.execute("SELECT commander_scope FROM journal_files").fetchone()[0] == fleet.scope_for(
             COLLECTION, "F_SYNTHETIC"

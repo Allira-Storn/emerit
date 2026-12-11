@@ -5,6 +5,16 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Destinations keeps valid scores between global calculations, including after restarting Emerit on Windows. A changed buyer, mining site or route updates the destinations that depend on it. The ranking still checks for newly eligible systems and for estimates that have expired.
+- While the first global ranking runs, Destinations shows an automatic preview within 25 ly of a known departure. The global ranking replaces it when ready. A manually selected local ranking stays open.
+- Destinations stops searching for additional buyers for laser-mined commodities once a system qualifies. The ranking still compares all eligible sales and ships. Upgrades that need to replay journals now decode each complete line once, including when a file was only partly imported.
+
+- Destinations shows when the global ranking will update automatically and hides the recalculation button while the job is queued or running. After upgrading, the previous ranking remains readable with its date. The profile controls stay in place as the fleet loads.
+
+- The personal BGS recap now reports station purchases by faction and construction deliveries by depot and commodity. Ship cargo reflects partial deliveries after a restart.
+- System sheets identify criminal security levels and reported Record Cleaner services. The private recap shows recorded sanctions, payments and smuggling statistics. Enemy Power agent forecasts distinguish rewards measured before and after Law & Disorder.
+- Fleet estimates recognise the Copperhead’s medium pad and distinguish its combat equipment from propulsion.
+
 ## [1.1.0] - 2026-12-06
 
 ### Added

@@ -134,6 +134,7 @@ PASSIVE = {
     "high": i18n.N_("tourne presque toute seule"),
 }
 LEGALITY = {
+    "power_war": i18n.N_("Guerre entre puissances, selon la cible et la juridiction"),
     "legal": i18n.N_("légale"),
     "illegal": i18n.N_("illégale"),
     "reinforcement_only": i18n.N_("légale chez toi seulement"),
@@ -1436,10 +1437,9 @@ def _power_kill_rows(
         [
             lang.tr("En {0}").format(_effect("undermining", lang=lang)),
             lang.tr(
-                "Les agents de la puissance qui tient le système rapportent le gain de rang et celui du crime"
-                " ({0} unité). Les agents d’une autre puissance ou de la tienne rapportent seulement le gain du"
-                " crime."
-            ).format(lang.significant(law.crime_share)),
+                "Depuis Law & Disorder, la prévision utilise le rang de l’agent ennemi. "
+                "L’ancien supplément pour meurtre appartient aux mesures antérieures à la version 4.5."
+            ),
             lang.tr("Comparaison de douze agents de la puissance locale et de six agents d’autres puissances."),
         ],
         [
@@ -1496,9 +1496,8 @@ def _power_kill_rows(
                 " qui contrôle le système compte comme une destruction d’agent, même si le scan suivant précède"
                 " le versement."
                 " En {0}, un gain hors de la plage attendue est attribué au scan payé dans la même seconde."
-                " Dans un système de ta puissance, un agent « Lawless » ou une escorte de convoi peut être abattu sans"
-                " événement de destruction. Emerit reconnaît ce cas si le gain correspond à l’unité locale multipliée"
-                " par le poids d’un rang scanné pendant la visite."
+                " Depuis la version 4.5, un gain de mérites isolé reste sans attribution à une destruction."
+                " Le rapprochement par rang seul concerne les anciens journaux."
             ).format(_effect("reinforcement", lang=lang)),
             (
                 lang.tr(
@@ -1520,8 +1519,8 @@ def _crime_rows(
         [
             lang.tr("Ce qui paie"),
             lang.tr(
-                "Seul le meurtre rapporte des mérites. Il entraîne une sanction de 5 000 cr. Les voies de fait"
-                " qui le précèdent ne rapportent rien."
+                "Avant la version 4.5, les meurtres observés entraînaient une prime de 5 000 cr. "
+                "La sanction actuelle dépend de la juridiction."
             ),
             lang.tr("mesuré (46 meurtres, 25 septembre 2026)"),
         ],
@@ -1537,16 +1536,16 @@ def _crime_rows(
         ],
         [
             lang.tr("Ce qu'il vaut"),
-            lang.tr("Un peu plus de la moitié de l’unité des agents du système ({0})").format(
+            lang.tr("Avant la version 4.5, la part mesurée du crime valait {0} unité.").format(
                 lang.significant(rules.power_kills.crime_share)
             )
-            + ". "
+            + " "
             + lang.tr("Le gain observé suit l’unité locale dans les trois systèmes comparés."),
             lang.tr("mesuré (trois systèmes)"),
         ],
         [
             lang.tr("Un agent de la puissance du système"),
-            lang.tr("Le rang de l’agent s’ajoute au gain du crime (voir « {0} »).").format(
+            lang.tr("Avant la version 4.5, les mesures associaient le rang et le gain du crime (voir « {0} »).").format(
                 _activity_name("power_kills")
             ),
             lang.tr("mesuré (28 agents)"),

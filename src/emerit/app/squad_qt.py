@@ -44,7 +44,7 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from emerit import bgs_factions, bgs_missions, bgs_recap, contribution, focus, i18n, share, terms, tracking
+from emerit import bgs_factions, bgs_missions, bgs_recap, contribution, focus, i18n, justice, share, terms, tracking
 from emerit.app import focus_qt, navigation, present, system_menu, theme, track_view
 from emerit.app.bgs_missions_qt import MissionDiscovery
 from emerit.app.bgs_recap_qt import BgsRecapPage
@@ -255,6 +255,16 @@ class SquadPage(QWidget):
         self.info.setStyleSheet(theme.muted_style())
         bar.addWidget(self.info, 1)
         layout.addLayout(bar)
+        self.justice_button = QToolButton()
+        self.justice_button.setText(tr("Justice et contrebande"))
+        self.justice_button.setCheckable(True)
+        self.justice_button.hide()
+        layout.addWidget(self.justice_button)
+        self.justice_detail = QTextBrowser()
+        self.justice_detail.setAccessibleName(tr("Relevés privés de justice et de contrebande"))
+        self.justice_detail.hide()
+        self.justice_button.toggled.connect(self.justice_detail.setVisible)
+        layout.addWidget(self.justice_detail)
         # trois tuiles (proposition 4.6) : « Mérites » porte aussi la sape, qu'une quatrième tuile répétait
         cards = FlowLayout(fill=True)
         self.card_merits = SummaryCard(
@@ -461,6 +471,9 @@ class SquadPage(QWidget):
     def _clear_merits(self) -> None:
         """Discard the previous period’s rows, figures and actions without changing its filter preference."""
         self.data = None
+        self.justice_button.setChecked(False)
+        self.justice_button.hide()
+        self.justice_detail.clear()
         self.table.setRowCount(0)
         for widget in (
             self.card_merits,
@@ -677,6 +690,11 @@ class SquadPage(QWidget):
             self.invalidate_missions()
             return
         self.data = data
+        law = data.get("private_law")
+        self.justice_button.setVisible(bool(law))
+        if not law:
+            self.justice_button.setChecked(False)
+        self.justice_detail.setPlainText(justice.describe(law, i18n.interface()) if law else "")
         self.bgs_data = bgs_snapshot
         self.personal_reports = documents
         self.report_configured = bgs_context["configured"]

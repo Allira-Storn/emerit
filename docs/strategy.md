@@ -914,7 +914,7 @@ The BGS faction filter changes only the local view. Five columns group faction,
 system, missions and influence steps, recorded credits, and other actions.
 One event may affect several factions and systems: it counts once globally and
 once per faction, and its rows must not be added to obtain a unique action total.
-Bounties and combat bonds, positive trade profit, exploration and biological
+Station purchases, bounties and combat bonds, positive trade profit, exploration and biological
 receipts retain their separate units. Known zeroes, unknown amounts, unknown
 directions and unknown locations remain distinct.
 

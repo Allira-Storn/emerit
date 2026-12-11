@@ -222,6 +222,16 @@ def test_shared_port_quotes_preserve_each_ships_hold_and_admission(conn, setting
     assert len(shared.quotes) == 1
 
 
+def test_documented_market_with_only_nonmining_goods_keeps_its_market_status(conn, settings):
+    site(conn, with_ring=False)
+    _market(conn, 1001, "tea", 1500, 20, 1)
+    stations = candidates._stations(conn, 100)
+    options, known, refused = candidates._market_options(
+        conn, stations, settings, RULES, [], [], NOW, None, {}, "Synthetic Target"
+    )
+    assert known and not options and not refused
+
+
 def test_selected_core_role_keeps_mining_only_rate_without_claiming_a_loop(conn, settings, monkeypatch):
     _system(conn, 108, "Synthetic Core Role", "Li Yong-Rui", "Fortified")
     _station(conn, 1081, 108, "Synthetic Port", "M")

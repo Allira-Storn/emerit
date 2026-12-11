@@ -184,6 +184,13 @@ def rules_section() -> sheet.Section:
             " d'équipement ne réécrit pas les passages précédents ; le chasseur reste un contexte séparé."
         )
     )
+    section.note(
+        tr(
+            "Un combat entre deux commandants de puissances rivales relève de la guerre dans un système tenu par "
+            "l’une des deux puissances. La prime de la Fédération des pilotes comporte aussi une exception "
+            "en système inhabité."
+        )
+    )
     return section
 
 

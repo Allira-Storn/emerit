@@ -101,7 +101,8 @@ def test_real_ranking_logs_correlated_stages_without_system_names(published, cap
     trace = starts[0].split("trace=", 1)[1].split()[0]
     for stage in ("snapshot", "evaluated", "ordered", "sealed"):
         assert any(f"trace={trace}" in line and f"stage={stage}" in line for line in events)
-    assert any(f"trace={trace}" in line and "evaluated=1" in line for line in events)
+    assert any(f"calculation_progress trace={trace} processed=1 " in line for line in events)
+    assert f"calculation_refresh trace={trace} evaluated=0 reused={_proof.count}" in events
     assert any(f"trace={trace}" in line and "calculation_stored" in line for line in events)
     assert any(f"trace={trace}" in line and "returned_normally=True" in line for line in events)
     assert all("private label" not in line for line in events)
@@ -128,7 +129,8 @@ def test_ranking_read_failure_logs_a_closed_category_without_exception_text(publ
     assert result["ranking_state"] == "unavailable"
     events = [record.getMessage() for record in caplog.records if record.name == ranking_diagnostics.log.name]
     assert any("read_acquire_failure category=OperationalError" in line for line in events)
-    assert any("read_refused stage=acquire reason=unqualified" in line for line in events)
+    assert result["ranking_reason"] == "read_failed"
+    assert any("read_refused stage=acquire reason=read_failed" in line for line in events)
     assert all("private" not in line for line in events)
 
 

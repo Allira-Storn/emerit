@@ -2484,6 +2484,24 @@ def job_retry_text(job: Mapping[str, Any], jobs_enabled: bool) -> str:
     return tr("Nouvel essai dans {0}.").format(job_wait(due))
 
 
+def ranking_progress(job: Mapping[str, Any], *, jobs: bool, running: bool, first_ranking: bool = False) -> str | None:
+    """Describe a queued task or a scheduled first run. A later periodic check leaves a usable ranking idle."""
+    if job.get("running", running):
+        return "computing"
+    if not jobs or not job.get("available") or job.get("inputs_blocked"):
+        return None
+    if job.get("requested") is not None or (first_ranking and job.get("due_at") and job.get("last_status") != "erreur"):
+        return "scheduled"
+    return None
+
+
+def ranking_progress_title(progress: str) -> str:
+    return tr("Recalcul en cours") if progress == "computing" else tr("Recalcul prévu")
+
+
+RANKING_AUTOMATIC_DETAIL = N_("Le nouveau classement s’affichera automatiquement à la fin du calcul.")
+
+
 def destinations_empty(
     *,
     run: Mapping[str, Any] | None,
@@ -2499,6 +2517,23 @@ def destinations_empty(
 ) -> dict[str, Any] | None:
     """Explain an empty destination view from its ranking, filters and actual job state."""
     if ranking_state == "unavailable" and (ranking_head_presence != "absent" or read_error):
+        job = job_state or {}
+        progress = ranking_progress(job, jobs=jobs, running=running)
+        if not read_error:
+            if progress and (progress == "computing" or job.get("last_status") != "erreur"):
+                return {
+                    "kind": progress,
+                    "title": ranking_progress_title(progress),
+                    "lines": [tr(RANKING_AUTOMATIC_DETAIL)],
+                    "action": None,
+                }
+            if job.get("last_status") == "erreur" or job.get("inputs_blocked"):
+                return {
+                    "kind": "calculation_failed",
+                    "title": tr("Le recalcul du classement a échoué"),
+                    "lines": [job_retry_text(job, jobs)],
+                    "action": None,
+                }
         return {
             "kind": "ranking_unavailable",
             "title": tr("Classement indisponible"),
@@ -5919,6 +5954,7 @@ OBSERVED_ACTION_LABELS = {
     "ProspectedAsteroid": N_("Prospection"),
     "LaunchDrone": N_("Drone lancé"),
     "MarketBuy": N_("Achat"),
+    "ColonisationContribution": N_("Livraison au chantier"),
     "MarketSell": N_("Vente"),
     "Bounty": N_("Prime acquise"),
     "ShipTargeted": N_("Scan complet"),
@@ -7939,6 +7975,7 @@ TERM_FAMILY_LABELS = {
     "government": N_("Gouvernements"),
     "economy": N_("Économies"),
     "station_economy": N_("Économies des stations"),
+    "station_service": N_("Services des stations"),
     "security": N_("Sécurité"),
     "penalty_level": N_("Niveaux de pénalité"),
     "penalty_name": N_("Pénalités"),

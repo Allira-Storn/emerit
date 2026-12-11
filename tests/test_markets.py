@@ -975,7 +975,12 @@ def test_existing_locations_enter_the_nearby_revision_on_the_first_change_only(t
             previous.setattr(schema, "SCHEMA_VERSION", 73)
             schema.initialize(writer)
         _system(writer, NEAR, "Near", -10.5)
-        _station(writer, 21, NEAR, "Near", "Port")
+        # Seed the archived schema using only fields that its own writer knew.
+        writer.execute(
+            "INSERT INTO stations(market_id,system_address,star_system,station_name,max_pad,first_seen_at,"
+            "last_seen_at,last_source) VALUES(21,?,'Near','Port','L',?,?,'eddn')",
+            (NEAR, FRESH, FRESH),
+        )
         with monkeypatch.context() as regional:
             regional.setattr(schema, "SCHEMA_VERSION", 74)
             schema.initialize(writer)

@@ -87,14 +87,15 @@ def load(
         rows = list(
             conn.execute(
                 "SELECT b.event_id,b.merits_event_id,b.victim_faction AS victim_power,b.victim_rank,"
-                " b.merits,b.killed_at AS at,b.powerplay_state,0 AS murder FROM bounties b"
+                " b.merits,b.killed_at AS at,b.powerplay_state,0 AS murder,f.game_version FROM bounties b"
                 " JOIN journal_events j ON j.event_id=b.event_id AND j.event='Bounty'"
-                " AND j.system_address=b.system_address"
+                " AND j.system_address=b.system_address LEFT JOIN journal_files f ON f.file_id=j.file_id"
                 " WHERE b.system_address=? AND b.pp_activity=? AND j.commander_scope=?"
                 " AND b.killed_at>=? AND b.killed_at<=? AND b.merits>0"
                 " UNION ALL SELECT h.event_id,NULL,h.controlling_power,h.detail,h.merits,h.handed_at,"
-                " h.powerplay_state,1 FROM handins h JOIN journal_events j ON j.event_id=h.event_id"
-                " AND j.system_address=h.system_address WHERE h.system_address=? AND h.pp_activity=?"
+                " h.powerplay_state,1,f.game_version FROM handins h JOIN journal_events j ON j.event_id=h.event_id"
+                " AND j.system_address=h.system_address LEFT JOIN journal_files f ON"
+                " f.file_id=j.file_id WHERE h.system_address=? AND h.pp_activity=?"
                 " AND h.kind='power_kill' AND j.commander_scope=? AND h.handed_at>=?"
                 " AND h.handed_at<=? AND h.merits>0 ORDER BY at DESC LIMIT ?",
                 (
@@ -116,7 +117,7 @@ def load(
             result["coverage"]["complete"] = False
             result["reasons"] = ["local_unit_row_limit"]
             return result
-        units, sources, seen = [], [], set()
+        sources, current_sources, seen = [], [], set()
         state = _field(candidate, "powerplay_state")
         for row in rows:
             weight = law.weight(row["victim_rank"])
@@ -132,7 +133,8 @@ def load(
                 continue
             if effect == "reinforcement" and row["victim_power"] == power:
                 continue
-            if bool(row["murder"]) != (effect == "undermining"):
+            legacy = law.legacy_reward(row["at"], row["game_version"])
+            if row["murder"] and not legacy or legacy and bool(row["murder"]) != (effect == "undermining"):
                 continue
             try:
                 moment = parse_timestamp(row["at"])
@@ -147,8 +149,8 @@ def load(
             if unit is None or not math.isfinite(unit) or unit <= 0:
                 continue
             seen.add(row["event_id"])
-            units.append(unit)
-            sources.append(
+            selected = sources if legacy else current_sources
+            selected.append(
                 {
                     "event_id": row["event_id"],
                     "merits_event_id": row["merits_event_id"],
@@ -159,12 +161,14 @@ def load(
                     "unit": unit,
                 }
             )
+        sources = current_sources or sources
+        units = [source["unit"] for source in sources]
         result["coverage"]["samples"] = len(units)
         if not units:
             result["reasons"] = ["local_unit_unavailable", "search_and_combat_cadence_unknown"]
             return result
         unit = median(units)
-        share = law.crime_share if effect == "undermining" else 0.0
+        share = law.crime_share if effect == "undermining" and law.legacy_reward(iso_utc(now)) else 0.0
         result.update(
             status="conditional",
             unit=unit,

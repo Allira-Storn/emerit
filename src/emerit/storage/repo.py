@@ -368,6 +368,17 @@ def ingest_journal_batch(
     return len(rows)
 
 
+def active_journal_scope(conn: sqlite3.Connection) -> str | None:
+    rows = conn.execute(
+        "SELECT commander_scope,timestamp,file_id FROM journal_events"
+        " WHERE event IN ('LoadGame','NewCommander','ClearSavedGame')"
+        " ORDER BY timestamp DESC,file_id DESC,line_no DESC LIMIT 2"
+    ).fetchall()
+    if len(rows) == 2 and rows[0][1] == rows[1][1] and rows[0][2] != rows[1][2] and rows[0][0] != rows[1][0]:
+        return None
+    return rows[0][0] if rows else None
+
+
 def load_journal_scopes(conn: sqlite3.Connection) -> dict[str, str | None]:
     """Read only committed per-file identity cursors."""
     return dict(conn.execute("SELECT file_name, commander_scope FROM journal_files"))
@@ -528,11 +539,15 @@ def record_pp_observation(conn: sqlite3.Connection, obs: PPObservation, sample_i
 
 
 def upsert_station(conn: sqlite3.Connection, station: StationSighting) -> None:
+    accept_services = (
+        "excluded.services_at IS NOT NULL AND (stations.services IS NULL OR "
+        "excluded.services_at >= COALESCE(stations.services_at, stations.last_seen_at))"
+    )
     conn.execute(
         "INSERT INTO stations (market_id, system_address, star_system, station_name, station_type, landing_pads,"
         " dist_from_star_ls, station_economy, services, is_carrier, is_stronghold_carrier, first_seen_at,"
-        " last_seen_at, last_source, max_pad, body_name, controlling_faction)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        " last_seen_at, last_source, max_pad, body_name, controlling_faction, services_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         " ON CONFLICT(market_id) DO UPDATE SET"
         " max_pad = COALESCE(excluded.max_pad, stations.max_pad),"
         " body_name = COALESCE(excluded.body_name, stations.body_name),"
@@ -547,7 +562,8 @@ def upsert_station(conn: sqlite3.Connection, station: StationSighting) -> None:
         " landing_pads = COALESCE(excluded.landing_pads, stations.landing_pads),"
         " dist_from_star_ls = COALESCE(excluded.dist_from_star_ls, stations.dist_from_star_ls),"
         " station_economy = COALESCE(excluded.station_economy, stations.station_economy),"
-        " services = COALESCE(excluded.services, stations.services),"
+        f" services = CASE WHEN {accept_services} THEN excluded.services ELSE stations.services END,"
+        f" services_at = CASE WHEN {accept_services} THEN excluded.services_at ELSE stations.services_at END,"
         " is_carrier = MAX(stations.is_carrier, excluded.is_carrier),"
         " is_stronghold_carrier = MAX(stations.is_stronghold_carrier, excluded.is_stronghold_carrier),"
         " first_seen_at = MIN(stations.first_seen_at, excluded.first_seen_at),"
@@ -572,6 +588,7 @@ def upsert_station(conn: sqlite3.Connection, station: StationSighting) -> None:
             station.max_pad,
             station.body_name,
             station.controlling_faction,
+            station.seen_at if station.services is not None else None,
         ),
     )
 
@@ -1195,12 +1212,23 @@ _CANDIDATE_PARAMETER_LIMIT = 262_144
 _CANDIDATE_INTEGER_MAX = (1 << 63) - 1
 _CANDIDATE_PAYLOAD_DOMAIN = b"emerit-ranking-sql-v1\x00"
 _CANDIDATE_AUTHORITY = object()
-_CANDIDATE_INSERT_SQL = (
-    "INSERT INTO candidates (run_id, rank, system_address, system_name, status, score, controlling_power,"
+_CANDIDATE_DATA_COLUMNS = (
+    "system_address, system_name, status, score, controlling_power,"
     " powerplay_state, pp_observed_at, best_commodity, best_sell_price, best_demand, best_station,"
     " best_station_pad, best_price_observed_at, res_level, carrier_status, distance_ly, reasons, checklist,"
-    " evidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    " evidence"
 )
+_CANDIDATE_INSERT_SQL = (
+    f"INSERT INTO candidates (run_id, rank, {_CANDIDATE_DATA_COLUMNS})"
+    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
+
+
+def candidate_refresh_values(conn, run_id, address):
+    """Fetch the same projected columns, in the same order used to seal the native row."""
+    return conn.execute(
+        f"SELECT {_CANDIDATE_DATA_COLUMNS} FROM candidates WHERE system_address=? AND run_id=?", (address, run_id)
+    ).fetchone()
 
 
 class CandidateWriteError(RuntimeError):
@@ -2328,10 +2356,16 @@ def power_kills(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     (`handins` de genre `power_kill`, la puissance visée est celle qui tient le système). `murder` les distingue :
     un meurtre paie le crime en plus du rang. Un `Bounty` de pirate sort aussi : l'appelant garde les puissances."""
     return conn.execute(
-        "SELECT victim_faction AS victim_power, victim_rank, pp_activity, system_address, star_system, amount,"
-        " merits, killed_at, 0 AS murder FROM bounties WHERE merits IS NOT NULL AND merits > 0"
-        " UNION ALL SELECT controlling_power, detail, pp_activity, system_address, star_system, 0, merits,"
-        " handed_at, 1 FROM handins WHERE kind = 'power_kill' AND merits IS NOT NULL AND merits > 0"
+        "SELECT b.victim_faction AS victim_power, b.victim_rank, b.pp_activity,"
+        " b.system_address, b.star_system, b.amount,"
+        " b.merits, b.killed_at, 0 AS murder, f.game_version, b.controlling_power FROM bounties b"
+        " LEFT JOIN journal_events j ON j.event_id=b.event_id LEFT JOIN journal_files f ON f.file_id=j.file_id"
+        " WHERE b.merits IS NOT NULL AND b.merits > 0"
+        " UNION ALL SELECT h.controlling_power, h.detail, h.pp_activity, h.system_address, h.star_system, 0, h.merits,"
+        " h.handed_at, 1, f.game_version, h.controlling_power FROM handins h LEFT JOIN"
+        " journal_events j ON j.event_id=h.event_id"
+        " LEFT JOIN journal_files f ON f.file_id=j.file_id WHERE h.kind = 'power_kill' AND"
+        " h.merits IS NOT NULL AND h.merits > 0"
         " ORDER BY killed_at DESC"
     ).fetchall()
 
@@ -4744,6 +4778,23 @@ def commodity_means(conn: sqlite3.Connection) -> dict[str, int]:
 
 
 # --- phase J : détails de système, état opérationnel des stations --------------------------------------------------
+
+
+def set_system_security(conn: sqlite3.Connection, address: int, security: str, seen_at: str) -> None:
+    """Keep the latest security measurement, including across journal replays."""
+    conn.execute(
+        "UPDATE systems SET security=?, security_at=? WHERE system_address=? AND (security IS"
+        " NULL OR COALESCE(security_at,last_seen_at)<=?)",
+        (security, seen_at, address, seen_at),
+    )
+
+
+def set_system_government(conn: sqlite3.Connection, address: int, government: str, seen_at: str) -> None:
+    conn.execute(
+        "UPDATE systems SET government=?, government_at=? WHERE system_address=? "
+        "AND (government IS NULL OR COALESCE(government_at,last_seen_at)<=?)",
+        (government, seen_at, address, seen_at),
+    )
 
 
 def set_system_details(

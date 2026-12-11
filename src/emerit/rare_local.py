@@ -23,8 +23,9 @@ from itertools import groupby
 from statistics import median
 from typing import Any
 
-from emerit import rare_eligibility
+from emerit import market_law, rare_eligibility
 from emerit.catalog import classify_station, commodity_symbol
+from emerit.journal.cargo import construction_delivery
 from emerit.journal.market_snapshot import rarity_items
 from emerit.market_facts import MarketRarityReader, MarketSaleFact, RarityBudget
 from emerit.powerplay import activity_for, canonical_power, parse_timestamp, stored_powers
@@ -40,6 +41,7 @@ EVENTS = (
     "Loadout",
     "Cargo",
     "CargoTransfer",
+    "ColonisationContribution",
     "MarketBuy",
     "MarketSell",
     "Docked",
@@ -487,6 +489,10 @@ def _contexts(events: list[dict[str, Any]], *, checkpoint=None) -> tuple[dict[in
                 buys = {}
             elif delta:
                 buys.pop(key, None)
+        elif event == "ColonisationContribution":
+            for key, quantity in construction_delivery(data).items():
+                hold = _move_stock(hold, key, -quantity, profile.get("cargo_capacity"))
+                buys.pop(key, None)
         elif event in {"CargoTransfer", "CollectCargo", "MiningRefined", "EjectCargo", "Died", "Shutdown"}:
             hold, buys = None, {}
         elif event == "MarketBuy":
@@ -535,11 +541,7 @@ def _contexts(events: list[dict[str, Any]], *, checkpoint=None) -> tuple[dict[in
                 "sale_carrier": carrier
                 if carrier is not False or (isinstance(station_type, str) and station_type.strip())
                 else None,
-                "sale_legal": True
-                if data.get("StolenGoods") is False and data.get("BlackMarket") is False
-                else False
-                if data.get("StolenGoods") is True or data.get("BlackMarket") is True
-                else None,
+                "sale_legal": market_law.sale_legality(data, at),
             }
             buys.pop(commodity, None)
             if hold is not None and quantity is not None:
@@ -1162,7 +1164,13 @@ _BASKET_STRUCTURAL = frozenset(
         "Synthesis",
     }
 )
-_BASKET_MUTATIONS = _POWER_CARGO | {"EjectCargo", "CollectCargo", "CargoTransfer", "MiningRefined"}
+_BASKET_MUTATIONS = _POWER_CARGO | {
+    "EjectCargo",
+    "CollectCargo",
+    "CargoTransfer",
+    "MiningRefined",
+    "ColonisationContribution",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -1410,6 +1418,9 @@ def _basket_profile_reason(reference, current):
 
 def _basket_mutation_effect(row, keys):
     data = row["payload"]
+    if row["event"] == "ColonisationContribution":
+        delivery = construction_delivery(data)
+        return bool(keys.intersection(delivery)), False, bool(delivery)
     received = data.get("Transfers") if row["event"] == "CargoTransfer" else [data]
     entries = received if isinstance(received, list) else []
     certain, possible, changes = False, not isinstance(received, list), False
@@ -3450,8 +3461,7 @@ def _native_sale_proofs(rows, lots, *, budget, coverage, checkpoint):
                 or _integer(payload.get("MarketID")) != dock["market_id"]
                 or _symbol(payload.get("Type")) != quote.get("commodity")
                 or _key(quote.get("observed_at")) != row["timestamp"]
-                or payload.get("StolenGoods") is not False
-                or payload.get("BlackMarket") is not False
+                or market_law.sale_legality(payload, row["timestamp"]) is not True
                 or price is None
                 or price <= 0
                 or price != quote.get("price")

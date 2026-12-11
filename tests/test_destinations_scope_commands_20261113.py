@@ -116,6 +116,15 @@ def test_scope_controls_remain_visible_and_readable(settings, qapp, monkeypatch,
         window.show()
         qapp.processEvents()
         page = window.candidates_rank_page
+        assert window.destinations_empty.view["kind"] == "scheduled"
+        assert window.freshness.text() == qt.tr("Recalcul prévu")
+        assert window.local_global_status.isHidden() and window.recompute_button.isHidden()
+        assert window.grab().save(str(tmp_path / f"scheduled-{language}-{width}.png"))
+        # An idle scheduler has a manual command. The first run above was already scheduled.
+        engine.scheduler.get("candidates").due_at = None
+        window._show_freshness()
+        window._show_empty()
+        qapp.processEvents()
         help_label = window.ranking_scope_help
         controls = (window.recompute_button, window.local_ranking_button, window.global_ranking_button)
         assert all(control.isVisibleTo(page) for control in controls)
@@ -138,17 +147,19 @@ def test_scope_controls_remain_visible_and_readable(settings, qapp, monkeypatch,
         assert engine.ui_state("candidates_filter") is None
         assert engine.ui_state("candidates_columns") is None
         assert engine.ranking_job_state()["requested"] is None
-        window.distance_filter.setValue(10)
-        window.search_filter.setText("Synthetic")
-        qapp.processEvents()
-        assert engine.reference_info()["name"] == "Kamadhenu"
-        assert not requests
-        window._show_reference(engine.reference_info())
         window.recompute_button.setFocus(Qt.FocusReason.OtherFocusReason)
         QTest.keyClick(window.recompute_button, Qt.Key.Key_Space)
         assert requests == ["candidates"]
         assert engine.ranking_job_state()["requested"] == "manuel"
         assert not engine.ranking_job_state()["running"]
+        window.distance_filter.setValue(10)
+        window.search_filter.setText("Synthetic")
+        qapp.processEvents()
+        assert engine.reference_info()["name"] == "Kamadhenu"
+        window._show_reference(engine.reference_info())
+        assert not window.recompute_button.isEnabled()
+        QTest.keyClick(window.recompute_button, Qt.Key.Key_Space)
+        assert requests == ["candidates"]
         QTest.mouseClick(window.local_ranking_button, Qt.MouseButton.LeftButton)
         assert window._local_mode and window._local_request.radius_ly == 10
         assert window.global_ranking_button.isEnabled()
