@@ -5,6 +5,8 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-11
+
 - Destinations keeps valid scores between global calculations, including after restarting Emerit on Windows. A changed buyer, mining site or route updates the destinations that depend on it. The ranking still checks for newly eligible systems and for estimates that have expired.
 - While the first global ranking runs, Destinations shows an automatic preview within 25 ly of a known departure. The global ranking replaces it when ready. A manually selected local ranking stays open.
 - Destinations stops searching for additional buyers for laser-mined commodities once a system qualifies. The ranking still compares all eligible sales and ships. Upgrades that need to replay journals now decode each complete line once, including when a file was only partly imported.
