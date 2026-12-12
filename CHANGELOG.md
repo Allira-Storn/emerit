@@ -5,6 +5,8 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-12
+
 - You can now limit each Discord bot to systems controlled by your faction. The Powerplay bot also monitors
   squadron targets even outside the selected radius. New bots start with these limits. Existing bots keep
   their previous coverage until you change it in Settings → Discord.
