@@ -20,7 +20,7 @@ from emerit.storage import repo
 _NAME = "ranking-inputs.cache"
 # Bump when an evaluator input, clock boundary or calculation changes outside the
 # versioned rules, projection, derivation and checklist. UI-only releases can resume the same work.
-_POLICY_VERSION = 1
+_POLICY_VERSION = 2
 _LIMIT = 64 * 1024 * 1024
 _LINE = 256 * 1024
 _DOMAIN = "Emerit ranking inputs v1 "

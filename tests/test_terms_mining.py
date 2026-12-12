@@ -52,7 +52,9 @@ def test_every_key_of_the_b2_families_has_a_term_in_each_client_or_says_what_it_
     assert set(terms.keys("ring_class")) == set(rules.RING_CLASSES)
     assert set(terms.keys("reserve")) == set(rules.RESERVE_ALIASES.values())
     assert set(terms.keys("body_class")) == set(rules.BODY_CLASS_ALIASES.values())
-    assert set(terms.keys("site")) == set(catalog.DROP_SITE_CLASSES.values()) | {"PlanetaryMiningLocation"}
+    assert set(terms.keys("site")) == set(catalog.DROP_SITE_CLASSES.values()) | catalog.LOCAL_COMBAT_SITES | {
+        "PlanetaryMiningLocation"
+    }
     tools = {family for _token, family in catalog.MINING_TOOL_FAMILIES}
     assert set(terms.keys("mining_tool")) == tools == set(RULES.tools)
     assert set(terms.keys("effect")) == {"undermining", "reinforcement", "acquisition", "focused_undermining"}
@@ -76,7 +78,9 @@ def test_every_key_of_the_b2_families_has_a_term_in_each_client_or_says_what_it_
                 status = entry.statuses[lang]
                 assert (status == "missing") == (lang not in entry.words), (family, key, lang)
                 if status in terms.PROVEN:  # une preuve, et sa date : aucun terme n'est donné pour celui d'un client
-                    assert entry.source and date.fromisoformat(entry.read_on) <= date(2026, 10, 7), (family, key)
+                    assert entry.source and date.fromisoformat(entry.read_on) <= date.fromisoformat(
+                        terms.lexicon().reference_date
+                    ), (family, key)
 
 
 def test_an_unproven_french_term_keeps_emerit_s_word_and_says_so() -> None:

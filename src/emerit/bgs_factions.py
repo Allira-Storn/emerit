@@ -13,14 +13,14 @@ from emerit.bgs import faction_key as canonical_key
 from emerit.i18n import N_, Lang
 from emerit.powerplay import parse_timestamp
 
-CREDIT_KINDS = ("bounties", "purchase", "trade", "exploration", "organic")
-KINDS = ("mission", "failed", "bounties", "purchase", "trade", "exploration", "organic", "power_kills", "faction_kills")
+CREDIT_KINDS = ("bond", "bounties", "purchase", "trade", "exploration", "organic")
+KINDS = ("mission", "failed", *CREDIT_KINDS, "power_kills", "faction_kills")
 COLUMNS = (N_("Faction"), N_("Système"), N_("Missions et crans"), N_("Crédits relevés"), N_("Autres actions"))
 COLUMN_HELP = (
     N_("Faction nommée par les faits relevés ; ce choix ne change pas la faction suivie."),
     N_("Lieu reçu de l'action ou de son effet ; une localisation incomplète reste distincte."),
     N_("Remises distinctes et crans relevés, sans mesure de ton effet sur l'influence."),
-    N_("Crédits dépensés en achats, bénéfices de vente positifs et autres remises, par catégorie."),
+    N_("Achats, bénéfices positifs et remises. Les obligations obtenues peuvent aussi figurer dans les remises."),
     N_("Échecs ou abandons et meurtres dans la juridiction ; la victime n'est pas attribuée à cette faction."),
 )
 DETAIL_COLUMNS = (N_("Date relevée"), N_("Action"), N_("Factions"), N_("Systèmes"), N_("Relevés et réserves"))
@@ -43,6 +43,7 @@ LIMITS = N_(
 LABELS = {
     "mission": N_("Mission terminée"),
     "failed": N_("Mission échouée ou abandonnée"),
+    "bond": N_("Obligations de combat obtenues"),
     "bounties": N_("Primes et obligations remises"),
     "purchase": N_("Achats à la station"),
     "trade": N_("Bénéfice commercial positif"),
@@ -191,12 +192,15 @@ def validate(snapshot: Mapping[str, Any]) -> None:
     for event in events:
         if (
             not isinstance(event, Mapping)
-            or set(event) not in (EVENT_FIELDS, EVENT_FIELDS | {"market"}, EVENT_FIELDS | {"port"})
+            or set(event)
+            not in (EVENT_FIELDS, EVENT_FIELDS | {"market"}, EVENT_FIELDS | {"port"}, EVENT_FIELDS | {"opponent"})
             or not _int(event["key"], 1)
             or event["key"] in keys
             or event["kind"] not in KINDS
         ):
             raise ValueError("Invalid BGS event")
+        if "opponent" in event and (event["kind"] != "bond" or not _text(event["opponent"])):
+            raise ValueError("Invalid combat opponent")
         if "port" in event and (
             event["kind"] != "purchase" or not isinstance(event["port"], str) or not event["port"].strip()
         ):
@@ -442,9 +446,12 @@ def _summaries(selected: list[tuple[Mapping[str, Any], list[Mapping[str, Any]]]]
         amount = sum(a["amount"] for a in entries if a["quantity_state"] == "known")
         missing = sum(a["quantity_state"] == "unknown" for a in entries)
         value = _credits(amount, lang) if kind in CREDIT_KINDS else _number(amount, lang)
-        if kind == "purchase" and missing == len(entries):
+        if kind in {"purchase", "bond"} and missing == len(entries):
             value = lang.tr(UNKNOWN)
         text = lang.tr(N_("{0} : {1}")).format(lang.tr(LABELS[kind]), value)
+        if kind == "bond":
+            awards = sum(e["kind"] == kind for e, _items in selected)
+            text = lang.tr(N_("Obligations de combat obtenues ({0}) : {1}")).format(_number(awards, lang), value)
         if missing:
             text += " · " + lang.tr(N_("Montants inconnus : {0}")).format(_number(missing, lang))
         (credits if kind in CREDIT_KINDS else others).append(text)
@@ -564,6 +571,8 @@ def detail_rows(
             details.append(lang.tr(bgs_missions.REPORT_GIVER).format(event["giver"]))
         if "port" in event:
             details.append(event["port"])
+        if event.get("opponent"):
+            details.append(lang.tr(N_("Faction adverse : {0}")).format(event["opponent"]))
         details.extend(market_law.description(event.get("market", {}), lang))
         details.extend(lang.tr(REASONS[r]) for r in event["reasons"])
         moment = parse_timestamp(event["at"]).astimezone() if event["at"] else None

@@ -56,6 +56,16 @@ def test_unrelated_commits_admit_a_current_whole_snapshot(owner, monkeypatch, co
         connection.close()
 
 
+def _repeat_fleet_input(connection):
+    # A real A -> B -> A moves the fleet revision without changing the final book.
+    before = repo.get_meta(connection, repo.MINING_CAPACITY_META_KEY)
+    repo.set_meta(connection, repo.MINING_CAPACITY_META_KEY, "101")
+    if before is None:
+        connection.execute("DELETE FROM meta WHERE key=?", (repo.MINING_CAPACITY_META_KEY,))
+    else:
+        repo.set_meta(connection, repo.MINING_CAPACITY_META_KEY, before)
+
+
 def test_role_receipt_refuses_relevant_commit_during_second_snapshot(owner, monkeypatch):
     engine, settings, requests = owner
     _seed(engine, settings)
@@ -67,7 +77,12 @@ def test_role_receipt_refuses_relevant_commit_during_second_snapshot(owner, monk
         result = original(connection)
         calls.append(True)
         if len(calls) == 1:
-            _commit(settings, "unrelated")
+            other = db.connect(settings.db_path)
+            try:
+                with db.write_transaction(other):
+                    _repeat_fleet_input(other)
+            finally:
+                other.close()
         elif len(calls) == 2:
             _commit(settings, "legacy")
         return result
@@ -101,7 +116,7 @@ def test_repeated_unrelated_commits_do_not_prevent_a_role_receipt(owner, monkeyp
 
     monkeypatch.setattr(ship_role_reader, "read_document", document)
     engine._job_role_context()
-    assert len(calls) == 4 and engine.role_snapshot() is not None
+    assert len(calls) == 1 and engine.role_snapshot() is not None
 
 
 def test_change_during_third_snapshot_is_included_by_the_reserved_read(owner, monkeypatch):
@@ -120,7 +135,7 @@ def test_change_during_third_snapshot_is_included_by_the_reserved_read(owner, mo
             foreign = db.connect(settings.db_path)
             try:
                 foreign.execute("BEGIN IMMEDIATE")
-                repo.set_meta(foreign, "synthetic:noise", str(len(calls)))
+                _repeat_fleet_input(foreign)
                 foreign.execute("COMMIT")
             finally:
                 foreign.close()
@@ -166,7 +181,7 @@ def test_waiting_writer_resumes_after_role_receipt(owner, monkeypatch):
             other = db.connect(settings.db_path)
             try:
                 other.execute("BEGIN IMMEDIATE")
-                repo.set_meta(other, "synthetic:unrelated", str(len(calls)))
+                _repeat_fleet_input(other)
                 other.execute("COMMIT")
             finally:
                 other.close()
@@ -686,7 +701,7 @@ def test_materialization_failure_releases_only_owned_snapshot(owner, monkeypatch
         foreign = db.connect(settings.db_path)
         try:
             foreign.execute("BEGIN IMMEDIATE")
-            repo.set_meta(foreign, "synthetic:noise", str(len(calls)))
+            _repeat_fleet_input(foreign)
             foreign.execute("COMMIT")
         finally:
             foreign.close()
@@ -760,6 +775,6 @@ def test_absent_document_ranking_reloads_under_a_coherent_snapshot(owner, monkey
         )
         assert methods == legacy[0] and used.document.status == "absent"
         assert effective == settings.mining_methods
-        assert len(calls) == 2 and not connection.in_transaction
+        assert len(calls) == 1 and not connection.in_transaction
     finally:
         connection.close()

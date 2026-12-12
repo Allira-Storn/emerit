@@ -21,6 +21,44 @@ from tests.test_ship_roles_engine import NOW
 pytest_plugins = ("tests.test_ship_roles_engine",)
 
 
+@pytest.mark.parametrize("restore", [False, True])
+def test_scheduled_profile_edit_releases_old_pass_and_publishes_once(published, monkeypatch, restore):
+    engine, _, proof = published
+    monkeypatch.setattr(engine, "_request_safely", engine_module.AppEngine._request_safely.__get__(engine))
+    job = engine.scheduler.add(Job("candidates", "Synthetic", engine._job_candidates, interval=timedelta(hours=1)))
+    seen = []
+    original_selection = engine.activities
+    chosen = {"bounty_hunting"}
+    order = (("score", True),)
+    original = engine._pace_evaluated_system
+
+    def change_after_first_row(count, seconds):
+        seen.append(count)
+        if len(seen) == 1:
+            engine.set_profile(activities=chosen)["handle"].result(5)
+            if restore:
+                engine.set_profile(activities=original_selection)["handle"].result(5)
+        return original(count, seconds)
+
+    monkeypatch.setattr(engine, "_pace_evaluated_system", change_after_first_row)
+    assert engine.scheduler.run_job(job) == "deferred"
+    assert seen == [1] and job.requested == "profil"
+    assert repo.latest_candidate_run(engine._job_conn)["run_id"] == proof.run_id
+    if restore:
+        assert engine.activities == original_selection
+        assert engine.scheduler.run_job(job) == "ok" and job.requested is None
+        return
+    preview = engine.historical_candidates_page(present.CandidateFilter(), order, 50)
+    assert preview["historical_context"]["activity_preview"]
+    assert all(row["best_activity"] == "bounty_hunting" for row in preview["rows"])
+    assert engine.scheduler.run_job(job) == "ok" and job.requested is None
+    page = engine.candidates_page(present.CandidateFilter(hide_excluded=False), order, 50)
+    assert page["ranking_state"] == "current" and page["run"]["run_id"] != proof.run_id
+    assert page["run"]["parameters"]["activities"] == ["bounty_hunting"]
+    assert len(page["rows"]) > len(preview["rows"])
+    assert not any(row["best_activity"] == engine_module.candidate_engine.MINING_ACTIVITY for row in page["rows"])
+
+
 @pytest.fixture
 def published(owner, monkeypatch):
     engine, settings, _requests = owner

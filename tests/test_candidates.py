@@ -187,6 +187,9 @@ def test_known_ring_for_a_common_laser_ore_and_no_market_only_prospect(conn, set
 
 
 def test_acquisition_common_laser_ore_uses_the_supports_own_hotspot_evidence(conn, settings):
+    # This check isolates mining. A personally noted RES can also qualify the
+    # support as a hunting destination independently of the gold buyer.
+    repo.set_chosen_activities(conn, {engine.MINING_ACTIVITY})
     name = "Support"
     _system(conn, 81, name, settings.power, "Fortified")
     _system(conn, 82, "Export", None, "Unoccupied", 2)
@@ -509,6 +512,115 @@ def _populate(conn: sqlite3.Connection) -> None:
     _res(conn, 700, "res_low", "eddn", 3)
     _station(conn, 7001, 700, "Eta Outpost", "S")
     _market(conn, 7001, "platinum", 65000, 9000, 1)
+
+
+def test_combat_profile_finds_populated_targets_without_examining_mines(conn, settings, monkeypatch):
+    from emerit import local_ranking_scope, score
+
+    profile = frozenset({"bounty_hunting", "power_kills", "commit_crimes", "scan_datalinks", "scan_ships_wakes"})
+    assert not engine.requires_fleet(profile)
+    assert all(
+        engine.requires_fleet(profile | {activity})
+        for activity in (engine.MINING_ACTIVITY, engine.power_loops.TRANSPORT, engine.power_loops.FLOOD)
+    )
+    repo.set_chosen_activities(conn, profile)
+    repo.upsert_system(conn, 1, settings.reference_system, 0.0, 0.0, 0.0, _ago(1))
+    _system(conn, 31, "Nearby", "Li Yong-Rui", "Exploited", x=8.0)
+    _system(conn, 32, "Distant", "Edmund Mahon", "Fortified", x=100.0)
+    _system(conn, 33, "Out of reach", None, "Unoccupied", x=2.0)
+    _system(conn, 34, "Empty", "Li Yong-Rui", "Fortified", x=10.0)
+    _system(conn, 35, "No Powerplay", None, None, x=10.0)
+    conn.execute("UPDATE systems SET population=4500 WHERE system_address IN (31,32,33,35)")
+    conn.execute("UPDATE systems SET powers='[\"Edmund Mahon\"]' WHERE system_address=33")
+    calibration = score.Calibration(
+        action_speed={"power_kill": (18.0, 4), "crime_kill": (11.0, 6)},
+        power_kill_merits={"undermining": (300.0, 20)},
+        action_yield={("crime_kill", "undermining"): (12.0, 3, 3)},
+    )
+    monkeypatch.setattr(score, "calibrate", lambda *args, **kwargs: calibration)
+    direct = engine.evaluate_one(conn, 31, "Nearby", settings, RULES, activities=profile, now=NOW)
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("This profile does not call for a mining plan or cargo rotation")
+
+    for name in ("_universe", "_mining_configurations", "_evaluate_mining_plan", "_bodies", "_prospecting", "_rings"):
+        monkeypatch.setattr(engine, name, unexpected)
+    monkeypatch.setattr(engine.power_loops.LoopContext, "load", unexpected)
+    monkeypatch.setattr(engine.ship_role_reader, "load", unexpected)
+    rows = engine.generate(conn, settings, RULES, now=NOW)
+    assert {row.system_address for row in rows} == {31, 32}
+    here = next(row for row in rows if row.system_address == 31)
+    assert here.best_activity == direct.best_activity == "power_kills"
+    assert here.merits_per_hour_est == direct.merits_per_hour_est == 5400.0
+    assert here.status != "exclu" and not here.mining_methods
+    assert {item["key"] for item in here.activity_scores} == {"power_kills", "commit_crimes"}
+    selections = []
+    nearby = engine.generate(
+        conn,
+        settings,
+        RULES,
+        now=NOW,
+        _local_scope=local_ranking_scope.Scope((0.0, 0.0, 0.0), 8.0),
+        _local_selection=selections.append,
+    )
+    assert nearby == [here] and selections[0].outside == 1
+
+
+def test_mixed_ranking_combines_independent_systems_and_deduplicates_shared_ones(conn, settings):
+    repo.set_chosen_activities(conn, {engine.MINING_ACTIVITY, "commit_crimes"})
+    _system(conn, 31, "Both", "Edmund Mahon", "Fortified")
+    _system(conn, 32, "Without rings", "Li Yong-Rui", "Exploited")
+    _system(conn, 33, "Home", settings.power, "Exploited")
+    conn.execute("UPDATE systems SET population=1200")
+    _res(conn, 31, "res_high", "journal", 2)
+    rows = engine.generate(conn, settings, RULES, now=NOW)
+    assert sorted(row.system_address for row in rows) == [31, 32]
+    by_address = {row.system_address: {item["key"] for item in row.activity_scores} for row in rows}
+    assert {"commit_crimes", engine.MINING_ACTIVITY} <= by_address[31]
+    assert "commit_crimes" in by_address[32] and engine.MINING_ACTIVITY not in by_address[32]
+    repo.set_chosen_activities(conn, {engine.MINING_ACTIVITY})
+    assert [row.system_address for row in engine.generate(conn, settings, RULES, now=NOW)] == [31]
+
+
+def test_hunting_and_scanning_use_their_own_sites(conn, settings, monkeypatch):
+    from emerit import score
+
+    _system(conn, 31, "Beacon", settings.power, "Fortified")
+    _system(conn, 32, "Port", settings.power, "Fortified")
+    _system(conn, 33, "Uplink", "Li Yong-Rui", "Exploited")
+    _station(conn, 320, 32, "Port", "S")
+    _station(conn, 330, 33, "Relay", "S")
+    conn.execute("UPDATE stations SET station_type='Coriolis' WHERE market_id=320")
+    conn.execute("UPDATE stations SET station_type='MegaShip' WHERE market_id=330")
+    repo.upsert_signal_sighting(
+        conn,
+        SignalSighting(31, "Beacon", "Synthetic", "NavBeacon", None, "compromised_nav_beacon", _ago(1), "journal"),
+    )
+    assert engine._activity_destinations(conn, settings, RULES, frozenset({"holoscreen_hacking"})) == {32: "Port"}
+    assert engine._activity_destinations(conn, settings, RULES, frozenset({"scan_datalinks"})) == {33: "Uplink"}
+    repo.set_chosen_activities(conn, {"bounty_hunting"})
+    calibration = score.Calibration(
+        bounty_credits_per_hour=1_000_000,
+        bounty_speed_by_site={"compromised_nav_beacon": 5_008_000},
+        bounty_site_samples={"compromised_nav_beacon": 2},
+    )
+    monkeypatch.setattr(score, "calibrate", lambda *args, **kwargs: calibration)
+    (beacon,) = engine.generate(conn, settings, RULES, now=NOW)
+    assert beacon.system_address == 31 and beacon.best_activity == "bounty_hunting"
+    assert beacon.merits_per_hour_est == 1000 and beacon.system_res_level is None
+    _station(conn, 310, 31, "Small Port", "S")
+    mixed = engine.evaluate_system(
+        conn,
+        31,
+        "Beacon",
+        replace(settings, required_pad="L"),
+        RULES,
+        NOW,
+        None,
+        activities=frozenset({"bounty_hunting", engine.MINING_ACTIVITY}),
+        calibration=calibration,
+    )
+    assert mixed.status != "exclu" and mixed.best_activity == "bounty_hunting"
 
 
 def test_statuses_and_ranking(conn: sqlite3.Connection, settings: Settings) -> None:

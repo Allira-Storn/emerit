@@ -160,6 +160,46 @@ def test_a_murdered_agent_of_the_ruling_power_is_a_power_kill(settings: Settings
     conn.close()
 
 
+def test_current_crime_reward_and_another_pilots_scan_agree_in_both_readers(settings: Settings) -> None:
+    from datetime import UTC, datetime
+
+    from emerit import combat
+
+    events = [
+        _ev("18:00:00", "Fileheader", part=1, language="French/FR", gameversion="4.5.0.0", build="r1"),
+        _ev("18:00:01", "LoadGame", Commander="Synthetic", FID="F1", Ship="Test"),
+        _ev("18:00:02", "Powerplay", Power="A. Lavigny-Duval", Merits=100),
+        _ev(
+            "18:00:03",
+            "Location",
+            StarSystem="Example",
+            SystemAddress=900,
+            StarPos=[0.0, 0.0, 0.0],
+            ControllingPower="Li Yong-Rui",
+            Powers=["Li Yong-Rui"],
+            PowerplayState="Exploited",
+        ),
+        _ev("18:00:10", "SupercruiseDestinationDrop", Type="$MULTIPLAYER_SCENARIO80_TITLE;"),
+        _scan("18:01:00", "First", "", "Dangerous", "Wanted"),
+        _scan("18:01:40", "Other", "", "Expert", "Hunter"),
+        _murder("18:01:42", "First"),
+        _merits("18:01:43", 27, 127),
+        _ev("18:02:00", "SupercruiseEntry"),
+    ]
+    write_journal(settings.journal_dir, "Journal.2026-09-14T180000.01.log", events)
+    assert run_backfill(settings) == 0
+    conn = db.connect(settings.db_path)
+    try:
+        trials.rebuild(conn, settings, RULES)
+        (credited,) = conn.execute("SELECT kind, merits FROM handins WHERE merits > 0")
+        observed = combat.load(conn, RULES, now=datetime(2026, 9, 14, 19, tzinfo=UTC), power="Arissa Lavigny-Duval")
+        assert credited["kind"] == "crime_kill"
+        assert observed["passages"][0]["merits"]["crime_candidate"] == credited["merits"] == 27
+        assert conn.execute("SELECT COUNT(*) FROM bounties").fetchone()[0] == 0
+    finally:
+        conn.close()
+
+
 def test_a_power_agent_bounty_takes_the_line_its_rank_explains(settings: Settings) -> None:
     """En renforcement, le scan payé dans la même seconde passait devant la prime et la lui volait."""
     conn = _prepare(settings)

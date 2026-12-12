@@ -98,9 +98,20 @@ def test_actual_producer_seals_receipt_and_market_change_retires_its_admission(s
         page = engine.candidates_page(present.CandidateFilter(), present.DEFAULT_SORT, 100)
         assert page["ranking_state"] == "current"
         row = next(item for item in page["rows"] if item["system_address"] == TARGET)
+        if not initial_mining:
+            # A hunting-only ranking doesn't value ore. Re-enabling mining must
+            # rebuild the complete receipt even if the system is already ranked.
+            assert row["best_activity"] == "bounty_hunting"
+            assert "mining_basket_receipt" not in row["evidence"]
+            assert all(a["key"] != "sell_mined_resources" for a in row["activity_scores"])
+            engine.set_activities({"bounty_hunting", "sell_mined_resources"})
+            engine._job_candidates()
+            page = engine.candidates_page(present.CandidateFilter(), present.DEFAULT_SORT, 100)
+            assert page["ranking_state"] == "current"
+            row = next(item for item in page["rows"] if item["system_address"] == TARGET)
         receipt = row["evidence"]["mining_basket_receipt"]
         assert receipt["state"] == "complete" and receipt["branch"] == "historical"
-        assert (row["best_activity"] == "sell_mined_resources") is initial_mining
+        assert row["best_activity"] == "sell_mined_resources"
         mining = next(a for a in row["activity_scores"] if a["key"] == "sell_mined_resources")
         assert candidates.mining_decision_available(mining) and mining["merits_per_hour"] > 0
         assert [(item["commodity"], item["tons"]) for item in receipt["rows"]] == [
@@ -121,7 +132,9 @@ def test_actual_producer_seals_receipt_and_market_change_retires_its_admission(s
         raw = db.connect(settings.db_path)
         try:
             stored = json.loads(
-                raw.execute("SELECT evidence FROM candidates WHERE system_address = ?", (TARGET,)).fetchone()[0]
+                raw.execute(
+                    "SELECT evidence FROM candidates WHERE system_address = ? ORDER BY run_id DESC LIMIT 1", (TARGET,)
+                ).fetchone()[0]
             )
             assert stored["mining_basket_receipt"] == receipt
             assert raw.execute("SELECT COUNT(*) FROM source_requests").fetchone()[0] == 0

@@ -274,6 +274,44 @@ def test_historical_state_help_changes_language_without_relabelling_saved_cells(
         )
 
 
+def test_activity_change_clears_old_rows_before_worker_and_returns_to_full_ranking(window, monkeypatch):
+    main, engine, _ = window
+    assert any(row["best_activity"] == "sell_mined_resources" for row in main.visible_rows)
+    held = []
+    current = engine.set_profile(activities={"bounty_hunting"})
+    current["handle"].result(5)
+    with monkeypatch.context() as patch:
+        patch.setattr(main, "_request_view", lambda name, compute, apply: held.append((name, compute, apply)))
+        main._profile_applied(current)
+        assert main.page_index == 0 and not main.visible_rows and not main.candidates_table.rowCount()
+    _, compute, apply = next(item for item in reversed(held) if item[0] == "table")
+    apply(compute())
+    assert main._ranking_display_state == "historical"
+    assert main._historical_context["activity_preview"]
+    assert all(row["best_activity"] == "bounty_hunting" for row in main.visible_rows)
+    assert main.local_global_status.text().startswith(("Aperçu", "Preview"))
+    assert not main._page_context_pending
+    assert engine.scheduler.run_job(Job("candidates", "Synthetic", engine._job_candidates)) == "ok"
+    main.refresh_candidates_table(force=True)
+    assert main._ranking_display_state == "current" and main.visible_rows
+    assert not any(row["best_activity"] == "sell_mined_resources" for row in main.visible_rows)
+    assert not main.local_global_status.text().startswith(("Aperçu", "Preview"))
+
+
+def test_empty_activity_preview_uses_normal_refresh_until_the_selection_changes(window):
+    main, engine, _ = window
+    change = engine.set_profile(activities={"scan_datalinks"})
+    change["handle"].result(5)
+    main._profile_applied(change)
+    assert main._ranking_display_state == "historical" and not main.visible_rows
+    assert main._empty_inputs["activity_preview"]
+    assert not main.next_page_button.isEnabled()
+    assert main._global_admission["previous_context_page"]
+    assert main._periodic_candidates_receipt is not None
+    engine.set_profile(activities={"bounty_hunting"})["handle"].result(5)
+    assert main._periodic_candidates_due()
+
+
 def test_real_table_falls_back_once_and_keeps_historical_selection(window, monkeypatch):
     main, engine, proof = window
     assert main._ranking_display_state in ("current", "dated") and len(main.visible_rows) == 9

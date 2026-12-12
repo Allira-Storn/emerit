@@ -27,14 +27,15 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from emerit import fleet
+from emerit.catalog import LOCAL_COMBAT_SITES, local_combat_site
 from emerit.journal.events import RETENTION_SIGNATURE
-from emerit.powerplay import canonical_power, cycle_id, parse_timestamp, present_powers
+from emerit.powerplay import activity_for, canonical_power, cycle_id, parse_timestamp, present_powers
 from emerit.rules import CombatRules, GameRules
 from emerit.ship_weapons import LoadoutDefinitions, profile_from_loadout
 from emerit.storage import db
-from emerit.trials import AssignmentWatch, real_merits
+from emerit.trials import AssignmentWatch, is_murder, real_merits
 
-METHOD_VERSION = "combat-v1"
+METHOD_VERSION = "combat-v2"
 CACHE_OMITTED_PASSAGES = "_cache_omitted_passages"
 REWARDS = frozenset({"Bounty", "FactionKillBond", "CapShipBond"})
 WING_EVENTS = frozenset({"WingJoin", "WingAdd", "WingLeave"})
@@ -99,7 +100,7 @@ NONCOMBAT_SOURCES = frozenset(
         "PowerplayVoucher",
     }
 )
-EVENTS = CONTEXT_EVENTS | REWARDS | NONCOMBAT_SOURCES | frozenset({"PowerplayMerits", "Synthesis"})
+EVENTS = CONTEXT_EVENTS | REWARDS | NONCOMBAT_SOURCES | frozenset({"PowerplayMerits", "Synthesis", "CommitCrime"})
 SEED_FAMILIES = (
     ("LoadGame",),
     ("Loadout",),
@@ -363,6 +364,7 @@ def _pairing_window(rules: GameRules) -> timedelta:
         seconds=max(
             rules.verification.merits_pairing_seconds,
             rules.verification.bounty_pairing_seconds,
+            rules.verification.bounty_fallback_seconds,
             rules.verification.handin_follow_seconds,
             rules.verification.donation_merits_lead_seconds,
             rules.verification.donation_merits_follow_seconds,
@@ -386,7 +388,19 @@ def _history_context(conn, rules, finish, power) -> tuple | None:
         )
     except (ValueError, TypeError, KeyError):
         return None
-    return (*source, power, cycle_id(finish), hashlib.sha256(policy.encode("ascii")).digest())
+    attribution = tuple(
+        (key, tuple(activity.targets), tuple(activity.undermining_against))
+        for key in ("commit_crimes", "scan_ships_wakes")
+        if (activity := rules.activities.get(key))
+    )
+    return (
+        *source,
+        power,
+        cycle_id(finish),
+        tuple(sorted(rules.hostile_states)),
+        attribution,
+        hashlib.sha256(policy.encode("ascii")).digest(),
+    )
 
 
 def _history_membership(rows, begin, finish, checkpoint) -> bytes | None:
@@ -562,6 +576,7 @@ def _merits() -> dict[str, Any]:
         "assignment_probable": 0,
         "ambiguous": 0,
         "combat_candidate": 0,
+        "crime_candidate": 0,
         "unattributed": 0,
         "observed_gain_count": 0,
         "unreconciled_gain_count": 0,
@@ -808,6 +823,8 @@ def _window(rules: GameRules, row: dict[str, Any], gained: dict[str, Any]) -> bo
     verification = rules.verification
     if event in REWARDS:
         return 0 <= seconds <= verification.bounty_pairing_seconds
+    if event == "CommitCrime":
+        return 0 <= seconds <= verification.bounty_fallback_seconds
     if event == "MissionCompleted" and _number(ev.get("Donated")):
         return -verification.donation_merits_lead_seconds <= seconds <= verification.donation_merits_follow_seconds
     if event in ("MarketSell", "MissionCompleted"):
@@ -1193,6 +1210,7 @@ def _derive_history(
     events = [row for row in events if row["moment"] <= computed]
     real, counter_unavailable = _reconciled(events, rules)
     ctx = _context(power)
+    controller = None
     profiles: list[dict[str, Any]] = []
     profile_cache = _active_profiles.get()
     current: dict[str, Any] | None = None
@@ -1212,12 +1230,13 @@ def _derive_history(
     assignment_truncated = False
     for row in _checked(events, checkpoint):
         moment, ev, event = row["moment"], row["ev"], row["event"]
-        if event in REWARDS | NONCOMBAT_SOURCES:
+        source = event in REWARDS | NONCOMBAT_SOURCES or (event == "CommitCrime" and is_murder(ev))
+        if source:
             sources.append(row)
         if not assignment_truncated and len(watch.sources) + len(watch.run) >= rules.combat.max_counter_block_events:
             assignment_truncated = True
             weekly.clear()
-        if event in REWARDS | NONCOMBAT_SOURCES and not assignment_truncated:
+        if source and not assignment_truncated:
             try:
                 watch.saw(event, ev, moment)
             except (TypeError, ValueError, OverflowError):
@@ -1235,6 +1254,7 @@ def _derive_history(
         if active:
             active["observed_until"] = row["timestamp"]
         if event in ("LoadGame", "Shutdown", "Died"):
+            controller = None
             if active:
                 _close(active, row, "reconnection" if event == "LoadGame" else event.lower(), interrupted=True)
                 reconnect_passage = active if event == "LoadGame" and active["kind"] == "operation" else None
@@ -1281,6 +1301,8 @@ def _derive_history(
             ctx["equipment_state"] = "synthesis_unknown"
             ctx["synthesis_event_ids"].append(row["event_id"])
         if event in ("Location", "FSDJump", "CarrierJump"):
+            owner = ev.get("ControllingPower")
+            controller = canonical_power(owner) if isinstance(owner, str) else None
             address = _integer(ev.get("SystemAddress")) or _integer(row.get("system_address"))
             if active and active["kind"] != "operation" and address != ctx["system_address"]:
                 _close(active, row, "system_changed")
@@ -1344,9 +1366,24 @@ def _derive_history(
                 zone_localised=ev.get("Type_Localised") if typed else None,
                 zone_at=row["timestamp"] if typed else None,
             )
-            if typed:
-                active = _passage(row, "powerplay_cz", ctx, current, begin)
+            # Keep the Powerplay proposal context separate from BGS and navigation sites.
+            site = "powerplay_cz" if typed else local_combat_site(zone)
+            if site:
+                active = _passage(row, site, ctx, current, begin)
+                active.update(zone_type=zone, zone_localised=ev.get("Type_Localised"))
                 passages.append(active)
+        if event == "CommitCrime" and source:
+            effect = (
+                activity_for(controller, ctx["state"], ctx["power"], rules.hostile_states, frozenset(ctx["powers"]))
+                if ctx["mode"] != "Operation" and ctx["power"] and isinstance(ctx["state"], str)
+                else None
+            )
+            crime = rules.activities.get("commit_crimes")
+            scan = rules.activities.get("scan_ships_wakes")
+            row["crime_eligible"] = bool(effect and crime and crime.pays(effect, controller))
+            row["scan_ineligible"] = bool(
+                effect and scan and scan.target_rule_field(effect, controller) and not scan.pays(effect, controller)
+            )
         if event == "WingLeave":
             ctx["team_state"] = "absent"
         elif event in ("WingJoin", "WingAdd"):
@@ -1475,11 +1512,24 @@ def _derive_history(
         association_links += len(nearby)
         association_truncated |= not association_complete
         candidates = [source for source in nearby if source["event"] in REWARDS and _window(rules, source, row)]
+        crimes = [source for source in nearby if source["event"] == "CommitCrime" and _window(rules, source, row)]
         competing = [
             source for source in nearby if source["event"] in NONCOMBAT_SOURCES and _window(rules, source, row)
         ]
         passage = passage_for.get(row["event_id"])
-        crosses_boundary = any(passage_for.get(source["event_id"]) is not passage for source in candidates + competing)
+        crosses_boundary = any(
+            passage_for.get(source["event_id"]) is not passage for source in candidates + competing + crimes
+        )
+        likely_crime = (
+            len(crimes) == 1
+            and not crosses_boundary
+            and crimes[0]["crime_eligible"]
+            and location_for.get(crimes[0]["event_id"]) == location_for.get(row["event_id"])
+        )
+        if likely_crime and crimes[0]["scan_ineligible"]:
+            # A nearby completed scan need not refer to the victim. It cannot
+            # explain this payment where the activity catalogue rules it out.
+            competing = [source for source in competing if source["event"] != "ShipTargeted"]
         if raw is None:
             classification = "invalid_gain"
         elif amount is None:
@@ -1488,6 +1538,10 @@ def _derive_history(
             classification = "reconciled_zero"
         elif not association_complete:
             classification = "ambiguous"
+        elif crimes and row["event_id"] in weekly:
+            classification = "assignment_probable"
+        elif crimes:
+            classification = "crime_candidate" if likely_crime and not (candidates or competing) else "ambiguous"
         elif candidates and (competing or crosses_boundary):
             classification = "ambiguous"
         elif candidates:
@@ -1506,7 +1560,7 @@ def _derive_history(
             "raw_merits": raw,
             "reconciled_merits": amount,
             "classification": classification,
-            "candidate_event_ids": [source["event_id"] for source in candidates],
+            "candidate_event_ids": [source["event_id"] for source in candidates + crimes],
             "competing_event_ids": [source["event_id"] for source in competing],
             "reason": (
                 "invalid_native_gain"
@@ -1526,9 +1580,9 @@ def _derive_history(
                     "event_id": source["event_id"],
                     "event": source["event"],
                     "at": source["timestamp"],
-                    "relation": "candidate" if source["event"] in REWARDS else "competing",
+                    "relation": "competing" if source["event"] in NONCOMBAT_SOURCES else "candidate",
                 }
-                for source in candidates + competing
+                for source in candidates + crimes + competing
             ],
         }
         ledger.append(entry)
@@ -1621,6 +1675,24 @@ def _select_system(result: dict[str, Any], address: int | None, checkpoint: Call
             entry for entry in _checked(result["ledger"], checkpoint) if entry.get("system_address") == address
         ]
     result["groups"] = _groups(result["passages"])
+    # The compact sheet cache omits the passages themselves. Keep only the
+    # latest observation of each local site type, without links into that graph.
+    recent = {}
+    for passage in reversed(result["passages"]):
+        site = passage["kind"]
+        if site not in LOCAL_COMBAT_SITES or site in recent:
+            continue
+        count = sum(passage["counts"].values())
+        recent[site] = {
+            "kind": site,
+            "start": passage["start"],
+            "duration_seconds": passage["duration_seconds"],
+            "bounties": passage["counts"]["Bounty"],
+            "bonds": passage["counts"]["FactionKillBond"] + passage["counts"]["CapShipBond"],
+            "credits": passage["credits"] if count and passage["credit_known_count"] == count else None,
+            "crime_candidate": passage["merits"]["crime_candidate"],
+        }
+    result["recent_local_sites"] = list(recent.values())
 
 
 def _bounded_row(row: sqlite3.Row | None, budget: list[int], rules: GameRules) -> dict[str, Any] | None:

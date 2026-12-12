@@ -1904,6 +1904,15 @@ def historical_ranking_context(context: Mapping[str, Any] | None) -> str:
     """Describe only the recorded calculation, without borrowing current inputs."""
     data = context or {}
     unknown = tr("non conservé")
+    if data.get("activity_preview"):
+        return tr(
+            "Scores précédents pour {0} au départ de {1} · distances depuis {2}. "
+            "Le nouveau calcul peut faire apparaître d’autres systèmes."
+        ).format(
+            data.get("power") or unknown,
+            data.get("reference_system") or unknown,
+            data.get("distance_origin") or data.get("reference_system") or unknown,
+        )
     if data.get("ship_configuration_recorded"):
         text = tr(
             "Calcul d’origine pour {0} au départ de {1}. La colonne Vaisseau indique la coque associée au taux"

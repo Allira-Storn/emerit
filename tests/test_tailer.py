@@ -153,6 +153,39 @@ def test_initial_import_waits_for_the_rest_of_a_file_after_a_late_receipt(settin
         writer.stop()
 
 
+def test_local_combat_signals_are_site_sightings_without_claiming_a_visit(settings):
+    observed = [
+        ("NavBeacon", "$MULTIPLAYER_SCENARIO80_TITLE;"),
+        ("Combat", "$Warzone_PointRace_Med:#index=3;"),
+        ("Combat", "$Warzone_PointRace_Other:#index=4;"),
+        ("NavBeacon", "$Warzone_PointRace_Low:#index=5;"),
+    ]
+    events = [
+        dict(
+            timestamp="2026-09-14T18:31:00Z",
+            event="FSSSignalDiscovered",
+            SystemAddress=4321,
+            SignalName=name,
+            SignalType=kind,
+        )
+        for kind, name in observed
+    ]
+    write_journal(settings.journal_dir, "Journal.synthetic.01.log", events)
+    writer = _writer(settings)
+    try:
+        reader = JournalTailer(settings, writer)
+        assert reader.run_once() == len(events) and writer.barrier(10)
+        assert reader.run_once() == 0
+        with db.connect_readonly(settings.db_path) as conn:
+            assert {
+                tuple(row)
+                for row in conn.execute("SELECT signal_class,sightings FROM signal_sightings WHERE system_address=4321")
+            } == {("compromised_nav_beacon", 1), ("bgs_cz_med", 1)}
+            assert not conn.execute("SELECT 1 FROM journal_events").fetchone()
+    finally:
+        writer.stop()
+
+
 def test_tailer_ingests_retained_events_and_resumes(settings: Settings) -> None:
     events = sample_events()
     path = write_journal(

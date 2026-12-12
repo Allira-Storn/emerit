@@ -506,7 +506,15 @@ def _previous_context_page(payload: Mapping[str, Any]) -> bool:
         and page.get("ranking_state") == "historical"
         and page.get("ranking_epoch") == payload.get("ranking_epoch")
         and present.valid_snapshot_time(page.get("ranking_snapshot_at"))
-        and bool(page.get("rows"))
+        and (
+            bool(page.get("rows"))
+            or (
+                (page.get("historical_context") or {}).get("activity_preview") is True
+                and page.get("rows") == []
+                and page.get("filtered") == 0
+                and payload.get("offset", 0) == 0
+            )
+        )
     )
 
 
@@ -2457,15 +2465,21 @@ class MainWindow(
         if received is None:
             text = tr("Classement global — état non encore reçu")
         elif received.get("state") == "historical":
-            text = tr("Résultat précédent du {0} — réglages actuels non vérifiés.").format(
-                present._fmt_moment(received["snapshot_at"])
-            )
+            saved = getattr(self, "_historical_context", None) or {}
+            moment = present._fmt_moment(received["snapshot_at"])
+            if saved.get("activity_preview"):
+                text = tr("Aperçu du {0} · seules les activités sélectionnées déjà en tête sont affichées.").format(
+                    moment
+                )
+            else:
+                text = tr("Résultat précédent du {0} — réglages actuels non vérifiés.").format(moment)
             if progress and not getattr(self, "_local_mode", False):
                 text += " " + tr(present.RANKING_AUTOMATIC_DETAIL)
-            text += "\n" + present.historical_ranking_context(getattr(self, "_historical_context", None))
-            text += "\n" + tr(
-                "Les notes gardent la langue du calcul d'origine. Ouvre une fiche pour une nouvelle évaluation."
-            )
+            text += "\n" + present.historical_ranking_context(saved)
+            if not saved.get("activity_preview"):
+                text += "\n" + tr(
+                    "Les notes gardent la langue du calcul d'origine. Ouvre une fiche pour une nouvelle évaluation."
+                )
         elif _global_read_failed(received):
             text = tr("Classement global — dernière lecture en échec")
         elif received["state"] == "unavailable":
@@ -3429,10 +3443,11 @@ class MainWindow(
         )
         self.refresh_candidates_table(navigation_only=True)
 
-    def _show_rows_menu(self, filtered: int | None = None) -> None:
+    def _show_rows_menu(self, filtered: int | None = None, *, lower_bound: bool = False) -> None:
         """Reflect navigation bounds for the last admitted filtered count."""
         if filtered is not None:
             self._rows_filtered = filtered
+            self._rows_lower_bound = lower_bound
         filtered = getattr(self, "_rows_filtered", 0)
         pages = max(1, (filtered + self.row_limit - 1) // self.row_limit)
         pending = getattr(self, "_page_context_pending", False)
@@ -3440,12 +3455,16 @@ class MainWindow(
         self.next_page_button.setEnabled(not pending and self.page_index + 1 < pages)
         shown_page = getattr(self, "_page_context_original_page", None) if pending else None
         shown_page = self.page_index if shown_page is None else shown_page
-        self.page_number_label.setText(
-            tr("Page {0} sur {1}").format(present.integer_text(shown_page + 1), present.integer_text(pages))
-        )
+        if getattr(self, "_rows_lower_bound", False):
+            self.page_number_label.setText(tr("Page {0}").format(present.integer_text(shown_page + 1)))
+        else:
+            self.page_number_label.setText(
+                tr("Page {0} sur {1}").format(present.integer_text(shown_page + 1), present.integer_text(pages))
+            )
 
     def _show_unknown_pages(self) -> None:
         self._rows_filtered = 0
+        self._rows_lower_bound = False
         self.previous_page_button.setEnabled(False)
         self.next_page_button.setEnabled(False)
         self.page_number_label.setText(tr("Page {0}").format(present.integer_text(self.page_index + 1)))
@@ -3659,6 +3678,12 @@ class MainWindow(
                 view = {"title": tr("Aucun système candidat dans ce rayon."), "lines": [], "action": None}
             elif not inputs["filtered"]:
                 view = {"title": tr("Aucun résultat ne correspond aux filtres."), "lines": [], "action": "clear"}
+        elif inputs is not None and inputs.get("activity_preview") and not inputs["filtered"]:
+            view = {
+                "title": tr("Aucune ligne du classement précédent ne correspond à ta sélection."),
+                "lines": [tr("Le nouveau calcul peut faire passer une autre activité en tête dans ces systèmes.")],
+                "action": None,
+            }
         elif inputs is not None and inputs.get("ranking_reason") == "historical_reference_unknown":
             view = {
                 "title": tr("Départ du calcul précédent non conservé"),
@@ -6150,6 +6175,7 @@ class MainWindow(
             reference,
             local,
             epoch,
+            frozenset(getattr(self.engine, "activities", ())),
         )
         old = getattr(self, "_page_query_context", None)
         now = self.engine.clock()
@@ -6164,7 +6190,7 @@ class MainWindow(
         )
         if old != query:
             if old is not None:
-                fields = ("filter", "sort", "limit", "reference", "local", "epoch")
+                fields = ("filter", "sort", "limit", "reference", "local", "epoch", "activities")
                 changed = (
                     ",".join(name for name, before, after in zip(fields, old, query, strict=True) if before != after)
                     if isinstance(old, tuple) and len(old) == len(query)
@@ -7019,11 +7045,14 @@ class MainWindow(
                     cells = [
                         present.historical_candidate_row(row, terms_code=saved.get("terms")) for row in payload["rows"]
                     ]
-                    tooltips = [
-                        [tr("Valeur conservée du calcul précédent ; réglages actuels non vérifiés.")]
-                        * len(present.COLUMN_KEYS)
-                        for _row in payload["rows"]
-                    ]
+                    tips = [tr("Valeur conservée du calcul précédent ; réglages actuels non vérifiés.")] * len(
+                        present.COLUMN_KEYS
+                    )
+                    if saved.get("distance_origin"):
+                        tips[present.COLUMN_KEYS.index("distance")] = tr("Distance depuis {0}.").format(
+                            saved["distance_origin"]
+                        )
+                    tooltips = [tips.copy() for _row in payload["rows"]]
                 else:
                     cells = [
                         present.candidate_row(
@@ -7332,6 +7361,13 @@ class MainWindow(
         if page.get("ranking_state") == "unavailable":
             self.rows_label.setText("")
             self._show_unknown_pages()
+        elif page.get("filtered_lower_bound"):
+            start = payload.get("offset", 0)
+            self.rows_label.setText(
+                tr("Aperçu · lignes {0}–{1}").format(
+                    present.integer_text(start + 1), present.integer_text(start + len(self.visible_rows))
+                )
+            )
         else:
             self.rows_label.setText(
                 present.candidate_page_footer(payload.get("offset", 0), len(self.visible_rows), filtered, total)
@@ -7367,11 +7403,12 @@ class MainWindow(
             )
             self.local_ranking_status.setVisible(True)
         if page.get("ranking_state") != "unavailable":
-            self._show_rows_menu(filtered)
+            self._show_rows_menu(filtered, lower_bound=page.get("filtered_lower_bound", False))
         self._empty_inputs = {
             "run": run,
             "filtered": filtered,
             "total": total,
+            "activity_preview": bool((page.get("historical_context") or {}).get("activity_preview")),
             "known_systems": payload.get("known_systems"),
             "ranking_state": page.get("ranking_state"),
             "ranking_head_presence": page.get("ranking_head_presence"),

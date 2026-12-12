@@ -189,6 +189,51 @@ def test_new_and_disappearing_destinations_follow_the_current_universe(owner, mo
     assert _rows(conn) == incremental
 
 
+def test_combat_ranking_reuses_unaffected_targets_and_tracks_population(owner, monkeypatch):
+    engine, _, _ = owner
+    conn = engine._connection()
+    with db.write_transaction(conn):
+        for address in (901, 902, 903):
+            _system(conn, address, f"Combat {address}", "Edmund Mahon", "Fortified", address - 900)
+        conn.execute("UPDATE systems SET population=1000 WHERE system_address IN (901,902)")
+    engine._job_role_context()
+    engine.set_activities({"power_kills", "commit_crimes"})
+    assert engine.flush_writes()
+    engine._job_candidates()
+    assert set(engine._ranking_baseline.rows) == {901, 902}
+    with db.write_transaction(conn):
+        conn.execute("UPDATE systems SET population=0 WHERE system_address=901")
+        conn.execute("UPDATE systems SET population=3000 WHERE system_address=903")
+    seen = _count(monkeypatch)
+    engine._job_candidates()
+    assert seen == [903]
+    assert set(engine._ranking_baseline.rows) == {902, 903}
+    incremental = _rows(conn)
+    engine._ranking_baseline = None
+    engine._job_candidates()
+    assert _rows(conn) == incremental
+
+
+def test_refresh_notices_when_a_hunting_destination_also_qualifies_for_mining(owner, monkeypatch):
+    engine, settings, _ = owner
+    conn = engine._connection()
+    with db.write_transaction(conn):
+        _system(conn, 901, "Nearby", settings.power, "Fortified", 8.0)
+        conn.execute("UPDATE systems SET population=1000 WHERE system_address=901")
+    engine._job_role_context()
+    engine._job_candidates()
+    assert set(engine._ranking_baseline.rows) == {901}
+    seen = _count(monkeypatch)
+    # A distant support can change admission without any local revision.
+    monkeypatch.setattr(candidates, "_universe", lambda *args, **kwargs: {901: "Nearby"})
+    engine._job_candidates()
+    assert seen == [901]
+    with_mining = _rows(conn)
+    assert any(item["key"] == candidates.MINING_ACTIVITY for item in json.loads(with_mining[0][-1])["activity_scores"])
+    engine._job_candidates()
+    assert seen == [901] and _rows(conn) == with_mining
+
+
 def test_navigation_and_unread_galactic_mean_preserve_scores(owner, monkeypatch):
     engine, _, _ = owner
     conn = _seed(engine)

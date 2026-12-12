@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from emerit import fleet, ground
-from emerit.catalog import commodity_symbol
+from emerit.catalog import commodity_symbol, local_combat_site
 from emerit.config import Settings
 from emerit.journal import surface_sortie
 from emerit.journal.events import RETENTION_SIGNATURE, JournalContext, build_row, should_retain
@@ -814,13 +814,21 @@ class JournalTailer:
                     "language": ev.get("language"),
                 }
             ctx.update(ev)
-            if not should_retain(ev, self.settings.stronghold_carrier_names):
+            retain = should_retain(ev, self.settings.stronghold_carrier_names)
+            # A remote signal is a site observation, never a visit. Keep only
+            # its public sighting, without expanding the personal replay set.
+            if not retain and not (
+                event == "FSSSignalDiscovered"
+                and ev.get("SignalType") in ("Combat", "NavBeacon")
+                and local_combat_site(ev.get("SignalName"))
+            ):
                 continue
-            row = build_row(ev, line_no, line_offset, ctx)
-            row.commander_scope = state.commander_scope
-            identity = ev.get("ShipID")
-            row.fleet_ship_id = identity if event == "Loadout" and type(identity) is int and identity >= 0 else None
-            rows.append(row)
+            if retain:
+                row = build_row(ev, line_no, line_offset, ctx)
+                row.commander_scope = state.commander_scope
+                identity = ev.get("ShipID")
+                row.fleet_ship_id = identity if event == "Loadout" and type(identity) is int and identity >= 0 else None
+                rows.append(row)
             ops.extend(
                 ops_from_journal_event(
                     ev,

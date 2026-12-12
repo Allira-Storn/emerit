@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from emerit import combat, i18n, sheet
-from emerit.catalog import ship_name
+from emerit.catalog import BGS_ZONE_CLASSES, LOCAL_COMBAT_SITES, ship_name
 from emerit.i18n import N_, Lang, ntr, tr
 from emerit.powerplay import parse_timestamp
 
@@ -30,6 +30,7 @@ ELIGIBILITY_WORDS = {
 }
 LEDGER_WORDS = {
     "combat_candidate": N_("combat possible, association temporelle"),
+    "crime_candidate": N_("gain probablement lié au meurtre"),
     "ambiguous": N_("plusieurs origines possibles"),
     "noncombat_candidate": N_("autre origine probable"),
     "assignment_probable": N_("récompense ponctuelle probable"),
@@ -99,7 +100,35 @@ def _kind(key: str) -> str:
         return sheet.marked_term("activity", "combat_operations")
     if key == "powerplay_cz":
         return sheet.marked_term("activity", "powerplay_cz")
+    if key in LOCAL_COMBAT_SITES:
+        name = sheet.marked_term("site", key)
+        return f"{name} · BGS" if key in BGS_ZONE_CLASSES.values() else name
     return tr("lieu de combat non établi")
+
+
+_LOCAL_KINDS = LOCAL_COMBAT_SITES | {"powerplay_cz", "unclassified"}
+
+
+def _recent_site(observation: Mapping[str, Any]) -> list[str]:
+    """Describe elapsed time at a site without inferring active fighting or victory."""
+    seconds = observation["duration_seconds"]
+    presence = (
+        tr("{0} min {1} s").format(_number(seconds // 60), _number(seconds % 60))
+        if seconds is not None
+        else tr("intervalle partiel")
+    )
+    rewards = []
+    if bounties := observation["bounties"]:
+        rewards.append(ntr("{0} prime", "{0} primes", bounties).format(_number(bounties)))
+    if bonds := observation["bonds"]:
+        rewards.append(ntr("{0} obligation de combat", "{0} obligations de combat", bonds).format(_number(bonds)))
+    if observation["credits"] is not None:
+        rewards.append(tr("{0} cr").format(_number(observation["credits"])))
+    if merits := observation["crime_candidate"]:
+        rewards.append(ntr("{0} mérite", "{0} mérites", merits).format(_number(merits)))
+        rewards.append(tr(LEDGER_WORDS["crime_candidate"]))
+    reward = " · ".join(rewards) or tr("Aucune récompense relevée")
+    return [_kind(observation["kind"]), _stamp(observation["start"]), presence, reward]
 
 
 def _vessel(profile: Mapping[str, Any] | None) -> str:
@@ -206,7 +235,7 @@ def document(
         raise ValueError("A complete combat snapshot is required")
     profile = (data.get("profiles") or {}).get("current")
     context = data.get("context") or {}
-    kinds = {"operation"} if operations else {"powerplay_cz", "unclassified"}
+    kinds = {"operation"} if operations else _LOCAL_KINDS
     proposals = [row for row in data.get("proposals") or [] if row.get("kind") in kinds]
     coverage = data.get("coverage") or {}
     summary = sheet.Section(tr("Ton combat observé"), key="combat-summary")
@@ -249,6 +278,13 @@ def document(
             ],
         )
     )
+    if not operations and data.get("recent_local_sites"):
+        summary.table(
+            sheet.Table(
+                (tr("Lieu de combat"), tr("Dernière entrée"), tr("Temps sur place"), tr("Récompenses")),
+                [_recent_site(site) for site in data["recent_local_sites"]],
+            )
+        )
     sections = [summary]
 
     conditions = sheet.Section(tr("Conditions de ta proposition"), key="combat-conditions")
@@ -701,9 +737,7 @@ def render_html(
         else document(data, operations=operations, include_equipment_history=False)
     )
     count = sum(
-        1
-        for row in data.get("passages") or []
-        if row.get("kind") in ({"operation"} if operations else {"powerplay_cz", "unclassified"})
+        1 for row in data.get("passages") or [] if row.get("kind") in ({"operation"} if operations else _LOCAL_KINDS)
     )
     label = ntr("Détail de {0} passage", "Détail des {0} passages", count).format(_number(count))
     roles = colors or sheet.HTML_COLORS

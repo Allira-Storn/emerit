@@ -107,9 +107,9 @@ class Coordinator:
             engine._local_inputs_revision,
             engine._configuration_source_generation,
             engine._configuration_term_generation,
-            engine._role_input_revision,
+            engine._role_input_revision if candidates.requires_fleet(engine.activities) else 0,
             engine._role_database_revision,
-            engine._role_received_revision,
+            engine._role_received_revision if candidates.requires_fleet(engine.activities) else 0,
             engine.settings,
             frozenset(engine.activities),
             frozenset(engine.mining_methods),
@@ -243,7 +243,7 @@ class Coordinator:
                 source = reader.connection
                 baseline = reader.baseline
                 moment = engine.clock()
-                roles, legacy, role_stamp, role_version = role_inputs = engine._worker_role_inputs(source)
+                roles, legacy, role_stamp, role_version = role_inputs = engine._ranking_worker_inputs(source)
                 roles, legacy = copy.deepcopy((roles, legacy))
                 settings = copy.deepcopy(engine._role_worker_settings(roles, legacy))
                 rules, rules_source = engine._plain_ranking_rules()
@@ -353,7 +353,9 @@ class Coordinator:
                         raise LocalRankingRefused("Local context changed before publication")
                     writer = engine._job_conn
                     current = origin.check_writer(writer)
-                    current_roles, current_legacy, current_stamp, current_version = engine._worker_role_inputs(writer)
+                    current_roles, current_legacy, current_stamp, current_version = engine._ranking_worker_inputs(
+                        writer
+                    )
                     if current_stamp != role_stamp:
                         raise LocalRankingRefused("Local role context changed")
                     engine._admit_worker_roles(writer, (current_roles, current_legacy, current_stamp, current_version))

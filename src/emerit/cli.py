@@ -660,12 +660,16 @@ def _cli_ranking_inputs(conn, settings, rules, moment, allowed, chosen, projecti
     from emerit.storage import repo
 
     selection = market_selection.load(conn)
-    roles = ship_role_reader.load(conn, settings, rules, moment, methods=chosen)
+    activities = repo.chosen_activities(conn, candidates.DEFAULT_ACTIVITIES)
+    needs_fleet = candidates.requires_fleet(activities)
+    roles = (
+        ship_role_reader.load(conn, settings, rules, moment, methods=chosen) if needs_fleet else ship_role_reader.UNUSED
+    )
     contexts = candidates._calculation_contexts(roles)
     fleet = candidates._fleet_contexts(roles)
     effective = candidates.ranking_mining_methods(roles, contexts, rules, chosen, chosen, fleet)
     legacy = None
-    if not contexts:
+    if needs_fleet and not contexts:
         ships = repo.fleet(conn)
         legacy = {"ships": ships, "mining_capacity": repo.mining_capacity(conn, ships)}
     context = ranking_admission.make_context(
@@ -676,7 +680,7 @@ def _cli_ranking_inputs(conn, settings, rules, moment, allowed, chosen, projecti
         terms=projection.terms_code,
         prose={"language": projection.lang.code, "version": projection.version},
         reference_system=settings.reference_system,
-        activities=repo.chosen_activities(conn, candidates.DEFAULT_ACTIVITIES),
+        activities=activities,
         methods=effective,
         evaluation={"commodities": allowed, "methods_argument": chosen},
     )

@@ -23,6 +23,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+from itertools import chain
 from statistics import median
 from typing import Any
 
@@ -455,6 +456,42 @@ def donation_rates(
     return out
 
 
+def _beacon_hunts(conn: sqlite3.Connection, amounts: dict[int, int]) -> Iterator[tuple[datetime, datetime, int, str]]:
+    """Time the whole visit from drop to departure, even if it yielded only one reward.
+
+    The derived bounty supplies the site identity. Do not mix separate drops, use
+    reconnections as a departure time or extrapolate from an unfinished visit.
+    """
+    if not amounts:
+        return
+    events = []
+    for row in repo.beacon_hunt_events(conn):
+        try:
+            events.append((parse_timestamp(row["timestamp"]), row))
+        except ValueError:
+            continue
+    # Match derivation order, with file and line order breaking UTC ties.
+    events.sort(key=lambda item: item[0])
+    start = file_id = None
+    total = 0
+    for moment, row in events:
+        event = row["event"]
+        if row["file_id"] != file_id:
+            start, file_id, total = None, row["file_id"], 0
+        if event == "Bounty":
+            total += amounts.get(row["event_id"], 0)
+            continue
+        if (
+            start is not None
+            and total
+            and moment > start
+            and event in ("SupercruiseEntry", "SupercruiseDestinationDrop", "Docked", "FSDJump", "CarrierJump")
+        ):
+            yield start, moment, total, "compromised_nav_beacon"
+        start = moment if event == "SupercruiseDestinationDrop" else None
+        total = 0
+
+
 def _bounty_rates(
     conn: sqlite3.Connection, rules: GameRules
 ) -> tuple[
@@ -468,8 +505,8 @@ def _bounty_rates(
     dict[str, int],
 ]:
     """Measure bounty credits per merit by system and effect, excluding power kills. Reverse the squadron bonus for
-    each award before pooling. Use an effect-level fallback for unvisited hunting sites. Group kills within the
-    configured idle interval to measure session throughput.
+    each award before pooling. Use an effect-level fallback for unvisited hunting sites. Time compromised beacons
+    by complete visits and other hunting sessions by the configured idle interval.
     """
     by_system: dict[tuple[int, str], list[float]] = {}
     by_target: dict[str, list[float]] = {}
@@ -499,19 +536,25 @@ def _bounty_rates(
     idle = timedelta(minutes=rules.verification.bounty_idle_minutes)
     # une session de chasse : des kills rapprochés sur le MÊME terrain (changer de terrain la coupe)
     sessions: list[list[Any]] = []  # [début, fin, crédits, terrain]
+    beacon_amounts = {}
+    previous = None
     for row in repo.bounty_kills(conn):
         moment = parse_timestamp(row["killed_at"])
         amount = int(row["amount"] or 0)
         site = str(row["site"] or "")
         if moment is None or amount <= 0:
             continue
-        if sessions and site == sessions[-1][3] and moment - sessions[-1][1] <= idle:
-            sessions[-1][1], sessions[-1][2] = moment, sessions[-1][2] + amount
+        if site == "compromised_nav_beacon":
+            beacon_amounts[row["event_id"]] = amount
+            previous = None
+        elif previous and site == previous[3] and moment - previous[1] <= idle:
+            previous[1], previous[2] = moment, previous[2] + amount
         else:
-            sessions.append([moment, moment, amount, site])
+            previous = [moment, moment, amount, site]
+            sessions.append(previous)
     speeds: list[float] = []
     by_site: dict[str, list[float]] = {}
-    for start, end, total, site in sessions:
+    for start, end, total, site in chain(sessions, _beacon_hunts(conn, beacon_amounts)):
         if (end - start).total_seconds() < rules.verification.bounty_min_session_seconds:
             continue
         speed = total / ((end - start).total_seconds() / 3600.0)

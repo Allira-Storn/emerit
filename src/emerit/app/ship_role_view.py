@@ -106,6 +106,14 @@ def role_profile(snapshot: ship_role_reader.Snapshot | None) -> RoleProfile:
 
 def freshness_difference(parameters: Mapping[str, Any], profile: RoleProfile | None) -> tuple[str, str] | None:
     """Compare stored calculation ownership without interpreting stored prose."""
+    activities = parameters.get("activities")
+    if (
+        isinstance(activities, (list, tuple))
+        and activities
+        and all(isinstance(key, str) and key in candidates.SCOREABLE_ACTIVITIES for key in activities)
+        and not candidates.requires_fleet(activities)
+    ):
+        return None
     if profile is None:
         return None
     if profile.status == "pending":

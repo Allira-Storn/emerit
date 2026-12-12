@@ -203,7 +203,31 @@ RES_SIGNAL_CLASSES: dict[str, str] = {
 DROP_SITE_CLASSES: dict[str, str] = {
     **RES_SIGNAL_CLASSES,
     "$MULTIPLAYER_SCENARIO42_TITLE;": "nav_beacon",
+    "$MULTIPLAYER_SCENARIO80_TITLE;": "compromised_nav_beacon",
 }
+
+# Journal identifiers, not translations. The index distinguishes different sites
+# of equal intensity. A PointRace zone never establishes Powerplay participation.
+BGS_ZONE_CLASSES = {
+    "$Warzone_PointRace_High": "bgs_cz_high",
+    "$Warzone_PointRace_Med": "bgs_cz_med",
+    "$Warzone_PointRace_Low": "bgs_cz_low",
+}
+LOCAL_COMBAT_SITES = frozenset(BGS_ZONE_CLASSES.values()) | {"compromised_nav_beacon"}
+
+
+def local_combat_site(name: object) -> str | None:
+    """Recognise only named local combat destinations, independently of client language."""
+    if not isinstance(name, str):
+        return None
+    site = DROP_SITE_CLASSES.get(name)
+    if site in LOCAL_COMBAT_SITES:
+        return site
+    base, _, index = name.partition(":#index=")
+    if base in BGS_ZONE_CLASSES and re.fullmatch(r"[0-9]+;", index):
+        return BGS_ZONE_CLASSES[base]
+    return None
+
 
 # Le jeu écrit le nom d'un carrier forteresse déjà localisé dans la langue du client, toujours le même, sans
 # indicatif. Formes vérifiées : anglais et français dans les journaux ; allemand, russe et espagnol relevés par EDDN,
@@ -286,6 +310,11 @@ def classify_signal(
     """Classe un signal FSS ; renvoie None pour les signaux que le collecteur ne conserve pas."""
     if signal_name in RES_SIGNAL_CLASSES:
         return RES_SIGNAL_CLASSES[signal_name]
+    if signal_type in ("Combat", "NavBeacon"):
+        site = local_combat_site(signal_name)
+        if site and (signal_type == "NavBeacon") == (site == "compromised_nav_beacon"):
+            return site
+        return None
     if signal_type == "ResourceExtraction":
         return "res"
     if signal_type in PLAYER_CARRIER_SIGNAL_TYPES:

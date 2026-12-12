@@ -42,6 +42,22 @@ def _collision(*args, **kwargs):
     raise trials.DerivationSnapshotChanged("synthetic collision")
 
 
+@pytest.mark.parametrize("entry", ["derive", "candidates"])
+def test_scheduled_snapshot_collision_defers_without_a_failed_job(settings, conn, monkeypatch, entry):
+    engine, current = _engine(settings, conn, monkeypatch)
+    if entry == "candidates":
+        engine.scheduler.add(Job("candidates", "Candidates", engine._job_candidates))
+    job = engine.scheduler.get(entry)
+    monkeypatch.setattr(trials, "ensure_derived", _collision)
+    assert engine.scheduler.run_job(job) == "deferred"
+    assert not job.running and job.failures == 0 and job.last_status is None
+    assert engine._derivation_pending and job.due_at == NOW + timedelta(seconds=30)
+    monkeypatch.setattr(trials, "ensure_derived", lambda *args: False)
+    current[0] += timedelta(seconds=30)
+    assert engine.scheduler.run_job(engine.scheduler.get("derive")) == "ok"
+    assert not engine._derivation_pending
+
+
 @pytest.mark.parametrize("entry", ["derive", "candidates", "enrich"])
 def test_collision_in_each_job_sets_pending_and_coalesces_retry(settings, conn, monkeypatch, entry):
     engine, current = _engine(settings, conn, monkeypatch)

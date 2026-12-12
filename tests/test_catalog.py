@@ -32,6 +32,10 @@ def test_res_signals_are_classified_by_scenario_id() -> None:
     assert classify_signal("$MULTIPLAYER_SCENARIO77_TITLE;", "ResourceExtraction", None) == "res_low"
     assert classify_signal("$MULTIPLAYER_SCENARIO14_TITLE;", "ResourceExtraction", None) == "res"
     assert classify_signal("$MULTIPLAYER_SCENARIO42_TITLE;", "NavBeacon", None) is None
+    assert classify_signal("$MULTIPLAYER_SCENARIO80_TITLE;", "NavBeacon", None) == "compromised_nav_beacon"
+    assert classify_signal("$Warzone_PointRace_High:#index=3;", "Combat", None) == "bgs_cz_high"
+    assert classify_signal("$Warzone_Powerplay_Med:#index=1;", "Combat", None) is None
+    assert classify_signal("$Warzone_PointRace_High:#index=bad;", "Combat", None) is None
 
 
 def test_stronghold_carrier_is_recognised_in_french_and_english() -> None:

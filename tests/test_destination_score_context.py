@@ -186,7 +186,7 @@ def test_error_in_other_context_removes_rows_and_detail(old_ui, new_ui, change):
     owner.candidates_table = SimpleNamespace(setRowCount=lambda count: cleared.append(("rows", count)))
     owner.rows_label = SimpleNamespace(setText=lambda text: cleared.append(("footer", text)))
     owner.table_hint = SimpleNamespace(setText=lambda text: cleared.append(("hint", text)))
-    owner._show_rows_menu = lambda count: cleared.append(("menu", count))
+    owner._show_rows_menu = lambda count, *, lower_bound=False: cleared.append(("menu", count))
     owner._show_unknown_pages = lambda: cleared.append(("menu", "unknown"))
     owner._show_candidate_detail = lambda: cleared.append(("detail", list(owner.visible_rows)))
     owner._show_empty = lambda: cleared.append(("empty", owner._empty_inputs["ranking_state"]))

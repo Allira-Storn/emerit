@@ -1068,7 +1068,7 @@ class _BgsFacts:
             {
                 "key": key,
                 "kind": found["kind"],
-                **{k: found[k] for k in ("market", "port") if k in found},
+                **{k: found[k] for k in ("market", "port", "opponent") if k in found},
                 "at": at,
                 "giver": giver,
                 "assignments": assignments,
@@ -1304,6 +1304,24 @@ def _summarize(
             if event in (*CONTEXT_EVENTS, "Docked", "Undocked", "LoadGame", "Shutdown"):
                 dock = ev if event == "Docked" or event == "Location" and ev.get("Docked") is True else {}
                 dock_scope = row["commander_scope"]
+            elif event == "FactionKillBond" and not ctx.operation:
+                # The award belongs to the issuing faction at the combat site.
+                # Redemption can happen elsewhere, or outside this period.
+                opponent = ev.get("VictimFaction")
+                bgs_facts.add(
+                    int(row["event_id"]),
+                    moment,
+                    {
+                        "kind": "bond",
+                        "giver": None,
+                        "opponent": opponent.strip() if isinstance(opponent, str) and opponent.strip() else None,
+                        "assignments": [
+                            _assignment(
+                                0, ev.get("AwardingFaction"), ctx.address, ctx.name, _recorded_amount(ev.get("Reward"))
+                            )
+                        ],
+                    },
+                )
             elif event in ("MarketBuy", "ColonisationContribution"):
                 port_record = dock if row["commander_scope"] == dock_scope else {}
                 if event == "MarketBuy":

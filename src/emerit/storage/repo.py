@@ -2673,8 +2673,21 @@ def paid_bounties(conn: sqlite3.Connection) -> list[sqlite3.Row]:
 def bounty_kills(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     """Tous les kills primés, payés ou non : leur cadence donne ton débit de crédits par heure."""
     return conn.execute(
-        "SELECT system_address, star_system, site, amount, killed_at FROM bounties ORDER BY killed_at"
+        "SELECT event_id, system_address, star_system, site, amount, killed_at FROM bounties ORDER BY killed_at"
     ).fetchall()
+
+
+def beacon_hunt_events(conn: sqlite3.Connection) -> sqlite3.Cursor:
+    """Read only movement boundaries and bounty IDs in files with a compromised-beacon hunt."""
+    return conn.execute(
+        "SELECT e.file_id, e.line_no, e.timestamp, e.event, e.event_id"
+        " FROM (SELECT DISTINCT j.file_id FROM bounties b JOIN journal_events j ON j.event_id=b.event_id"
+        " WHERE b.site='compromised_nav_beacon' AND b.amount>0) files"
+        " CROSS JOIN journal_events e ON e.file_id=files.file_id"
+        " WHERE e.event IN ('SupercruiseDestinationDrop','SupercruiseEntry','Bounty','Docked','Location',"
+        " 'FSDJump','CarrierJump','LoadGame','GameModeChange','Died','Shutdown')"
+        " ORDER BY e.file_id, e.line_no"
+    )
 
 
 def paid_donations(conn: sqlite3.Connection, activity: str | None = "undermining") -> list[sqlite3.Row]:

@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Historical display reads a native proved head without current role admission."""
 
+import json
 from dataclasses import replace
 
 import pytest
 
-from emerit import candidates, market_selection, ranking_admission, ship_role_reader, trials
+from emerit import candidates, loops, market_selection, ranking_admission, ranking_filters, ship_role_reader, trials
 from emerit.app import present, views
 from emerit.app.engine import AppEngine
 from emerit.storage import db, repo
 from emerit.storage.ranking_origin import open_origin
-from tests.test_candidates import NOW, RULES
+from tests.test_candidates import NOW, RULES, _system
 from tests.test_d419_candidate_store_received import _received
 from tests.test_d419_ranking_admission import LIMITS, STAMP, _context, _legacy, _ready, _values
-from tests.test_ranking_projection_versions_20261111 import _projected_capture, _projected_store
+from tests.test_ranking_projection_versions_20261111 import KEY, _projected_capture, _projected_store
 
 
 @pytest.fixture(autouse=True)
@@ -215,3 +216,82 @@ def test_closed_reason_does_not_export_unexpected_text():
 
     assert _closed_ranking_reason("owner_generation_changed") == "owner_generation_changed"
     assert _closed_ranking_reason("private exception text") == "unclassified"
+
+
+MINING = candidates.MINING_ACTIVITY
+BOUNTY = "bounty_hunting"
+SCORE = (("score", True),)
+
+
+def _activity_archive(conn, settings):
+    _ready(conn, settings)
+    _system(conn, 100, "Chosen", None, None, 100)
+    rows = []
+    for rank, (key, distance) in enumerate(
+        [(MINING, 1), (MINING, 2), (BOUNTY, 20), (loops.COMBINED, 1), (BOUNTY, 3), (BOUNTY, None)], 1
+    ):
+        address = 100 + rank
+        if distance is not None:
+            _system(conn, address, f"Test {rank}", None, None, 100 + distance)
+        evidence = {KEY: 1, "best_activity": key, "merits_per_hour_est": 1000 - rank}
+        values = {**_values(evidence), "system_address": address, "distance_ly": 1000}
+        rows.append(repo.encode_candidate_values(rank, values))
+    with open_origin(conn) as origin:
+        receipt = _projected_capture(origin, settings, rows)
+        _, proof, _ = _projected_store(
+            origin,
+            settings,
+            receipt,
+            rows,
+            parameters={
+                KEY: 1,
+                "activities": [MINING, BOUNTY, loops.TRANSPORT, loops.FLOOD],
+                ranking_admission.MINING_POLICY_PARAMETER: ranking_admission.MINING_POLICY_VERSION,
+            },
+        )
+    return proof
+
+
+@pytest.mark.parametrize("lookup", ["new", "old", "corrupt"])
+def test_preview_filters_before_page_and_uses_chosen_distance(conn, settings, lookup):
+    proof = _activity_archive(conn, settings)
+    head = repo.latest_candidate_run(conn)
+    parameters = json.loads(head["parameters"])
+    packet = parameters[ranking_filters.PARAMETER]
+    chosen = frozenset({BOUNTY, loops.TRANSPORT})
+    assert ranking_filters.leading_activity_mask(packet, proof.payload_digest, 6, chosen) == bytes([0, 0, 1, 0, 1, 1])
+    if lookup != "new":
+        values = json.loads(packet["values"])
+        if lookup == "old":
+            del values["leaders"]
+        else:
+            values["leaders"] = "AAAAAA"
+        packet = ranking_filters.pack(json.dumps(values), proof.payload_digest)
+        parameters[ranking_filters.PARAMETER] = packet
+        conn.execute(
+            "UPDATE candidate_runs SET parameters = ? WHERE run_id = ?", (json.dumps(parameters), proof.run_id)
+        )
+        assert ranking_filters.leading_activity_mask(packet, proof.payload_digest, 6, chosen) is None
+    engine = AppEngine(settings, enable_journal=False, enable_eddn=False, background_writes=False)
+    try:
+        engine.set_profile(activities=chosen, reference="Chosen")
+        previous = conn.total_changes
+        spec = present.CandidateFilter(max_distance=5)
+        page = engine.historical_candidates_page(spec, SCORE, 1)
+        assert page["ranking_state"] == "historical"
+        assert page["historical_context"]["reference_system"] == "Synthetic"
+        assert page["historical_context"]["distance_origin"] == "Chosen"
+        assert page["historical_context"]["activity_preview"]
+        assert page["filtered_lower_bound"] and page["filtered"] == 2
+        assert [(row["rank"], row["distance_ly"]) for row in page["rows"]] == [(5, 3)]
+        last = engine.historical_candidates_page(spec, SCORE, 1, offset=1)
+        assert not last.get("filtered_lower_bound") and last["filtered"] == 2
+        assert [(row["rank"], row["distance_ly"]) for row in last["rows"]] == [(6, None)]
+        assert not engine.historical_candidates_page(present.CandidateFilter(doing=MINING), SCORE, 5)["rows"]
+        assert conn.total_changes == previous
+        engine.set_profile(activities=chosen | {loops.FLOOD})
+        combined = engine.historical_candidates_page(spec, SCORE, 5)
+        assert [row["best_activity"] for row in combined["rows"]] == [loops.COMBINED, BOUNTY, BOUNTY]
+        assert repo.latest_candidate_run(conn)["run_id"] == proof.run_id
+    finally:
+        engine.stop()

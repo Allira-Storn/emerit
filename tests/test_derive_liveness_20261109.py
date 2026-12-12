@@ -7,7 +7,54 @@ import pytest
 from emerit import score, trials
 from emerit.storage import db, repo
 from tests.test_candidates import RULES
-from tests.test_d418_derived_consistency import _derived, _markers, _seed
+from tests.test_d418_derived_consistency import _derived, _markers, _material, _prospect, _seed
+
+
+def test_journal_can_commit_during_capture_and_the_next_snapshot_includes_it(conn, settings, monkeypatch):
+    _seed(conn)
+    other = db.connect(settings.db_path)
+    other.execute("PRAGMA busy_timeout=0")
+    read = trials._derivation_events
+    reads = []
+
+    def during_capture(connection):
+        cursor = read(connection)
+        reads.append(1)
+        if len(reads) == 1:
+            with db.write_transaction(other):
+                _prospect(other, 4, 20.0)
+        return cursor
+
+    monkeypatch.setattr(trials, "_derivation_events", during_capture)
+    try:
+        trials.rebuild(conn, settings, RULES)
+        assert _material(conn) == (2, 2, 30.0)
+        assert len(reads) == 2  # No full history scan while publishing either attempt.
+    finally:
+        other.close()
+
+
+def test_version_change_during_replay_is_not_covered_by_event_revision(conn, settings, monkeypatch):
+    _seed(conn)
+    with db.write_transaction(conn):
+        conn.execute("UPDATE journal_events SET event='CommitCrime' WHERE event_id=3")
+    other = db.connect(settings.db_path)
+    finish = trials.Deriver.finish
+    calls = []
+
+    def update_version(self):
+        calls.append(1)
+        if len(calls) == 1:
+            with db.write_transaction(other):
+                other.execute("UPDATE journal_files SET game_version='4.5' WHERE file_id=1")
+        return finish(self)
+
+    monkeypatch.setattr(trials.Deriver, "finish", update_version)
+    try:
+        trials.rebuild(conn, settings, RULES)
+        assert len(calls) == 2
+    finally:
+        other.close()
 
 
 def test_unrelated_commit_on_each_derivation_does_not_cause_starvation(conn, settings, monkeypatch):

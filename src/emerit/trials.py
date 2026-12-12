@@ -75,7 +75,7 @@ from emerit.rules import (
     merits_before_advantage,
     merits_with_advantage,
 )
-from emerit.storage import repo
+from emerit.storage import db, repo
 
 # Derivation revisions for persisted aggregates:
 # 26: separate assignments, constrain bounty and scan matching, and require local Power presence for acquisition.
@@ -89,7 +89,8 @@ from emerit.storage import repo
 # 34: retain first and last collection times and infer rig count from mean gaps excluding pauses.
 # 35: extend award matching for large sales while retaining the shorter donation window.
 # 36: include system penalties when estimating flooded-market resale merits.
-DERIVE_VERSION = 43
+# 44: identify compromised beacons and stop carrying a hunting ground past departure.
+DERIVE_VERSION = 44
 # A synthetic 1,000-mineral sample occupies about 0.46 MiB. Larger documents
 # remain unknown above this bounded storage and read limit.
 PROSPECT_EVENT_MAX_BYTES = 4 * 1024 * 1024
@@ -243,6 +244,11 @@ def _ceiling(rules: GameRules, key: str, units: float = 1.0) -> float:
     return math.inf if value is None else float(value) * max(0.0, units)
 
 
+def is_murder(ev: Mapping[str, Any]) -> bool:
+    """Only murder is a possible source of crime merits. Jurisdictions are not additional kills."""
+    return ev.get("CrimeType") == "murder"
+
+
 def assignment_capacity(rules: GameRules, event: str, ev: Mapping[str, Any]) -> tuple[timedelta, float] | None:
     """La fenêtre où un événement peut encore payer ses mérites, et ce qu'il peut payer au plus, avantage d'escadron
     compris ; None pour un événement qui ne paie rien.
@@ -265,7 +271,7 @@ def assignment_capacity(rules: GameRules, event: str, ev: Mapping[str, Any]) -> 
         # une prime ordinaire paie au plus son montant au taux le plus bas admis ; celle d'un agent, son rang
         return kill, max(float(reward or 0) / verification.bounty_rate_min, agent)
     if event == "CommitCrime":
-        if str(ev.get("CrimeType") or "") != "murder":
+        if not is_murder(ev):
             return None
         return murder, agent + verification.power_kill_unit_max * rules.power_kills.crime_share
     if event in ("ShipTargeted", "DataScanned", "HoloscreenHacked"):
@@ -1173,6 +1179,15 @@ class Deriver:
         at = iso_utc(moment)
         event = str(row["event"])
         event_id = int(row["event_id"])
+        if event in ARRIVAL_EVENTS or event in (
+            "SupercruiseEntry",
+            "Docked",
+            "Shutdown",
+            "Died",
+            "LoadGame",
+            "GameModeChange",
+        ):
+            self.drop_site = None
         if event in pledge.EVENTS:
             self.merit_account = self.merit_accounts.observe(event, ev)
         if self.visit is not None:
@@ -1205,7 +1220,7 @@ class Deriver:
             planet = event == "ApproachBody" and ev.get("BodyType") in (None, "Planet") and _text(ev.get("Body"))
             self.planet = (_int(ev.get("BodyID")), _text(ev.get("Body"))) if planet else None
         elif event in MERIT_SOURCES:
-            if event == "CommitCrime" and str(ev.get("CrimeType") or "") != "murder":
+            if event == "CommitCrime" and not is_murder(ev):
                 return  # voies de fait, amarrage sauvage, tapage : rien à payer, et la file des ventes reste
             if event == "ShipTargeted":
                 self._scanned(ev)
@@ -2366,7 +2381,7 @@ class Deriver:
         while a salvage payment can follow delivery. Stop at the previous hand-in so a neighboring delivery
         cannot take the same award. Apply the hand-in's system eligibility.
         """
-        if event == "CommitCrime" and str(ev.get("CrimeType") or "") != "murder":
+        if event == "CommitCrime" and not is_murder(ev):
             return  # les voies de fait, l'amarrage sauvage et le tapage ne paient rien
         kind = HANDIN_KINDS[event]
         credits, items, detail = _handin_value(ev, event)
@@ -2904,7 +2919,11 @@ def fingerprint(conn: sqlite3.Connection, settings: Settings, rules: GameRules) 
     les mérites attendus d'une vente (`Deriver.expectation`) sans passer par les journaux : les jours relevés ciblés
     (`system_focus`), tes relevés de pénalités et ton escadron. Un jour coché, confirmé ou refusé, un relevé saisi ou
     effacé, un avantage d'escadron changé doivent les refaire sans attendre un nouvel événement."""
-    row = conn.execute("SELECT COALESCE(MAX(event_id), 0), COUNT(*) FROM journal_events").fetchone()
+    # Keep both SQLite fast paths. Combining MAX and COUNT in one aggregate
+    # walks the whole journal inside the publication transaction.
+    row = conn.execute(
+        "SELECT COALESCE((SELECT MAX(event_id) FROM journal_events), 0), (SELECT COUNT(*) FROM journal_events)"
+    ).fetchone()
     verification = rules.verification
     kills = rules.power_kills
     focus = repo.focus_decisions(conn, rules.focus)
@@ -3228,6 +3247,15 @@ def _events_equal(conn: sqlite3.Connection, captured: Sequence[sqlite3.Row]) -> 
     return True
 
 
+def _journal_inputs(conn: sqlite3.Connection) -> tuple | None:
+    """Cover both the event rows and the file metadata used by _derivation_events."""
+    revision = db.journal_snapshot_key(conn)
+    if revision is None:
+        return None
+    versions = tuple(map(tuple, conn.execute("SELECT file_id, game_version FROM journal_files ORDER BY file_id")))
+    return revision, versions
+
+
 def _rebuild_once(conn: sqlite3.Connection, settings: Settings, rules: GameRules) -> dict[str, int]:
     """Reconstruit les tables dérivées à partir de `journal_events` ; renvoie les comptes.
 
@@ -3240,8 +3268,11 @@ def _rebuild_once(conn: sqlite3.Connection, settings: Settings, rules: GameRules
         raise RuntimeError("Derivation requires an exclusively owned connection outside a transaction")
     changes = conn.total_changes
     captured_settings, captured_rules = deepcopy(settings), deepcopy(rules)
-    conn.execute("BEGIN IMMEDIATE")
+    # Pin a WAL read snapshot only. The journal writer can commit new rows
+    # during this potentially long scan. Only publication reserves the writer.
+    conn.execute("SAVEPOINT derivation_read")
     try:
+        captured_inputs = _journal_inputs(conn)
         captured_fingerprint = fingerprint(conn, captured_settings, captured_rules)
         captured_rows = _derivation_events(conn).fetchall()
         captured_focus = repo.focus_decisions(conn, captured_rules.focus)
@@ -3278,32 +3309,35 @@ def _rebuild_once(conn: sqlite3.Connection, settings: Settings, rules: GameRules
     for row in rows:
         deriver.feed(row)
     visits, sessions, sales, goals = deriver.finish()
+    material = (
+        [visit.as_row() for visit in visits],
+        [session.as_row() for session in sessions],
+        [sale.as_row() for sale in sales],
+        goals,
+        [donation.as_row() for donation in deriver.donations],
+        [bounty.as_row() for bounty in deriver.bounties],
+        [handin.as_row() for handin in deriver.handins],
+    )
     conn.execute("BEGIN IMMEDIATE")
     try:
         if (
             conn.total_changes != changes
             or settings != captured_settings
             or rules != captured_rules
-            or not _events_equal(conn, captured_rows)
+            or fingerprint(conn, captured_settings, captured_rules) != captured_fingerprint
+            or (
+                (captured_inputs is None or _journal_inputs(conn) != captured_inputs)
+                and not _events_equal(conn, captured_rows)
+            )
             or repo.focus_decisions(conn, rules.focus) != captured_focus
             or repo.squadron_state(conn) != captured_squadron
             or repo.penalty_readings(conn) != captured_penalties
-            or fingerprint(conn, captured_settings, captured_rules) != captured_fingerprint
             or conn.total_changes != changes
             or settings != captured_settings
             or rules != captured_rules
         ):
             raise DerivationSnapshotChanged("Derived inputs changed during reconstruction")
-        repo.replace_derived(
-            conn,
-            [visit.as_row() for visit in visits],
-            [session.as_row() for session in sessions],
-            [sale.as_row() for sale in sales],
-            goals,
-            [donation.as_row() for donation in deriver.donations],
-            [bounty.as_row() for bounty in deriver.bounties],
-            [handin.as_row() for handin in deriver.handins],
-        )
+        repo.replace_derived(conn, *material)
         deriver.set_law(sale_law(conn, captured_rules, power=captured_settings.power))
         expected = [
             (*deriver.expectation(sale), sale.sale_id) for sale in sales if sale.mined or deriver.resold_cheap(sale)

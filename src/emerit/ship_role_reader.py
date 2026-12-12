@@ -75,6 +75,11 @@ class Snapshot:
         return next((context for context in self.contexts if context.assignment == assignment), None)
 
 
+# A combat-only calculation has no ship evidence. The editor and sheets still
+# receive all native observations, independently of this ranking input.
+UNUSED = Snapshot(ship_roles.RoleDocument(), (), (), "unused")
+
+
 def effective_capacity(context: ship_roles.RoleEvaluationContext) -> int | None:
     """Keep the previous full-hold model distinct from explicit usable capacity."""
     return context.role.field(context.capacity_field()).value

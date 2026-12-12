@@ -186,7 +186,7 @@ def native_destination(rows, ui, client):
     owner._ui_filter = owner._current_filter
     owner._persist = lambda *args: None
     owner._show_reference = lambda value: None
-    owner._show_rows_menu = lambda count: None
+    owner._show_rows_menu = lambda count, *, lower_bound=False: None
     owner._show_unknown_pages = lambda: None
     owner._show_empty = lambda: None
     owner._apply_headers = lambda: None
@@ -478,7 +478,7 @@ def test_new_context_error_clears_native_table_and_detail(old_ui, new_ui, change
     rows_label, hint = QLabel(), QLabel()
     owner.candidates_table, owner.detail_panel = table, panel
     owner.rows_label, owner.table_hint = rows_label, hint
-    owner._show_rows_menu = lambda count: None
+    owner._show_rows_menu = lambda count, *, lower_bound=False: None
     owner._show_unknown_pages = lambda: None
     owner._show_empty = lambda: None
     owner._selected_candidate = lambda: MainWindow._selected_candidate(owner)

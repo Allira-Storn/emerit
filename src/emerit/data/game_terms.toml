@@ -26,7 +26,7 @@
 # (puissances, systèmes, factions, stations, vaisseaux).
 
 schema_version = 1
-reference_date = "2026-12-10"
+reference_date = "2026-12-12"
 
 # --- états Powerplay ---------------------------------------------------------------------------------------------
 # Le jeu écrit PowerplayState en anglais dans tous les journaux, sans forme localisée. Le client français se lit sur
@@ -3340,6 +3340,42 @@ en = "Nav Beacon"
 en_status = "emerit"
 en_short = "beacon"
 aliases = ["$MULTIPLAYER_SCENARIO42_TITLE;"]
+
+[site.compromised_nav_beacon]
+fr = "Balise de navigation endommagée"
+fr_status = "client"
+en = "Compromised Nav Beacon"
+en_status = "emerit"
+aliases = ["$MULTIPLAYER_SCENARIO80_TITLE;"]
+source = "FR — SupercruiseDestinationDrop.Type_Localised, client 4.5. EN — Emerit."
+read_on = "2026-12-12"
+
+[site.bgs_cz_high]
+fr = "Zone de conflit [forte intensité]"
+fr_status = "client"
+en = "Conflict Zone [High Intensity]"
+en_status = "emerit"
+aliases = ["$Warzone_PointRace_High"]
+source = "FR — SupercruiseDestinationDrop.Type_Localised, client 4.5. EN — Emerit."
+read_on = "2026-12-12"
+
+[site.bgs_cz_med]
+fr = "Zone de conflit [intensité moyenne]"
+fr_status = "emerit"
+en = "Conflict Zone [Medium Intensity]"
+en_status = "emerit"
+aliases = ["$Warzone_PointRace_Med"]
+source = "Emerit — FSSSignalDiscovered.SignalName, client 4.5."
+read_on = "2026-12-12"
+
+[site.bgs_cz_low]
+fr = "Zone de conflit [faible intensité]"
+fr_status = "emerit"
+en = "Conflict Zone [Low Intensity]"
+en_status = "emerit"
+aliases = ["$Warzone_PointRace_Low"]
+source = "Emerit — PointRace intensity convention, pending confirmation."
+read_on = "2026-12-12"
 
 # --- outils de minage --------------------------------------------------------------------------------------------
 # La clé est la famille d'outil de la signature d'outillage (`catalog.MINING_TOOL_FAMILIES`). Le français est le nom

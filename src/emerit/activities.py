@@ -171,6 +171,8 @@ def _activity_name(key: str) -> str:
 def _ground(site: str, *, lang: i18n.Lang | None = None) -> str:
     """Un terrain de chasse : « RES [Danger] » (forme courte du site, nom entier en infobulle), la balise de navigation
     d'un système sans RES relevé."""
+    if site == "compromised_nav_beacon":
+        return marked_term("site", site)
     if site == "nav_beacon":
         return (lang or i18n.lang("fr")).tr("{0}, sans RES relevé").format(marked_term("site", site))
     return f"RES {marked_term('site', site, short=True)}"

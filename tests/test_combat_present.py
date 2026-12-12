@@ -3,7 +3,7 @@
 # Additional terms (GPL-3 section 7, names Emerit and Allira): see LICENSE
 """Local combat documents retain uncertainty, dated evidence and activity boundaries."""
 
-from emerit import combat_present, sheet
+from emerit import combat_present, sheet, terms
 from tests.test_combat import common, row, run
 
 
@@ -22,6 +22,32 @@ def observations():
 
 def text(data, operations=False):
     return sheet.render_text(combat_present.document(data, operations=operations))
+
+
+def test_site_summary_survives_an_omitted_history_and_preserves_partial_visits():
+    data = run(
+        [
+            *common(),
+            row(0, "FSDJump", SystemAddress=200, ControllingPower="Li Yong-Rui", PowerplayState="Exploited"),
+            row(1, "SupercruiseDestinationDrop", Type="$Warzone_PointRace_High:#index=2;"),
+            row(21, "FactionKillBond", Reward=300),
+            row(64, "SupercruiseEntry"),
+            row(75, "SupercruiseDestinationDrop", Type="$MULTIPLAYER_SCENARIO80_TITLE;"),
+            row(87, "CommitCrime", CrimeType="murder"),
+            row(88, "PowerplayMerits", MeritsGained=11, TotalMerits=111),
+        ]
+    )
+    for language in ("fr", "en"):
+        with terms.using(language):
+            summary = sheet.render_text(combat_present.document({**data, "passages": []}, summary_only=True))
+            for site in ("bgs_cz_high", "compromised_nav_beacon"):
+                name = terms.term("site", site)
+                assert name in summary and name in text(data)
+                assert name not in text(data, operations=True)
+    assert "1 min 3 s" in summary and "300 cr" in summary and "intervalle partiel" in summary
+    assert "lié au meurtre" in summary and "11 mérites" in summary
+    assert "1 obligation de combat" in summary and "0 récompense" not in summary
+    assert "Aucune récompense relevée" not in summary
 
 
 def test_operations_without_galactic_position_do_not_enter_local_system_measurements():

@@ -5,6 +5,10 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Destinations now finds Powerplay targets even in systems with no known mining sites. When mining and cargo runs are off, ship updates no longer interrupt the ranking. Emerit can keep collecting new journal entries while it reads previous sessions.
+- The My measurements tab shows time on site and rewards for your latest visit to each type of local Conflict Zone and your latest visit to a Compromised Nav Beacon. It flags merit gains likely linked to a crime. The BGS recap and its personal report list combat bonds earned separately from bonds redeemed.
+- When you change activities in Destinations, the previous ranking immediately narrows to systems where a selected activity ranked first. The dated preview shows distances from the new origin when its coordinates are known. Emerit stops an obsolete calculation and checks every system again, including those where a different activity may now rank first.
+
 ## [1.2.0] - 2026-12-11
 
 - Destinations keeps valid scores between global calculations, including after restarting Emerit on Windows. A changed buyer, mining site or route updates the destinations that depend on it. The ranking still checks for newly eligible systems and for estimates that have expired.

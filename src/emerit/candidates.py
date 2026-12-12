@@ -189,7 +189,7 @@ def res_text(level: str | None, lang: str | None = None) -> str:
 def ground_text(site: str | None, lang: str | None = None) -> str:
     """Le terrain d'une chasse, tel que le score le nomme : un RES (`res_text`), ou la balise de navigation d'un
     système sans RES relevé."""
-    if site == "nav_beacon":
+    if site in ("nav_beacon", "compromised_nav_beacon"):
         return prose.text(N_("{0}, sans RES relevé"), _rank_native(prose.term("site", site, lang), ""))
     return res_text(site, lang)
 
@@ -715,7 +715,7 @@ RANKING_PROJECTION_ROOTS = frozenset(
     check_points_all exclusion station_free site_display acquisition_source hotspots_by_ring
     carrier_blocks mining_basket_receipt unvalued_mining_history market_selection rate_reference role_fingerprint
     activity_ships mining_ship_options cargo_ship_options best_ship_sort system_res_level mining_quote
-    quote_age_limits ground_routes laser_hotspot_absent
+    quote_age_limits ground_routes laser_hotspot_absent activities_without_mining
     """.split()
 )
 
@@ -1797,6 +1797,92 @@ _FIXED_STATION_SQL = (
 )
 
 
+def requires_fleet(activities: Iterable[str]) -> bool:
+    """Only mining and cargo rotations use ship assignments to rank destinations."""
+    return not {MINING_ACTIVITY, power_loops.TRANSPORT, power_loops.FLOOD}.isdisjoint(activities)
+
+
+def _activity_destinations(
+    conn: sqlite3.Connection,
+    settings: Settings,
+    rules: GameRules,
+    activities: frozenset[str],
+) -> dict[int, str]:
+    """Find non-mining targets by the same territorial and location rules as their scores.
+
+    Start from known Powerplay systems. Neither a mineral buyer nor a pad is a
+    prerequisite for a scan or a kill. Consult station types only for targets
+    not already admitted by the population or a hunting ground.
+    """
+    selected = {
+        key: rules.activities[key]
+        for key in activities.intersection(SCOREABLE_ACTIVITIES) - {MINING_ACTIVITY}
+        if key in rules.activities
+    }
+    if not selected:
+        return {}
+    grounds = set()
+    hunts = set()
+    if selected.keys() & {"bounty_hunting", "commit_crimes", "scan_ships_wakes"}:
+        grounds.update(
+            row[0]
+            for row in conn.execute(
+                "SELECT system_address FROM signal_sightings WHERE signal_class LIKE 'res%'"
+                " OR signal_class IN ('nav_beacon','compromised_nav_beacon')"
+                " UNION ALL SELECT system_address FROM site_catalog WHERE res_level IS NOT NULL"
+                " UNION ALL SELECT system_address FROM res_notes WHERE res_class != 'none'"
+                " UNION ALL SELECT system_address FROM bounties WHERE site IN ('nav_beacon','compromised_nav_beacon')"
+                " UNION ALL SELECT system_address FROM system_visits WHERE res_drops > 0"
+            )
+        )
+    if "bounty_hunting" in selected:
+        hunts.update(row[0] for row in conn.execute("SELECT DISTINCT system_address FROM bounties"))
+
+    @cache
+    def paying(effect, power):
+        return {key for key, activity in selected.items() if activity.pays(effect, power)}
+
+    result = {}
+    for address, name, population, owner, state, powers, conflict in conn.execute(
+        "SELECT system_address,name,population,controlling_power,powerplay_state,powers,conflict_progress"
+        " FROM systems WHERE powerplay_state IS NOT NULL"
+    ):
+        effect = activity_for(
+            owner,
+            state,
+            settings.power,
+            rules.hostile_states,
+            stored_powers(powers, conflict) if state == "Unoccupied" else None,
+        )
+        permitted = paying(effect, owner)
+        if not permitted:
+            continue
+        if (
+            (population and "power_kills" in permitted)
+            or (
+                (population or address in grounds)
+                and permitted & {"commit_crimes", "scan_ships_wakes", "bounty_hunting"}
+            )
+            or (address in hunts and "bounty_hunting" in permitted)
+        ):
+            result[address] = name
+            continue
+        cargo = not permitted.isdisjoint((power_loops.TRANSPORT, power_loops.FLOOD))
+        if cargo or permitted & {"holoscreen_hacking", "scan_datalinks"}:
+            for station_type, carrier, stronghold in conn.execute(
+                "SELECT station_type,is_carrier,is_stronghold_carrier FROM stations WHERE system_address=?",
+                (address,),
+            ):
+                if (
+                    (cargo and not carrier and not stronghold)
+                    or ("holoscreen_hacking" in permitted and not carrier and is_orbital_port(station_type))
+                    or ("scan_datalinks" in permitted and is_megaship(station_type))
+                ):
+                    result[address] = name
+                    break
+    return result
+
+
 def _universe(
     conn: sqlite3.Connection,
     methods: frozenset[str] = frozenset(),
@@ -2308,6 +2394,18 @@ def _system_hunting_ground(
         if level in RES_RANK:
             levels.append(level)
     return max(levels, key=RES_RANK.__getitem__, default=None)
+
+
+def _navigation_beacon(conn: sqlite3.Connection, address: int) -> str | None:
+    """Use the latest documented beacon before falling back to the population."""
+    row = conn.execute(
+        "SELECT signal_class,last_seen_at FROM signal_sightings WHERE system_address=?"
+        " AND signal_class IN ('nav_beacon','compromised_nav_beacon')"
+        " UNION ALL SELECT site,killed_at FROM bounties WHERE system_address=?"
+        " AND site IN ('nav_beacon','compromised_nav_beacon') ORDER BY 2 DESC,1 LIMIT 1",
+        (address, address),
+    ).fetchone()
+    return row[0] if row else None
 
 
 def _rings(conn: sqlite3.Connection, address: int, system_name: str) -> tuple[list[str], list[dict[str, Any]]]:
@@ -3893,7 +3991,7 @@ def _all_activity_scores(
     calibration: scoring.Calibration,
     *,
     address: int | None,
-    mining: scoring.MeritScore,
+    mining: scoring.MeritScore | None,
     loop: tuple[power_loops.LoopContext, power_loops.Target] | None = None,
     merit_bonus: float = 0.0,
     in_conflict: bool = False,
@@ -3908,18 +4006,19 @@ def _all_activity_scores(
     `merit_bonus` : l'avantage d'escadron sur les mérites qui vaut ici (la loi des primes en est débarrassée, D195) ;
     `in_conflict` : le système inoccupé est en conflit d'acquisition (`loops.in_conflict`)."""
     scores: list[ActivityScore] = []
-    scores.append(
-        ActivityScore(
-            "sell_mined_resources",
-            prose.term("activity", "sell_mined_resources"),
-            candidate.merits_per_hour_est,
-            mining.confidence,
-            prose.text(N_("estimation du minage : débit, valeur de la tonne, pénalités")),
-            decision_state=None
-            if _mining_receipt_admits_decision(candidate.evidence, candidate.merits_per_hour_est)
-            else "unavailable",
+    if mining is not None:
+        scores.append(
+            ActivityScore(
+                "sell_mined_resources",
+                prose.term("activity", "sell_mined_resources"),
+                candidate.merits_per_hour_est,
+                mining.confidence,
+                prose.text(N_("estimation du minage : débit, valeur de la tonne, pénalités")),
+                decision_state=None
+                if _mining_receipt_admits_decision(candidate.evidence, candidate.merits_per_hour_est)
+                else "unavailable",
+            )
         )
-    )
     bounty = bounty_score(candidate, rules, calibration, address=address, merit_bonus=merit_bonus)
     if bounty is not None:
         scores.append(bounty)
@@ -4095,7 +4194,7 @@ def _rank_activities(
     *,
     address: int | None,
     activities: frozenset[str],
-    mining: scoring.MeritScore,
+    mining: scoring.MeritScore | None,
     loop: tuple[power_loops.LoopContext, power_loops.Target] | None = None,
     merit_bonus: float = 0.0,
     in_conflict: bool = False,
@@ -4155,7 +4254,7 @@ def _rank_activities(
                     updated.pop("loop_note", None)
                     updated.pop("notes_guard", None)
                 candidate.evidence["mining_basket_receipt"] = updated
-    if all(score.blocked for score in scores):
+    if scores and all(score.blocked for score in scores):
         # plus rien ne paie ici : le carrier ou le périmètre écarte alors le système, avec sa cause
         if (candidate.evidence or {}).get("carrier_blocks"):
             _exclude(
@@ -4277,7 +4376,11 @@ def bounty_score(
     # 22/09/2026) ; à défaut la preuve que tu y as déjà touché des primes, le journal ne disant pas où.
     # le terrain : le meilleur RES relevé du système, à défaut sa balise de navigation (tout système
     # habité en a une), à défaut la preuve que tu y as déjà chassé. Chacun a son débit mesuré.
-    site = candidate.system_res_level or ("nav_beacon" if candidate.population else "")
+    site = (
+        candidate.system_res_level
+        or candidate.evidence.get("navigation_beacon")
+        or ("nav_beacon" if candidate.population else "")
+    )
     if not site and not samples:
         return None
     ground = ground_text(site) if site else prose.text(N_("tes primes d'ici"))
@@ -4458,7 +4561,9 @@ def action_score(
     missing = _missing_need(candidate, activity)
     if missing is not None:
         return None
-    if not activity.needs and not candidate.population and not candidate.system_res_level:
+    if not activity.needs and not (
+        candidate.population or candidate.system_res_level or candidate.evidence.get("navigation_beacon")
+    ):
         # une activité sans exigence de lieu (kills, scans) demande quand même du monde : sans population
         # ni RES relevé, il n'y a personne à scanner ni à abattre
         return None
@@ -9495,6 +9600,7 @@ def evaluate_system(
     cargo_configurations=None,
     role_fingerprint: str | None = None,
     activity_target_rules: dict[str, tuple[applied_rules.ActivityTargetRule, ...]] | None = None,
+    mining_candidate: bool = True,
 ) -> Candidate:
     """Évalue un système. `followed_faction` : la faction suivie (écran Stratégie, sinon celle de l'escadron), dont la
     règle de juridiction écarte ici les activités qui la toucheraient (décision 6). `loop_context` : tes systèmes, leurs
@@ -9508,7 +9614,9 @@ def evaluate_system(
     )
     role_contexts = _calculation_contexts(role_snapshot)
     role_metadata_cache: dict[int, _MarketRole] = {}
-    if fleet_configurations is None:
+    if not mining_candidate:
+        fleet_configurations = ()
+    elif fleet_configurations is None:
         fleet_configurations = _mining_configurations(conn, rules, role_snapshot, settings.power, methods)
     fleet_roles = tuple(plan.context for plan in fleet_configurations)
     role_pads = _calculation_pads(
@@ -9527,7 +9635,11 @@ def evaluate_system(
     )
     if type(candidate) is _RankedCandidate:
         candidate._rank_terms_code = terms.current()
-    methods = ranking_mining_methods(role_snapshot, role_contexts, rules, methods, settings.mining_methods, fleet_roles)
+    methods = (
+        ranking_mining_methods(role_snapshot, role_contexts, rules, methods, settings.mining_methods, fleet_roles)
+        if mining_candidate
+        else frozenset()
+    )
     if role_contexts or role_snapshot.fleet_assignments:
         # This union admits the system. Each ship still checks every stop against its own pad.
         settings = replace(settings, required_pad=min(role_pads, key=PAD_RANK.__getitem__) if role_pads else "S")
@@ -9661,19 +9773,23 @@ def evaluate_system(
         if level in RES_RANK and RES_RANK[level] >= RES_RANK.get(res_level or "", -1):
             res_level, res_source, res_seen_at = level, "note", note.get("noted_at")
     candidate.res_level, candidate.res_source, candidate.res_seen_at = res_level, res_source, res_seen_at
-    system_classes, ring_details = _rings(conn, address, name)
+    system_classes, ring_details = _rings(conn, address, name) if mining_candidate else ([], [])
     drops = trials.res_drops(conn, address)
     sites = _sites(drops, [d for d in res_details if d.get("kind") == "catalog"], ring_details, rules, name, notes)
     site_rings = [s for s in sites if s["class"]]
     site_classes = sorted({s["class"] for s in site_rings})
     candidate.ring_classes = site_classes or system_classes
     candidate.site_summary = _site_summary(sites)
-    prospecting = _prospecting(conn, address, name)
+    prospecting = _prospecting(conn, address, name) if mining_candidate else {}
     candidate.prospect_summary = _prospect_summary(sites, prospecting, methods)
     stations = _stations(conn, address)
     candidate.orbital_port = any(is_orbital_port(s["station_type"]) and not s["is_carrier"] for s in stations)
     candidate.megaship = any(is_megaship(s["station_type"]) for s in stations)
-    bodies = _bodies(conn, address, name, rules, loop_context.memo if loop_context is not None else None)
+    bodies = (
+        _bodies(conn, address, name, rules, loop_context.memo if loop_context is not None else None)
+        if mining_candidate
+        else []
+    )
     candidate.landable_bodies = len(bodies)
     candidate.planetary_summary = _planetary_summary(bodies) if "planetary" in methods else None
     shown_bodies = bodies[:3] if "planetary" in methods else []  # ceux que nomme le résumé planétaire
@@ -9727,7 +9843,11 @@ def evaluate_system(
             carrier_details = {**carrier_details, "verification": evidence}
 
     # tes essais
-    summary = trials.summarize(conn, address, recent=rules.score.basket_sessions)
+    summary = (
+        trials.summarize(conn, address, recent=rules.score.basket_sessions)
+        if mining_candidate
+        else trials.TrialSummary()
+    )
     candidate.trials = summary.sessions
     candidate.tons_per_hour = summary.tons_per_hour
     candidate.merits_per_ton = summary.merits_per_ton
@@ -9757,7 +9877,7 @@ def evaluate_system(
             verified=True,
         )
     candidate.verification = {"carrier": carrier_check, "res_drop": drop, "trials": summary.as_dict()}
-    hotspots, hotspots_by_ring = _hotspots(conn, address, name)
+    hotspots, hotspots_by_ring = _hotspots(conn, address, name) if mining_candidate else ({}, {})
     candidate.evidence = {
         "quote_age_limits": {"fresh_hours": settings.market_fresh_hours, "old_hours": settings.market_max_age_hours},
         "market_selection": selection.facts(conn, address),
@@ -9779,6 +9899,8 @@ def evaluate_system(
         and _survey_excludes_targets(allowed, ring_details, sites, hotspots_by_ring, rules)
     ):
         candidate.evidence["laser_hotspot_absent"] = True
+    if not candidate.system_res_level and (beacon := _navigation_beacon(conn, address)):
+        candidate.evidence["navigation_beacon"] = beacon
     if candidate.powerplay_state == "Unoccupied" and system is not None:
         known = system.keys()
         candidate.evidence["rare_acquisition_power_present"] = rare_eligibility.acquisition_presence(
@@ -9799,7 +9921,7 @@ def evaluate_system(
     if candidate.powerplay_state is None:
         candidate.add_reason(prose.text(N_("état Powerplay inconnu : lancer `emerit powerplay-refresh`")))
         candidate.add_check(prose.text(N_("état Powerplay")), kind="powerplay", automatic=True)
-    elif candidate.controlling_power == settings.power:
+    elif mining_candidate and candidate.controlling_power == settings.power:
         # miner chez soi rapporte des mérites de renforcement : le minerai doit être extrait ET vendu
         # dans le même système (règle du jeu), et le bonus de renforcement du fichier de règles
         # (-35 %) s'applique à la place de celui de sape. Jamais mesuré chez toi : confiance C.
@@ -9830,7 +9952,8 @@ def evaluate_system(
     elif candidate.pp_activity == "acquisition":
         # un système inoccupé n'est plus écarté d'office : les activités qui y paient se chiffrent, le minage depuis un
         # appui de ta puissance compris (le minerai s'y vend mais s'extrait ailleurs, 02/10/2026)
-        candidate.add_reason(acquisition_text(rules))
+        if mining_candidate:
+            candidate.add_reason(acquisition_text(rules))
     elif candidate.powerplay_state == "Unoccupied":
         # inoccupé, mais ta puissance n'est pas de celles qui peuvent l'acquérir (`Powers` du système, D195) : l'état
         # dans les termes figés du classement (`terms.using`)
@@ -9841,7 +9964,7 @@ def evaluate_system(
                 _rank_native(terms.inline("pp_state", "Unoccupied"), ""),
             ),
         )
-    elif candidate.powerplay_state not in rules.hostile_states:
+    elif candidate.pp_activity != "reinforcement" and candidate.powerplay_state not in rules.hostile_states:
         _exclude(
             candidate,
             prose.text(
@@ -9883,6 +10006,41 @@ def evaluate_system(
             )
 
     # station et marché ; les points à vérifier qui suivent sont ceux du minage
+    if followed_faction:
+        candidate.evidence["jurisdiction"] = {
+            "faction": followed_faction,
+            "system": same_faction(candidate.controlling_faction, followed_faction),
+            "port": ports_followed(stations, followed_faction),
+        }
+    if not mining_candidate:
+        # A non-mining row may still compare cargo ships, and bounty and cargo
+        # estimates use the same squadron effects and penalties as a full sheet.
+        candidate.evidence["activities_without_mining"] = True
+        if calibration is None:
+            calibration = scoring.calibrate(conn, rules, power=settings.power, include_market_facts=False)
+        effect = squadron_effects(squadron, rules, system_faction=candidate.controlling_faction)
+        context = _score_context(candidate, calibration, effect)
+        base = _set_system_factors(candidate, calibration, rules, settings, context)
+        return _finish_activities(
+            candidate,
+            system,
+            stations,
+            settings,
+            rules,
+            activities,
+            calibration,
+            context,
+            effect,
+            base,
+            carriers,
+            carrier_check,
+            loop_context,
+            role_loops,
+            role_contexts,
+            cargo_configurations,
+            role_snapshot.ship_labels,
+            activity_target_rules,
+        )
     candidate.evidence["prospecting"] = prospecting
     # la soute de minage : ton réglage, sinon ton dernier vaisseau équipé pour le minage, sinon le vaisseau courant ;
     # elle ne pèse sur une option que si la demande borne la vente (`[market] demand_limits_sale`, faux depuis la mesure
@@ -9945,13 +10103,6 @@ def evaluate_system(
         role_loops = {key: loop_context.for_role(context) for key, context in role_contexts.items()}
     if cargo_configurations is None:
         cargo_configurations = _cargo_configurations(role_snapshot, loop_context, role_loops)
-    if followed_faction:
-        # la faction suivie contrôle-t-elle le système, possède-t-elle ses ports : la règle de juridiction s'en sert
-        candidate.evidence["jurisdiction"] = {
-            "faction": followed_faction,
-            "system": same_faction(candidate.controlling_faction, followed_faction),
-            "port": ports_followed(stations, followed_faction),
-        }
     markets = None
     local_memo = {}
     if fleet_configurations:
@@ -10130,6 +10281,57 @@ class _MiningDestination:
     markets: _DestinationMarkets | None
     memo: dict
     role_metadata: dict
+
+
+def _score_context(candidate, calibration, effect):
+    """Apply local penalties and squadron advantages consistently to every activity."""
+    address = candidate.system_address
+    counted = candidate.penalties_apply
+    return scoring.Context(
+        activity=candidate.pp_activity,
+        bonus=candidate.bonus,
+        ssp=(candidate.ssp or candidate.ssp_estimated) if counted else None,
+        bfp=(candidate.bfp or candidate.bfp_estimated) if counted else None,
+        estimated=counted
+        and bool((not candidate.ssp and candidate.ssp_estimated) or (not candidate.bfp and candidate.bfp_estimated)),
+        readings=candidate.penalty_readings,
+        # le rendement mesuré ici l'a été sur des ventes de sape (`score.calibrate`) : il porte des pénalités qui
+        # ne pèsent plus quand le système a changé de main
+        system_ratio=calibration.system_ratios.get(address) if counted else None,
+        system_samples=calibration.system_samples.get(address, 0) if counted else 0,
+        system_stale=calibration.stale_samples.get(address, 0) if counted else 0,
+        vulnerability=candidate.vulnerability,
+        ethos=candidate.ethos,
+        merit_bonus=effect.merits,
+        merit_bonus_label=effect.merit_label,
+        target_power=candidate.controlling_power,
+        donation_ratio=calibration.donation_ratios.get(address) if counted else None,
+        donation_samples=calibration.donation_samples.get(address, 0) if counted else 0,
+        donation_rate=calibration.donation_rates.get(address) if counted else None,
+    )
+
+
+def _set_system_factors(candidate, calibration, rules, settings, context):
+    address = candidate.system_address
+    base = scoring.coefficient_base(calibration, rules)
+    system_rate = scoring.system_factor(context, calibration, rules, base)
+    # The vulnerability and penalty product describes an undermining sale only.
+    if candidate.pp_activity == "undermining":
+        candidate.system_factor = system_rate["value"]
+        candidate.system_factor_estimated = bool(system_rate["estimated"])
+        candidate.system_factor_detail = system_rate["detail"]
+    best_rate = scoring.max_system_factor(calibration, rules, settings.power, base)
+    candidate.system_factor_max = best_rate["value"]
+    candidate.system_factor_max_focused = best_rate["focused_value"]
+    candidate.system_factor_max_label = best_rate["label"]
+    if prose.is_structured():
+        candidate.evidence["rate_reference"] = {"targets": best_rate["targets"], "ssp": "standard", "bfp": "standard"}
+    candidate.sales_ratio = calibration.system_ratios.get(address)
+    candidate.sales_samples = calibration.system_samples.get(address, 0)
+    candidate.sales_stale = calibration.stale_samples.get(address, 0)
+    candidate.donation_ratio = calibration.donation_ratios.get(address)
+    candidate.donation_samples = calibration.donation_samples.get(address, 0)
+    return base
 
 
 def _evaluate_mining_plan(
@@ -10357,29 +10559,7 @@ def _evaluate_mining_plan(
         _unrated(calibration, rules, source.summary if source is not None else summary),
     )
     # hors sape, le contexte ne porte aucune pénalité : un relevé ancien ne pèse pas (`score.penalty_factor`)
-    counted = candidate.penalties_apply
-    context = scoring.Context(
-        activity=candidate.pp_activity,
-        bonus=candidate.bonus,
-        ssp=(candidate.ssp or candidate.ssp_estimated) if counted else None,
-        bfp=(candidate.bfp or candidate.bfp_estimated) if counted else None,
-        estimated=counted
-        and bool((not candidate.ssp and candidate.ssp_estimated) or (not candidate.bfp and candidate.bfp_estimated)),
-        readings=candidate.penalty_readings,
-        # le rendement mesuré ici l'a été sur des ventes de sape (`score.calibrate`) : il porte des pénalités qui
-        # ne pèsent plus quand le système a changé de main
-        system_ratio=calibration.system_ratios.get(address) if counted else None,
-        system_samples=calibration.system_samples.get(address, 0) if counted else 0,
-        system_stale=calibration.stale_samples.get(address, 0) if counted else 0,
-        vulnerability=candidate.vulnerability,
-        ethos=candidate.ethos,
-        merit_bonus=effect.merits,
-        merit_bonus_label=effect.merit_label,
-        target_power=candidate.controlling_power,
-        donation_ratio=calibration.donation_ratios.get(address) if counted else None,
-        donation_samples=calibration.donation_samples.get(address, 0) if counted else 0,
-        donation_rate=calibration.donation_rates.get(address) if counted else None,
-    )
+    context = _score_context(candidate, calibration, effect)
 
     if source is None and "site_fragments" not in local_memo:
         local_memo["site_fragments"] = site_fragments(conn, address, squadron, rules)
@@ -10585,12 +10765,12 @@ def _evaluate_mining_plan(
         # sans station vendable, il n'y a rien à miner ici — mais les primes, elles, paient au kill : un système
         # à RES où la chasse rapporte reste un candidat, avec sa raison (22/09/2026)
         hunt = rules.activities.get("bounty_hunting")
-        hunts_here = (
-            "bounty_hunting" in activities
-            and bool(candidate.system_res_level or candidate.population)
+        hunt_keeps = (
+            bool(candidate.system_res_level or candidate.evidence.get("navigation_beacon") or candidate.population)
             and hunt is not None
             and hunt.pays(candidate.pp_activity, candidate.controlling_power)
         )
+        hunts_here = "bounty_hunting" in activities and hunt_keeps
         # System-wide activities still qualify a destination when enabled and payable.
         station_free = [
             key
@@ -10605,9 +10785,6 @@ def _evaluate_mining_plan(
         )
         # ce qui garderait le système avec d'autres cases, pour qu'un reclassement sache quand il faut le réévaluer
         # (`station_free_flips`) : les primes où elles paient, les activités sans station qui y ont un rendement
-        hunt_keeps = bool(candidate.system_res_level or candidate.population) and (
-            hunt is not None and hunt.pays(candidate.pp_activity, candidate.controlling_power)
-        )
         station_free_rule = (no_station, ["bounty_hunting"] if hunt_keeps else [], station_free)
         if hunts_here:
             candidate.add_reason(
@@ -11103,24 +11280,7 @@ def _evaluate_mining_plan(
     # score v1 : mérites par heure théoriques, facteur par facteur
     if calibration is None:
         calibration = scoring.calibrate(conn, rules, power=settings.power, include_market_facts=False)
-    base = scoring.coefficient_base(calibration, rules)
-    system_rate = scoring.system_factor(context, calibration, rules, base)
-    # The vulnerability and penalty product describes an undermining sale only.
-    if candidate.pp_activity == "undermining":
-        candidate.system_factor = system_rate["value"]
-        candidate.system_factor_estimated = bool(system_rate["estimated"])
-        candidate.system_factor_detail = system_rate["detail"]
-    best_rate = scoring.max_system_factor(calibration, rules, settings.power, base)
-    candidate.system_factor_max = best_rate["value"]
-    candidate.system_factor_max_focused = best_rate["focused_value"]
-    candidate.system_factor_max_label = best_rate["label"]
-    if prose.is_structured():
-        candidate.evidence["rate_reference"] = {"targets": best_rate["targets"], "ssp": "standard", "bfp": "standard"}
-    candidate.sales_ratio = calibration.system_ratios.get(address)
-    candidate.sales_samples = calibration.system_samples.get(address, 0)
-    candidate.sales_stale = calibration.stale_samples.get(address, 0)
-    candidate.donation_ratio = calibration.donation_ratios.get(address)
-    candidate.donation_samples = calibration.donation_samples.get(address, 0)
+    base = _set_system_factors(candidate, calibration, rules, settings, context)
     score_inputs = sale_inputs(usable[0] if usable else None, basket, capacity, mining_summary)
     separate_method_rate = candidate.best_method in scoring.SEPARATE_ASTEROID_METHODS
     if separate_method_rate:
@@ -11576,6 +11736,63 @@ def _evaluate_mining_plan(
     candidate.check_points[mining_checks:] = [
         replace(point, mining=True) for point in candidate.check_points[mining_checks:]
     ]
+    yield _finish_activities(
+        candidate,
+        system,
+        stations,
+        settings,
+        rules,
+        activities,
+        calibration,
+        context,
+        effect,
+        base,
+        carriers,
+        carrier_check,
+        loop_context,
+        role_loops,
+        role_contexts,
+        cargo_configurations,
+        ship_labels,
+        activity_target_rules,
+        merit=merit,
+        selected_mining_context=selected_mining_context,
+        station_free_rule=station_free_rule,
+        station_free_excluded=station_free_excluded,
+        no_sale_station=no_sale_station,
+        stationless=stationless,
+    )
+
+
+def _finish_activities(
+    candidate,
+    system,
+    stations,
+    settings,
+    rules,
+    activities,
+    calibration,
+    context,
+    effect,
+    base,
+    carriers,
+    carrier_check,
+    loop_context,
+    role_loops,
+    role_contexts,
+    cargo_configurations,
+    ship_labels,
+    activity_target_rules,
+    *,
+    merit=None,
+    selected_mining_context=None,
+    station_free_rule=None,
+    station_free_excluded=False,
+    no_sale_station=None,
+    stationless=(),
+):
+    """Apply the same carrier, location and hourly-rate checks with or without a mining plan."""
+    address = candidate.system_address
     if (
         candidate.carrier_status == "inconnu"
         and rules.carrier_only_in_stronghold
@@ -11631,7 +11848,9 @@ def _evaluate_mining_plan(
 
     # les pénalités du système, celles du minage : elles pèsent sur toute la déstabilisation, livraisons et marché
     # inondé compris (D239)
-    loop_penalty = scoring.penalty_factor(context, calibration, rules, base) if counted else None
+    loop_penalty = scoring.penalty_factor(context, calibration, rules, base) if candidate.penalties_apply else None
+    if merit is None and loop_penalty is not None:
+        candidate.merit_score = {"penalty": loop_penalty.as_dict()}
     target = _loop_target(
         candidate,
         system,
@@ -11644,7 +11863,9 @@ def _evaluate_mining_plan(
     flood_loop = None
     cargo_lines = None
     cargo_winners = {}
-    if cargo_configurations is not None:
+    if merit is None and activities.isdisjoint((power_loops.TRANSPORT, power_loops.FLOOD)):
+        loop = None
+    elif cargo_configurations is not None:
         loop = None
         cargo_lines, cargo_winners = _cargo_comparison(
             cargo_configurations, candidate, target, stations, rules, calibration
@@ -11767,7 +11988,7 @@ def _evaluate_mining_plan(
         candidate.status = _status_for_checks(candidate.checklist)
     elif "exclusion" in candidate.evidence:
         candidate.evidence.pop("cargo_ship_options", None)
-    yield candidate
+    return candidate
 
 
 def checklist_for(evidence: Mapping[str, Any], activities: Iterable[str]) -> list[str] | None:
@@ -11947,28 +12168,32 @@ def _generate(
     local_selection: Callable[[local_ranking_scope.Selection], None] | None = None,
 ) -> list[Candidate]:
     moment = now or datetime.now(UTC)
-    role_snapshot = (
-        role_snapshot
-        if role_snapshot is not None
-        else ship_role_reader.load(conn, settings, rules, moment, methods=methods)
-    )
+    chosen = repo.chosen_activities(conn, DEFAULT_ACTIVITIES)
+    mining = MINING_ACTIVITY in chosen
+    fleet_required = requires_fleet(chosen)
+    if role_snapshot is None:
+        role_snapshot = (
+            ship_role_reader.load(conn, settings, rules, moment, methods=methods)
+            if fleet_required
+            else ship_role_reader.UNUSED
+        )
     role_contexts = _calculation_contexts(role_snapshot)
-    plans = _mining_configurations(conn, rules, role_snapshot, settings.power, methods)
+    plans = _mining_configurations(conn, rules, role_snapshot, settings.power, methods) if mining else ()
     fleet_roles = tuple(plan.context for plan in plans)
     effective_methods = ranking_mining_methods(
         role_snapshot, role_contexts, rules, methods, settings.mining_methods, fleet_roles
     )
     selection = selection if selection is not None else market_selection.load(conn)
     reference = _reference_position(conn, reference_system or settings.reference_system)
-    goals = active_goals(conn, moment)
+    goals = active_goals(conn, moment) if mining else {}
     calibration = (
-        None
+        plans[0].calibration
         if plans
         else scoring.calibrate(
             conn,
             rules,
             power=settings.power,
-            mining_context=role_contexts.get("ring_mining"),
+            mining_context=role_contexts.get("ring_mining") if mining else None,
             include_market_facts=False,
         )
     )
@@ -11978,52 +12203,62 @@ def _generate(
         conn, power=settings.power or "", rules=rules.focus
     )  # tes relevés de ciblage, lus une fois pour toute la table
     carriers = repo.stronghold_carrier_positions(conn)  # règle d'espacement des carriers forteresses
-    means = price_means(conn, rules)  # prix moyens galactiques, étalon des prix attendus par état BGS
+    means = price_means(conn, rules) if mining else {}
     squadron = repo.squadron_state(conn)  # avantages d'escadron déclarés dans la fenêtre
-    chosen = repo.chosen_activities(conn, DEFAULT_ACTIVITIES)
     followed = followed_faction(conn)  # sa règle de juridiction écarte des activités (décision 6)
     readings = _penalty_readings(conn, penalties, territory, rules)
     ships = (
         role_snapshot.legacy_ships
         if role_snapshot.legacy_ships is not None
         else repo.Fleet()
-        if role_contexts
+        if role_contexts or not fleet_required
         else repo.fleet(conn)
     )
     # départs des boucles de puissance et leurs marchés : lus une fois, chaque départ n'est interrogé qu'une fois
-    loop_context = power_loops.LoopContext.load(
-        conn,
-        power=settings.power,
-        required_pad=settings.required_pad,
-        max_age_hours=settings.market_max_age_hours,
-        now=moment,
-        closed=DAMAGED_STATION_STATES,
-        ships=ships,
-        selection=selection,
+    loop_context = (
+        power_loops.LoopContext.load(
+            conn,
+            power=settings.power,
+            required_pad=settings.required_pad,
+            max_age_hours=settings.market_max_age_hours,
+            now=moment,
+            closed=DAMAGED_STATION_STATES,
+            ships=ships,
+            selection=selection,
+        )
+        if fleet_required
+        else None
     )
     role_loops = (
-        {key: loop_context.for_role(context) for key, context in role_contexts.items()} if role_contexts else None
+        {key: loop_context.for_role(context) for key, context in role_contexts.items()}
+        if role_contexts and loop_context
+        else None
     )
-    cargo_configurations = _cargo_configurations(role_snapshot, loop_context, role_loops)
+    cargo_configurations = _cargo_configurations(role_snapshot, loop_context, role_loops) if loop_context else None
     role_fingerprint = ranking_role_fingerprint(role_snapshot)
-    universe = _universe(
-        conn,
-        effective_methods,
-        settings,
-        rules,
-        (
-            _calculation_pads(
-                role_contexts, (*fleet_roles, *role_snapshot.fleet_cargo), role_snapshot.fleet_assignments
+    mines = (
+        _universe(
+            conn,
+            effective_methods,
+            settings,
+            rules,
+            (
+                _calculation_pads(
+                    role_contexts, (*fleet_roles, *role_snapshot.fleet_cargo), role_snapshot.fleet_assignments
+                )
+                or frozenset({"S"})
             )
-            or frozenset({"S"})
+            if role_contexts or plans or role_snapshot.fleet_assignments
+            else None,
+            laser_requirements=_laser_market_requirements(conn, role_snapshot, rules, settings, effective_methods),
+            selection=selection,
+            commodities=commodities,
+            now=moment,
         )
-        if role_contexts or plans or role_snapshot.fleet_assignments
-        else None,
-        laser_requirements=_laser_market_requirements(conn, role_snapshot, rules, settings, effective_methods),
-        selection=selection,
-        commodities=commodities,
-        now=moment,
+        if mining
+        else {}
     )
+    universe = {**mines, **_activity_destinations(conn, settings, rules, chosen)}
     if (local_scope is None) != (local_selection is None):
         raise ValueError("Local ranking requires its scope and selection observer together")
     if local_scope is not None:
@@ -12043,7 +12278,7 @@ def _generate(
             followed,
             reference,
             territory,
-            loop_context.own,
+            loop_context.own if loop_context else (),
             {addr: tuple(row) for addr, row in penalties.items()},
             readings,
             focus,
@@ -12051,7 +12286,7 @@ def _generate(
             chosen,
             *calibrations,
         )
-        shared_origins = {place.address for place in loop_context.own}
+        shared_origins = {place.address for place in loop_context.own} if loop_context else set()
         for cal in calibrations:
             for trip in (*cal.loops.loops, *cal.loops.trips):
                 shared_origins.add(trip.origin)
@@ -12064,7 +12299,10 @@ def _generate(
         )
     candidates: list[Candidate] = []
     for index, (address, name) in enumerate(universe.items(), start=1):
-        if refresh is not None and (received := refresh.receive(conn, address, name)) is not None:
+        if (
+            refresh is not None
+            and (received := refresh.receive(conn, address, name, mining_candidate=address in mines)) is not None
+        ):
             stream_sink(received)
             if pace is not None and index % PACE_EVERY == 0:
                 pace()
@@ -12103,6 +12341,7 @@ def _generate(
                 fleet_configurations=plans,
                 cargo_configurations=cargo_configurations,
                 role_fingerprint=role_fingerprint,
+                mining_candidate=address in mines,
             )
             if stream_sink is None:
                 candidates.append(candidate)

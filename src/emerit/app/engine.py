@@ -327,6 +327,9 @@ class PublicDestinationChanged(RuntimeError):
 
 _RECAP_BGS_EVENTS = frozenset(
     {
+        "FactionKillBond",
+        "MarketBuy",
+        "ColonisationContribution",
         "MissionCompleted",
         "MissionFailed",
         "MissionAbandoned",
@@ -852,6 +855,7 @@ class AppEngine:
         self._role_legacy_profile: tuple[Any, ...] = (None, None, None, ())
         self._role_input_revision = 0
         self._role_received_revision = -1
+        self._ranking_fleet_revision = 0
         self._role_database_revision = 0
         self._role_database_identity: tuple[int, int] | None = None
         self._role_generation_database: dict[int, int] = {0: 0}
@@ -960,7 +964,7 @@ class AppEngine:
         self._advance_ranking_inputs()
         self._ranking_dated_barrier = object()
         self._ranking_dated_owners: weakref.WeakSet[_RankingDatedOwner] = weakref.WeakSet()
-        # Configuration transitions revoke local ranking work. Source updates
+        # Configuration transitions revoke local and scheduled rankings. Source updates
         # use the independent writer timeline and may leave an honest dated result.
         self._local_inputs_revision = uuid4().hex
         self._candidate_record_attempt: tuple[Job, int, str] | None = None
@@ -980,6 +984,7 @@ class AppEngine:
         self._derivation_revision = 0
         self._derivation_pending = False
         self._derivation_confirming = False
+        self._deriving = threading.Event()
         self._powerplay_lock = threading.Lock()
         self._powerplay_interest: int | None = None
         self.available_update: update.Release | None = None  # la version publiée plus récente que celle-ci (D170)
@@ -3020,16 +3025,11 @@ class AppEngine:
         ship_roles_document: Any = KEEP,
         ship_roles_expected: Any = KEEP,
     ) -> dict[str, Any]:
-        """« Ce que j'évalue » changé d'un bloc (« Appliquer » de l'éditeur des Destinations) : puissance, activités
-        pratiquées, méthodes de minage, soute (0 ou None : celle du vaisseau courant), pad de ton vaisseau, départ des
-        distances (vide ou None : ta position). Un argument omis (None, ou `KEEP` pour la soute et le départ) ne change
-        rien.
+        """Validate and apply all Destinations profile changes in a single transaction.
 
-        Tout est vérifié avant de rien changer (une valeur refusée lève ValueError, rien n'est écrit) ; puis une seule
-        écriture et un seul recalcul des destinations, quel que soit le nombre de réglages changés : cocher trois cases
-        et changer la soute ne relance plus quatre calculs. Quand seules les activités changent et que la dernière table
-        chiffre déjà chacune, elle est reclassée, pas recalculée (`set_activities`). Renvoie ce qui a changé
-        (`changed`), si la table a été reclassée (`reranked`) et le départ effectif (`reference`)."""
+        An omitted argument preserves the setting. An empty reference follows the player,
+        and zero capacity uses the current ship. A committed edit requests one calculation.
+        Activity changes filter the previous result for display while its stored ranking remains intact."""
         changes: dict[str, Any] = {}
         role_raw = KEEP
         if ship_roles_document is not KEEP:
@@ -3366,26 +3366,34 @@ class AppEngine:
             # owner keeps the snapshot and all subsequent admission checks.
             return materialize()
 
-        def snapshot() -> tuple[Any, int]:
+        def revision() -> tuple[int, int]:
+            return conn.execute("PRAGMA schema_version").fetchone()[0], ship_role_reader.input_revision(conn)
+
+        def snapshot():
             conn.execute("SAVEPOINT role_inputs")
             try:
-                return materialize()
+                return *materialize(), revision()
             finally:
                 conn.execute("RELEASE role_inputs")
 
-        value, token = snapshot()
-        for _ in range(2):
-            if version() == token:
+        value, token, fleet_version = snapshot()
+        for attempt in range(3):
+            current = version()
+            if current == token:
                 return value, token
-            # A foreign commit may concern unrelated data. Compare whole
-            # observations in a fresh snapshot; do not retry individual fields.
-            fresh, token = snapshot()
+            # The fleet revision covers the document, legacy choices, journal
+            # identities and fleet events. A combat scan or a price update can
+            # advance data_version without changing any of those inputs.
+            with repo.fleet_read_snapshot(conn):
+                if revision() == fleet_version:
+                    return value, version()
+            if attempt == 2:
+                break
+            fresh, token, fleet_version = snapshot()
             if fresh != value:
                 raise ship_role_reader.RoleReadFailure("role_source_changed")
             value = fresh
-        if version() != token:
-            raise ship_role_reader.RoleReadFailure("role_source_unstable")
-        return value, token
+        raise ship_role_reader.RoleReadFailure("role_source_unstable")
 
     def _role_observation(self, conn: sqlite3.Connection, read: Callable[[], Any]) -> tuple[Any, int]:
         """Retain a ranking attempt's context when a transient role read fails."""
@@ -3546,8 +3554,17 @@ class AppEngine:
             # cursor can hold a WAL snapshot even when in_transaction is false.
             return observed[0], observed[1], _ReservedRoleVersion(source[0], source[1])
 
+    def _fleet_ranking_changed(self) -> None:
+        if self._ranking_needs_fleet():
+            self._advance_ranking_inputs()
+
     def _role_inputs_changed(
-        self, trigger: str, *, expected: tuple[Any, ...] | None = None, expected_stamp: tuple[Any, ...] | None = None
+        self,
+        trigger: str,
+        *,
+        expected: tuple[Any, ...] | None = None,
+        expected_stamp: tuple[Any, ...] | None = None,
+        journal: bool = False,
     ) -> bool:
         """Retire receipts after a relevant durable input, without clearing dated facts."""
         superseded = False
@@ -3574,7 +3591,13 @@ class AppEngine:
         if superseded:
             self._request_safely("role_context", trigger, ROLE_CONTEXT_DELAY)
             return False
-        self._advance_ranking_inputs()
+        if journal:
+            # Revoke the display receipt immediately. Let the worker check
+            # whether the newly observed ships change any ranking input.
+            if self._ranking_needs_fleet():
+                self._ranking_epoch = uuid4().hex
+        else:
+            self._fleet_ranking_changed()
         self._request_safely("role_context", trigger, ROLE_CONTEXT_DELAY)
         return True
 
@@ -3617,7 +3640,7 @@ class AppEngine:
                 self._role_generation_database[self._role_input_revision] = self._role_database_revision
                 while len(self._role_generation_database) > 128:
                     del self._role_generation_database[next(iter(self._role_generation_database))]
-                self._advance_ranking_inputs()
+                self._fleet_ranking_changed()
             index = min(self._role_retry_failures, len(ROLE_RETRY_SECONDS) - 1)
             self._role_retry_failures += 1
             delay = ROLE_RETRY_SECONDS[index]
@@ -3691,7 +3714,8 @@ class AppEngine:
                     if previous is None or previous.document.status != snapshot.document.status:
                         changed = list(ROLE_ASSIGNMENTS)
                     if changed:
-                        self._advance_ranking_inputs()
+                        self._ranking_fleet_revision += 1
+                        self._fleet_ranking_changed()
                     # A replacement database also starts with an empty book, but is a new input.
                     initial_receipt = previous is None and self._role_database_identity is None
                     first_request = request_ranking and initial_receipt
@@ -3714,11 +3738,11 @@ class AppEngine:
                             (self._job_candidates, token),
                         )
             if stale:
-                self._advance_ranking_inputs()
+                self._fleet_ranking_changed()
                 self._request_safely("role_context", N_("source modifiée"), ROLE_CONTEXT_DELAY)
                 return tr(N_("Paramètres de vaisseaux modifiés pendant la lecture ; nouvelle lecture prévue."))
             self._emit("ship_roles", {"assignments": changed, "received": True})
-            if (changed or waiting_ranking) and not first_request:
+            if ((changed and self._ranking_needs_fleet()) or waiting_ranking) and not first_request:
                 if request_ranking:
                     self._request_safely("candidates", "vaisseaux", ROLE_CONTEXT_DELAY)
                 else:
@@ -3804,6 +3828,10 @@ class AppEngine:
     def _admit_worker_roles(self, conn: sqlite3.Connection, inputs: tuple[Any, ...]) -> None:
         """Re-read only after an intervening commit; never publish mixed role inputs."""
         snapshot, legacy, stamp, version = inputs
+        if stamp is None:
+            if self._ranking_needs_fleet() or snapshot != ship_role_reader.UNUSED:
+                raise RoleContextChanged("Ranking now requires ship assignments")
+            return
         expected = self._role_retry_context()
         if stamp != self.role_context_stamp():
             raise RoleCaptureSuperseded("Role receipt changed during calculation")
@@ -4554,27 +4582,12 @@ class AppEngine:
             source = reader.connection
             if _ranking_read_cancel.get() is not None:
                 stack.enter_context(_ranking_filter_reader(source))
-            stamp = self.role_context_stamp()
-            if not stamp or stamp[0] != "received":
-                stack.close()
-                refused("ship_receipt_missing")
-                return None
-            roles, legacy, _version = self._read_role_inputs(source)
-            with self._role_lock:
-                admitted_roles = self._role_snapshot
-                equivalent = (
-                    admitted_roles is not None
-                    and admitted_roles.document.status == roles.document.status
-                    and self._role_fingerprints(admitted_roles, self._role_legacy_profile)
-                    == self._role_fingerprints(roles, legacy)
-                    and (
-                        roles.document.status in ("valid", "absent") or admitted_roles.fingerprint == roles.fingerprint
-                    )
-                )
-            if not equivalent or stamp != self.role_context_stamp():
+            received = self._received_ranking_roles(source)
+            if received is None:
                 stack.close()
                 refused("ship_receipt_changed")
                 return None
+            roles, legacy = received
             settings = self._role_worker_settings(roles, legacy)
             plain_rules, plain_source = self._plain_ranking_rules()
             projection = prose or self.ranking_prose()
@@ -4680,8 +4693,8 @@ class AppEngine:
 
     def _ranking_dated_versions(self) -> tuple[Any, ...]:
         """Read relevant RAM owners without the broad epoch or live-event count."""
-        roles = self.role_editor_generation()
-        if self.stop_event.is_set() or roles[1] != roles[2] or self.role_snapshot() is None:
+        roles = self.role_editor_generation() if self._ranking_needs_fleet() else None
+        if self.stop_event.is_set() or (roles is not None and (roles[1] != roles[2] or self.role_snapshot() is None)):
             raise ranking_admission.RankingAdmissionError("Ranking roles are not received")
         with self._configuration_source_lock:
             configuration = self._configuration_source_generation
@@ -4693,7 +4706,7 @@ class AppEngine:
             term_generation,
             roles,
             self._local_inputs_revision,
-            self.live.departure_revision(),
+            0 if self._reference_override else self.live.departure_revision(),
             self.reference_system,
             self.ranking_prose().key,
             self.settings,
@@ -4747,22 +4760,10 @@ class AppEngine:
                     return ranking_admission.RankingUse("unavailable", "owner_generation_changed")
                 with current.origin.open_reader() as reader, _ranking_filter_reader(reader.connection):
                     source = reader.connection
-                    stamp = self.role_context_stamp()
-                    roles, legacy, _version = self._read_role_inputs(source)
-                    with self._role_lock:
-                        admitted = self._role_snapshot
-                        equivalent = (
-                            admitted is not None
-                            and admitted.document.status == roles.document.status
-                            and self._role_fingerprints(admitted, self._role_legacy_profile)
-                            == self._role_fingerprints(roles, legacy)
-                            and (
-                                roles.document.status in ("valid", "absent")
-                                or admitted.fingerprint == roles.fingerprint
-                            )
-                        )
-                    if not equivalent or stamp != self.role_context_stamp():
+                    received = self._received_ranking_roles(source)
+                    if received is None:
                         return ranking_admission.RankingUse("unavailable", "role_context_changed")
+                    roles, legacy = received
                     settings = self._role_worker_settings(roles, legacy)
                     rules, rules_source = self._plain_ranking_rules()
                     _arg, used_roles, _methods = self._ranking_evaluation_inputs(
@@ -4835,19 +4836,10 @@ class AppEngine:
                     if owner_versions[0] != epoch:
                         return ranking_admission.RankingUse("unavailable", "owner_generation_changed")
                 source = current.reader.connection if strict_reader else current.origin.writer
-                stamp = self.role_context_stamp()
-                roles, legacy, _version = self._read_role_inputs(source)
-                with self._role_lock:
-                    admitted = self._role_snapshot
-                    equivalent = (
-                        admitted is not None
-                        and admitted.document.status == roles.document.status
-                        and self._role_fingerprints(admitted, self._role_legacy_profile)
-                        == self._role_fingerprints(roles, legacy)
-                        and (roles.document.status in ("valid", "absent") or admitted.fingerprint == roles.fingerprint)
-                    )
-                if not stamp or stamp[0] != "received" or not equivalent or stamp != self.role_context_stamp():
+                received = self._received_ranking_roles(source)
+                if received is None:
                     return ranking_admission.RankingUse("unavailable", "role_context_changed")
+                roles, legacy = received
                 settings = self._role_worker_settings(roles, legacy)
                 plain_rules, plain_source = self._plain_ranking_rules()
                 _arg, used_roles, _methods = self._ranking_evaluation_inputs(
@@ -5208,6 +5200,26 @@ class AppEngine:
                 getattr(spec, "max_distance", None) is not None or any(key == "distance" for key, _ in sort or ())
             ):
                 return unavailable("historical_reference_unknown")
+            recorded_activities = parameters.get("activities")
+            preview = None
+            distance_origin = None
+            position = None
+            if (
+                not legacy_mining_policy
+                and isinstance(recorded_activities, list)
+                and all(isinstance(item, str) for item in recorded_activities)
+                and frozenset(recorded_activities) != self.activities
+            ):
+                # Only keep former winners that are still eligible. The next
+                # calculation can promote a different activity in other systems.
+                preview = frozenset(self.activities)
+                if {loops.TRANSPORT, loops.FLOOD} <= preview:
+                    preview = preview | {loops.COMBINED}
+                departure = self.reference_system
+                if recorded_reference and departure != recorded_reference:
+                    position = candidate_engine._reference_position(connection, departure)
+                    if position is not None:
+                        distance_origin = departure
             context = prose or self.ranking_prose()
             with terms.using(context.terms_code):
                 page = views.candidates_page(
@@ -5216,9 +5228,10 @@ class AppEngine:
                     sort,
                     limit,
                     now=filter_at or self.clock(),
-                    reference=None,
+                    reference=position,
                     offset=offset,
                     neutral_historical=legacy_mining_policy,
+                    preview_activities=preview,
                 )
             if not connection.in_transaction or not source_unchanged(identity):
                 return unavailable("source_changed")
@@ -5264,6 +5277,8 @@ class AppEngine:
                     or any((row.get("evidence") or {}).get("activity_ships") for row in page["rows"])
                 ),
                 "mining_policy_legacy": legacy_mining_policy,
+                "activity_preview": preview is not None,
+                "distance_origin": distance_origin,
             }
             return {
                 **page,
@@ -5712,6 +5727,7 @@ class AppEngine:
     def _ensure_derived(self, conn: sqlite3.Connection) -> bool:
         """Refait les tables dérivées si leurs entrées ont changé (`trials.ensure_derived`), et avec elles la loi des
         ventes du suivi temps réel ; vrai si elles ont été refaites. À appeler sous `_job_lock`."""
+        self._deriving.set()
         try:
             rebuilt = trials.ensure_derived(conn, self.settings, self.rules)
         except trials.DerivationSnapshotChanged:
@@ -5720,12 +5736,20 @@ class AppEngine:
                 self._derivation_revision += 1
             if self.settings.jobs_enabled and not self.stop_event.is_set():
                 self._request_safely("derive", "journaux", delay=DERIVE_CONFLICT_RETRY)
+                # The scheduler can defer a local calculation without replacing
+                # its last successful run or counting normal journal traffic as a failure.
+                for name, worker in (("derive", self._job_derive), ("candidates", self._job_candidates)):
+                    if self.scheduler.dispatch_input_for(name, worker) is not None:
+                        ranking_diagnostics.info("journal_snapshot_superseded job=%s", name)
+                        raise JobDeferred(DERIVE_CONFLICT_RETRY, fallback_trigger="journaux") from None
             raise
         except Exception:
             with self._derivation_state_lock:
                 self._derivation_pending = True
                 self._derivation_revision += 1
             raise
+        finally:
+            self._deriving.clear()
         with self._derivation_state_lock:
             pending = self._derivation_pending
         if pending and not self._derivation_confirming and self.settings.jobs_enabled and not self.stop_event.is_set():
@@ -5849,6 +5873,10 @@ class AppEngine:
 
     def _pace_evaluated_system(self, completed: int, seconds_used: float) -> float:
         """Release each row's share as it finishes, keeping unused time available until the batch ends."""
+        # A CPU-heavy ranking otherwise repeatedly wins the GIL as each row
+        # of journal history comes back from SQLite. Yield outside any writer.
+        if self._deriving.is_set() or self._role_refresh_lock.locked():
+            self.stop_event.wait(PACE_SECONDS)
         visit = self._priority_visit
         if visit is None:
             return seconds_used
@@ -5888,12 +5916,36 @@ class AppEngine:
             ended = time.monotonic()
             self._archive_next_pause = ended + (ended - started)
 
+    def _ranking_needs_fleet(self) -> bool:
+        return candidate_engine.requires_fleet(self.activities)
+
+    def _unused_ranking_roles(self):
+        # Keep the same input shape at capture, qualification and publication.
+        # Neither the role editor nor the independent system sheets use this projection.
+        return ship_role_reader.UNUSED, (self.settings.mining_methods, None, self.settings.required_pad, ())
+
+    def _received_ranking_roles(self, conn):
+        if not self._ranking_needs_fleet():
+            return self._unused_ranking_roles()
+        stamp = self.role_context_stamp()
+        if not stamp or stamp[0] != "received":
+            return None
+        roles, legacy, _version = self._read_role_inputs(conn)
+        if self._roles_match_received(roles, legacy) and stamp == self.role_context_stamp():
+            return roles, legacy
+        return None
+
+    def _ranking_worker_inputs(self, conn):
+        if not self._ranking_needs_fleet():
+            return *self._unused_ranking_roles(), None, None
+        return self._worker_role_inputs(conn)
+
     def _ranking_evaluation_inputs(self, connection, roles, legacy, settings, rules, moment):
         """Receive the exact effective role snapshot and method argument used by ranking."""
         method_argument = None if roles.document.status != "absent" else legacy[0]
         used_roles = (
             roles
-            if roles.document.status != "absent"
+            if roles.document.status != "absent" or roles == ship_role_reader.UNUSED
             else self._role_observation(
                 connection,
                 lambda: ship_role_reader.load(connection, settings, rules, moment, methods=method_argument),
@@ -5954,12 +6006,13 @@ class AppEngine:
 
     def _ranking_job_versions(self):
         """Capture actual RAM owner generations for one technical candidate record."""
-        if self.stop_event.is_set() or self.role_snapshot() is None:
+        needs_fleet = self._ranking_needs_fleet()
+        if self.stop_event.is_set() or (needs_fleet and self.role_snapshot() is None):
             raise ranking_admission.RankingAdmissionError("Ranking owners are not available")
         with self._role_lock:
-            role_input = self._role_input_revision
+            role_input = self._role_input_revision if needs_fleet else 0
             role_database = self._role_database_revision
-            role_received = self._role_received_revision
+            role_received = self._role_received_revision if needs_fleet else 0
         with self._configuration_source_lock:
             configuration = self._configuration_source_generation
         with self._configuration_term_lock:
@@ -5984,13 +6037,15 @@ class AppEngine:
         """Fence global calculation inputs without invalidating on every live row."""
         input_epoch = self._ranking_calculation_epoch
         versions = self._ranking_job_versions()
-        departure = self.live.departure_revision()
+        departure = 0 if self._reference_override else self.live.departure_revision()
         if type(departure) is not int or departure < 0:
             raise ranking_admission.RankingAdmissionError("Ranking departure generation is not received")
-        # Position 7 is the broad live counter used by strict read/job continuity.
-        # Global storage already admits a coherent older SQL snapshot as dated.
-        # Actual departure changes, including A -> B -> A, must still revoke it.
-        return (input_epoch, *versions[1:7], departure, *versions[8:])
+        # A journal observation revokes strict reads immediately. The calculation
+        # compares actual assignments and rechecks the full SQL context before
+        # storage. A changed assignment, even A -> B -> A, advances the epoch.
+        fleet_version = self._ranking_fleet_revision if self._ranking_needs_fleet() else 0
+        received = versions[4] == versions[6]
+        return (input_epoch, *versions[1:4], fleet_version, versions[5], received, departure, *versions[8:])
 
     def _ranking_require_calculation_versions(self, captured, *, before_commit: bool = False) -> None:
         """Report only changed owner kinds while retaining the existing publication fence."""
@@ -6020,19 +6075,10 @@ class AppEngine:
 
     def _ranking_job_inputs(self, source):
         """Reconstruct the actual producer inputs on the kernel's read-only facade."""
-        roles, legacy, _version = self._read_role_inputs(source)
-        role_stamp = self.role_context_stamp()
-        with self._role_lock:
-            admitted = self._role_snapshot
-            equivalent = (
-                admitted is not None
-                and admitted.document.status == roles.document.status
-                and self._role_fingerprints(admitted, self._role_legacy_profile)
-                == self._role_fingerprints(roles, legacy)
-                and (roles.document.status in ("valid", "absent") or admitted.fingerprint == roles.fingerprint)
-            )
-        if not equivalent or not role_stamp or role_stamp[0] != "received" or role_stamp != self.role_context_stamp():
+        received = self._received_ranking_roles(source)
+        if received is None:
             raise ranking_admission.RankingAdmissionError("Role inputs are not received")
+        roles, legacy = received
         settings = self._role_worker_settings(roles, legacy)
         rules, rules_source = self._plain_ranking_rules()
         _arg, used_roles, _methods = self._ranking_evaluation_inputs(
@@ -6114,7 +6160,10 @@ class AppEngine:
             else:
                 retry_roles = bool(scope.get("deferred_role_request"))
             raise
-        except JobDeferred:
+        except JobDeferred as exc:
+            if exc.fallback_trigger == "profil":
+                retry_handled = True
+                ranking_diagnostics.info("calculation_retry trace=%s reason=profile_changed", scope["diagnostic_trace"])
             ranking_diagnostics.info(
                 "calculation_deferred trace=%s stopping=%s", scope["diagnostic_trace"], self.stop_event.is_set()
             )
@@ -6153,9 +6202,21 @@ class AppEngine:
             )
             self._role_read_scope.ranking = previous_scope
 
+    def _ranking_profile_changed(self) -> bool:
+        scope = getattr(self._role_read_scope, "ranking", None)
+        if not scope or "profile_revision" not in scope:
+            return False
+        return (
+            scope["profile_revision"] != self._local_inputs_revision
+            or ("fleet_revision" in scope and scope["fleet_revision"] != self._ranking_fleet_revision)
+            or ("departure_revision" in scope and scope["departure_revision"] != self.live.departure_revision())
+        )
+
     def _check_ranking_stop(self) -> None:
         if self.stop_event.is_set():
             raise JobDeferred(timedelta(0))
+        if self._ranking_profile_changed():
+            raise JobDeferred(timedelta(0), fallback_trigger="profil")
 
     def _pace_ranking_preparation(self) -> None:
         """Share CPU with a visible reader before the ranking takes the writer."""
@@ -6236,6 +6297,11 @@ class AppEngine:
                 attempt = None
             stack = ExitStack()
             try:
+                scope = self._role_read_scope.ranking
+                if scope["dispatch"] is not None:
+                    # Remember edits even if the player switches back to the original
+                    # selection. Live collection updates alone keep the pass eligible.
+                    scope["profile_revision"] = self._local_inputs_revision
                 reader = stack.enter_context(origin.open_reader())
             except BaseException:
                 stack.close()
@@ -6247,18 +6313,23 @@ class AppEngine:
             projection = rank_prose.RankProseContext(i18n.interface(), terms_lang)
             snapshot_time = self.clock()
             captured_rules, rules_source = self._plain_ranking_rules()
-            scope = self._role_read_scope.ranking
             trace, started = scope["diagnostic_trace"], scope["diagnostic_started"]
             ranking_diagnostics.info(
                 "calculation_stage trace=%s stage=snapshot seconds=%.3f", trace, time.monotonic() - started
             )
             scope["capturing_roles"] = True
             try:
-                role_inputs = self._worker_role_inputs(source)
+                role_inputs = self._ranking_worker_inputs(source)
             finally:
                 scope["capturing_roles"] = False
             roles, legacy, role_stamp, _version = role_inputs
             owner_versions = self._ranking_calculation_versions()
+            role_revisions = self.role_editor_generation()
+            if scope["dispatch"] is not None:
+                if role_stamp is not None:
+                    scope["fleet_revision"] = owner_versions[4]
+                if not self._reference_override:
+                    scope["departure_revision"] = owner_versions[7]
             roles, legacy = copy.deepcopy((roles, legacy))
             worker_settings = copy.deepcopy(self._role_worker_settings(roles, legacy))
             reference = self.reference_system
@@ -6363,7 +6434,9 @@ class AppEngine:
                     trace,
                     time.monotonic() - started,
                 )
-                source.set_progress_handler(self.stop_event.is_set, 100_000)
+                source.set_progress_handler(
+                    lambda: self.stop_event.is_set() or self._ranking_profile_changed(), 100_000
+                )
                 refresh_token = ranking_refresh.active.set(refresh)
                 try:
                     result = candidate_engine.generate_messages(
@@ -6403,6 +6476,9 @@ class AppEngine:
                 ranking_diagnostics.info(
                     "calculation_stage trace=%s stage=ordered seconds=%.3f", trace, time.monotonic() - started
                 )
+                if role_stamp is not None and self.role_snapshot() is None:
+                    self._roles_for_worker()
+                self._check_ranking_stop()
                 self._admit_worker_roles(source, role_inputs)
                 if result:
                     if incremental._offsets:
@@ -6463,11 +6539,11 @@ class AppEngine:
                 origin.invalidate()
                 raise ranking_admission.RankingAdmissionError("Ranking writer changed before storage")
             conn = self._connection()
-            if self.role_snapshot() is None:
+            if role_stamp is not None and self.role_snapshot() is None:
                 ranking_diagnostics.info("calculation_retry trace=%s reason=ships_unavailable", trace)
                 self._request_safely("candidates", N_("vaisseaux modifiés"), ROLE_CONTEXT_DELAY)
                 return tr(N_("Configurations modifiées pendant le calcul : classement local à reprendre."))
-            if role_stamp != self.role_context_stamp():
+            if role_stamp is not None and role_stamp != self.role_context_stamp():
                 ranking_diagnostics.info("calculation_retry trace=%s reason=ships_changed", trace)
                 self._request_safely("candidates", N_("vaisseaux modifiés"), ROLE_CONTEXT_DELAY)
                 return tr(N_("Configurations modifiées pendant le calcul : classement local à reprendre."))
@@ -6475,7 +6551,7 @@ class AppEngine:
                 # Read one coherent view while other WAL writers continue collecting.
                 # The write transaction below independently validates the inputs again.
                 with repo.fleet_read_snapshot(conn):
-                    current_roles, current_legacy, current_stamp, current_version = self._worker_role_inputs(conn)
+                    current_roles, current_legacy, current_stamp, current_version = self._ranking_worker_inputs(conn)
                     ranking_diagnostics.info(
                         "calculation_stage trace=%s stage=storage_fleet_read seconds=%.3f",
                         trace,
@@ -6532,10 +6608,17 @@ class AppEngine:
                     trace,
                     time.monotonic() - started,
                 )
-                if self.stop_event.is_set() or self._job_conn is not origin.writer or self.role_snapshot() is None:
+                if (
+                    self.stop_event.is_set()
+                    or self._job_conn is not origin.writer
+                    or (role_stamp is not None and self.role_snapshot() is None)
+                ):
                     raise RoleContextChanged("Ranking context stopped or changed before commit")
                 self._admit_worker_roles(target, (roles, legacy, role_stamp, current_version))
-                fresh_roles, fresh_legacy, _ = self._read_role_inputs(target)
+                if role_stamp is None:
+                    fresh_roles, fresh_legacy = self._unused_ranking_roles()
+                else:
+                    fresh_roles, fresh_legacy, _ = self._read_role_inputs(target)
                 fresh_settings = self._role_worker_settings(fresh_roles, fresh_legacy)
                 fresh_rules, fresh_source = self._plain_ranking_rules()
                 fresh_projection = rank_prose.RankProseContext(i18n.interface(), terms.current())
@@ -6600,7 +6683,7 @@ class AppEngine:
             self._last_ranking_publication_at = self.clock()
             self.scheduler.space_pending_ranking(self._last_ranking_publication_at, CANDIDATES_SPACING)
             # These input and database revisions belong to the table that just committed.
-            scope["stored_role_revisions"] = owner_versions[4:6]
+            scope["stored_role_revisions"] = (role_revisions[1], role_revisions[0])
             freshness = publication.proof.freshness
             freshness = freshness if freshness in ("current_at_commit", "dated") else "unknown"
             ranking_diagnostics.info(
@@ -9233,7 +9316,7 @@ class AppEngine:
         if any(
             row.event in fleet.FLEET_EVENTS or row.event in {"LaunchSRV", "DockSRV", "SRVDestroyed"} for row in rows
         ):
-            self._role_inputs_changed("journaux")
+            self._role_inputs_changed("journaux", journal=True)
         if not any(row.event in fleet.FLEET_EVENTS for row in rows):
             return
         with self._estimate_ship_lock:
@@ -9331,7 +9414,7 @@ class AppEngine:
                 raise
         try:
             conn = reader.connection
-            roles, legacy, role_stamp, _version = self._worker_role_inputs(conn)
+            roles, legacy, role_stamp, _version = self._ranking_worker_inputs(conn)
             owner_versions = self._ranking_job_versions()
             roles, legacy = copy.deepcopy((roles, legacy))
             settings = copy.deepcopy(self._role_worker_settings(roles, legacy))
@@ -9393,14 +9476,19 @@ class AppEngine:
                         self.stop_event.is_set()
                         or self._job_conn is not writer
                         or self._ranking_origin is not origin
-                        or self.role_snapshot() is None
-                        or role_stamp != self.role_context_stamp()
+                        or (
+                            role_stamp is not None
+                            and (self.role_snapshot() is None or role_stamp != self.role_context_stamp())
+                        )
                         or not origin.check_writer(writer).same_sources(reader.baseline)
                     ):
                         raise candidate_engine.CandidateSelectionChanged(
                             "Local evaluation source changed during reading"
                         )
-                    fresh_roles, fresh_legacy, _ = self._read_role_inputs(writer)
+                    if role_stamp is None:
+                        fresh_roles, fresh_legacy = self._unused_ranking_roles()
+                    else:
+                        fresh_roles, fresh_legacy, _ = self._read_role_inputs(writer)
                     fresh_settings = self._role_worker_settings(fresh_roles, fresh_legacy)
                     fresh_rules, fresh_source = self._plain_ranking_rules()
                     fresh_projection = self.ranking_prose()

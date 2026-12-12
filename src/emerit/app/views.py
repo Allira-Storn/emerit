@@ -1224,7 +1224,11 @@ def candidates_where(
             params.extend(symbols)
             params.extend(symbols)
     if spec.max_distance:
-        if _owned_stable_distance and distance in ("distance_ly", "COALESCE(d.distance_live, distance_ly)"):
+        if _owned_stable_distance and distance in (
+            "distance_ly",
+            "d.distance_live",
+            "COALESCE(d.distance_live, distance_ly)",
+        ):
             # In WHERE, a NULL distance remains eligible; known distances need only one comparison.
             clauses.append(f"COALESCE({distance}<=?, {distance} IS NULL)")
         else:
@@ -1483,11 +1487,14 @@ def candidates_page(
     reference: tuple[float, float, float] | None = None,
     offset: int = 0,
     neutral_historical: bool = False,
+    preview_activities: frozenset[str] | None = None,
 ) -> dict[str, Any]:
-    """Page de la dernière table : lignes filtrées, triées et limitées par la base ; comptes total et filtré.
+    """Read one filtered and sorted page of the latest ranking and its counts.
 
-    `reference` : coordonnées du lieu de départ ; la distance de chaque système est alors recalculée en direct
-    (filtre, tri et colonne), celle mémorisée dans la table ne servant qu'aux systèmes sans coordonnées.
+    A reference supplies live distances for filtering, sorting and display. Only
+    ordinary pages fall back to stored distances for systems without coordinates.
+    Activity previews can return a lower bound for the filtered count, identified
+    by filtered_lower_bound, when at least one more match exists.
     """
     if type(offset) is not int or not 0 <= offset <= 2**31 - 1:
         raise ValueError("Invalid candidate page offset")
@@ -1521,12 +1528,32 @@ def candidates_page(
             == 2
         )
     if not indexed:
-        return _candidates_page(conn, spec, sort, limit, now=now, reference=reference, offset=offset, indexed=False)
+        return _candidates_page(
+            conn,
+            spec,
+            sort,
+            limit,
+            now=now,
+            reference=reference,
+            offset=offset,
+            indexed=False,
+            preview_activities=preview_activities,
+        )
     # Keep the run, invalid-JSON check and page on one read snapshot. This also
     # nests safely inside an existing reader or writer transaction.
     conn.execute("SAVEPOINT candidate_page_sort")
     try:
-        return _candidates_page(conn, spec, sort, limit, now=now, reference=reference, offset=offset, indexed=True)
+        return _candidates_page(
+            conn,
+            spec,
+            sort,
+            limit,
+            now=now,
+            reference=reference,
+            offset=offset,
+            indexed=True,
+            preview_activities=preview_activities,
+        )
     finally:
         conn.execute("RELEASE SAVEPOINT candidate_page_sort")
 
@@ -1542,6 +1569,7 @@ def _candidates_page(
     offset: int,
     indexed: bool,
     neutral_historical: bool = False,
+    preview_activities: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     run = repo.latest_candidate_run(conn)
     if run is None:
@@ -1565,7 +1593,10 @@ def _candidates_page(
             " WHERE x IS NOT NULL)"
             " AS d ON d.live_address = candidates.system_address"
         )
-        select, head, distance = "candidates.*, d.distance_live", [], "COALESCE(d.distance_live, distance_ly)"
+        select = "candidates.*, d.distance_live"
+        # A preview can use a different departure. Unknown positions must not
+        # inherit a distance from the old departure, even just for sorting.
+        distance = "d.distance_live" if preview_activities is not None else "COALESCE(d.distance_live, distance_ly)"
     where, params = candidates_where(spec, now, distance=distance, _owned_stable_distance=True)
     suffix = f" AND {where}" if where else ""
     if (
@@ -1579,6 +1610,39 @@ def _candidates_page(
         # canonical JSON, retain the old query and its existing error behavior.
         suffix += " AND json_valid(evidence)"
     parameters = _loads(run["parameters"], {})
+    if preview_activities is not None:
+        eligible = sorted(preview_activities)
+        proof = ranking_admission.parse_proof(parameters)
+        mask = None
+        if (
+            isinstance(proof, ranking_admission.StoredProof)
+            and proof.run_id == run_id
+            and proof.count == run["candidate_count"]
+            and proof.count <= candidate_engine.RANKING_MAX_ROWS
+        ):
+            mask = ranking_filters.leading_activity_mask(
+                parameters.get(ranking_filters.PARAMETER), proof.payload_digest, proof.count, preview_activities
+            )
+        if (
+            not eligible
+            or (spec.doing and spec.doing not in preview_activities)
+            or (mask is not None and not any(mask))
+        ):
+            suffix += " AND 0"
+        else:
+            # The summary skips expensive JSON reads for discarded rows. Verify
+            # the actual winner on every match, including on pre-summary runs.
+            predicate = f"{_j('best_activity')} IN ({','.join('?' for _ in eligible)})"
+            if mask is not None:
+                conn.create_function(
+                    "emerit_keep_rank",
+                    1,
+                    lambda rank: mask[rank - 1] if type(rank) is int and 1 <= rank <= len(mask) else 1,
+                    deterministic=True,
+                )
+                predicate = f"CASE WHEN emerit_keep_rank(rank) THEN {predicate} ELSE 0 END"
+            suffix += " AND " + predicate
+            params.extend(eligible)
     projection_version = repo.candidate_projection_version(parameters)
     ship_catalogue = candidate_engine.received_ship_catalogue(
         parameters.get(candidate_engine.FLEET_CATALOGUE_PARAMETER)
@@ -1588,19 +1652,33 @@ def _candidates_page(
         if neutral_historical
         else candidates_order(sort, distance=distance)
     )
-    rows = [
-        _decode_candidate(row, projection_version=projection_version, ship_catalogue=ship_catalogue)
-        for row in conn.execute(
-            f"SELECT {select} FROM candidates{join} WHERE run_id = ?{suffix} ORDER BY {order} LIMIT ? OFFSET ?",
-            (*head, run_id, *params, int(limit), offset),
-        )
-    ]
-    filtered = conn.execute(
-        f"SELECT COUNT(*) FROM candidates{join} WHERE run_id = ?{suffix}", (*head, run_id, *params)
-    ).fetchone()[0]
+    cursor = conn.execute(
+        f"SELECT {select} FROM candidates{join} WHERE run_id = ?{suffix} ORDER BY {order} LIMIT ? OFFSET ?",
+        (*head, run_id, *params, int(limit) + int(preview_activities is not None), offset),
+    )
+    rows = []
+    more = False
+    for row in cursor:
+        if preview_activities is not None and len(rows) == limit:
+            more = True
+            break
+        decoded = _decode_candidate(row, projection_version=projection_version, ship_catalogue=ship_catalogue)
+        if preview_activities is not None and reference is not None and row["distance_live"] is None:
+            decoded["distance_ly"] = None
+        rows.append(decoded)
+    if preview_activities is not None and (rows or not offset):
+        # One extra hit enables Next without scanning all the remaining evidence.
+        filtered = offset + len(rows) + int(more)
+    else:
+        filtered = conn.execute(
+            f"SELECT COUNT(*) FROM candidates{join} WHERE run_id = ?{suffix}", (*head, run_id, *params)
+        ).fetchone()[0]
     run_data = dict(run)
-    run_data["parameters"] = _loads(run_data.get("parameters"), {})
-    return {"run": run_data, "rows": rows, "total": int(run["candidate_count"] or 0), "filtered": int(filtered)}
+    run_data["parameters"] = parameters
+    page = {"run": run_data, "rows": rows, "total": int(run["candidate_count"] or 0), "filtered": int(filtered)}
+    if more:
+        page["filtered_lower_bound"] = True
+    return page
 
 
 def candidate_choices(conn: sqlite3.Connection) -> dict[str, Any]:

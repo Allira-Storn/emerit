@@ -36,7 +36,7 @@ class FaultConnection:
         return getattr(self.conn, name)
 
     def execute(self, sql, *args):
-        if sql == "BEGIN IMMEDIATE":
+        if sql in {"SAVEPOINT derivation_read", "BEGIN IMMEDIATE"}:
             self.begins += 1
         if sql == "COMMIT":
             self.commits += 1

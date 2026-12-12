@@ -71,6 +71,47 @@ def test_ally_and_opponent_effects_are_visible_without_a_followed_faction(conn, 
     assert "VALE" not in rendered and "SystemAddress" not in rendered
 
 
+@pytest.mark.parametrize("lang", ["fr", "en"])
+def test_combat_bonds_separate_awards_and_redemption_without_crediting_the_opponent(conn, lang):
+    bond = {"event": "FactionKillBond", "AwardingFaction": "Allies", "VictimFaction": "Opponents"}
+    loaded, data = snapshot(
+        conn,
+        [
+            dict(bond, Reward=400),
+            dict(bond, Reward=150),
+            {"event": "GameModeChange", "GameMode": "Operation"},
+            dict(bond, Reward=777),
+            {"event": "GameModeChange", "GameMode": "Open"},
+            {"event": "FSDJump", "StarSystem": "Eleven", "SystemAddress": 11},
+            {"event": "RedeemVoucher", "Type": "CombatBond", "Amount": 550, "Faction": "Allies"},
+        ],
+        faction="Allies",
+        lang=lang,
+    )
+    bgs_factions.validate(data)
+    language = data["report_lang"]
+    assert loaded["activity"]["totals"]["faction"]["bounties"] == 550
+    assert bgs_factions.action_count(data, faction_key="allies") == 3
+    assert [f["name"] for f in data["facts"]["factions"]] == ["Allies"]
+    by_place = {r["name"]: r for r in bgs_factions.rows(data, lang=language, faction_key="allies")}
+    earned = by_place["Origin"]["cells"][3][0]
+    redeemed = by_place["Eleven"]["cells"][3][0]
+    assert "(2)" in earned and "550" in earned and "550" in redeemed and earned != redeemed
+    details = bgs_factions.detail_rows(data, lang=language, row_key=by_place["Origin"]["key"])
+    assert len(details) == 2 and all("Opponents" in row["cells"][4][0] for row in details)
+    preview = bgs_factions.report(data, lang=language, faction_key="allies", kind="activity_bgs")
+    rendered = json.dumps(preview, ensure_ascii=False)
+    assert earned in rendered and redeemed in rendered
+
+
+def test_incomplete_combat_bond_does_not_infer_faction_or_value(conn):
+    _, data = snapshot(conn, [{"event": "FactionKillBond", "VictimFaction": "Opponent", "Reward": True}])
+    bgs_factions.validate(data)
+    assert not data["facts"]["factions"]
+    coverage = data["facts"]["coverage"]
+    assert coverage["unknown_amount_event_count"] == coverage["events_without_named_faction"] == 1
+
+
 def test_each_existing_nonmission_population_is_attributed_by_its_own_basis(conn):
     events = [
         {"event": "Docked", "StationFaction": {"Name": "Station A"}},

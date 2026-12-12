@@ -141,6 +141,56 @@ def test_benign_live_row_keeps_calculation_but_not_the_strict_continuity_token(o
     assert engine._ranking_publication.current
 
 
+def test_combat_ranking_survives_fighter_return_while_fleet_is_pending(owner, monkeypatch):
+    engine, settings = _prepare(owner)
+    previous = repo.latest_candidate_run(engine._job_conn)["run_id"]
+    engine.activities = frozenset({"power_kills", "commit_crimes", "bounty_hunting", "scan_ships_wakes"})
+    _foreign_metadata(settings, repo.ACTIVITIES_META_KEY, ",".join(sorted(engine.activities)))
+    engine._reference_override = "Synthetic Lambda"
+
+    def journal(_reader):
+        before = engine._ranking_calculation_versions()
+        rows = [_event("Loadout")]
+        writer = db.connect(settings.db_path)
+        try:
+            with db.write_transaction(writer):
+                repo.insert_journal_rows(writer, "Journal.synthetic.log", rows)
+        finally:
+            writer.close()
+        engine._on_fleet_committed(rows)
+        assert engine.role_snapshot() is None
+        engine._on_rows([_event("FSDJump", address=971, system="Synthetic Alternate")])
+        assert engine._ranking_calculation_versions() == before
+
+    calls = _after_native_generation(monkeypatch, journal)
+    monkeypatch.setattr(engine, "_read_role_inputs", lambda *_: pytest.fail("combat read the mining fleet"))
+    engine._job_candidates()
+    assert calls == [True]
+    assert repo.latest_candidate_run(engine._job_conn)["run_id"] != previous
+    assert engine._ranking_publication.proof.freshness == "dated"
+    page = engine.candidates_page(present.CandidateFilter(hide_excluded=False), present.DEFAULT_SORT, 20)
+    assert page["ranking_state"] == "dated" and page["rows"]
+
+
+def test_mixed_ranking_can_finish_after_an_equivalent_journal_receipt(owner, monkeypatch):
+    engine, settings = _prepare(owner)
+    previous = repo.latest_candidate_run(engine._job_conn)["run_id"]
+
+    def journal(_reader):
+        stamp = engine.role_context_stamp()
+        generation = engine.role_editor_generation()
+        _foreign_metadata(settings, "synthetic:noise", "concurrent")
+        engine._on_fleet_committed([_event("StoredShips")])
+        assert engine.role_snapshot() is None
+        engine._job_role_context()
+        assert engine.role_editor_generation() != generation and engine.role_context_stamp() == stamp
+
+    _after_native_generation(monkeypatch, journal)
+    engine._job_candidates()
+    assert repo.latest_candidate_run(engine._job_conn)["run_id"] != previous
+    assert engine._ranking_publication.proof.freshness == "dated"
+
+
 def test_benign_live_row_and_foreign_commit_publish_one_dated_native_snapshot(owner, monkeypatch):
     engine, settings = _prepare(owner)
     previous = repo.latest_candidate_run(engine._job_conn)["run_id"]

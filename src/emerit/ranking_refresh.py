@@ -169,7 +169,7 @@ class Refresh:
         # values were compared above, including the personal observations behind each hull.
         self.origins_changed = bool(self.dirty.intersection(own))
 
-    def receive(self, conn, address, name):
+    def receive(self, conn, address, name, *, mining_candidate=True):
         if self.previous is None or address in self.dirty:
             return None
         old = self.previous.rows.get(address)
@@ -191,11 +191,15 @@ class Refresh:
             return None
         if hashlib.sha256(frame).digest() != old.digest:
             return None
-        if self.previous.moment != self.moment:
-            evidence = json.loads(bindings[-1])
-            if _redate(evidence, self.moment):
-                bindings = (*bindings[:-1], repo._candidate_json(evidence))
-                frame = repo._candidate_binding_frame(bindings)
+        evidence = json.loads(bindings[-1])
+        # A buyer can join or leave mining through a change in a remote support's
+        # rings, while the same address remains eligible for an independent activity.
+        had_mining = not evidence.get("activities_without_mining")
+        if had_mining != mining_candidate:
+            return None
+        if self.previous.moment != self.moment and _redate(evidence, self.moment):
+            bindings = (*bindings[:-1], repo._candidate_json(evidence))
+            frame = repo._candidate_binding_frame(bindings)
         self.pending = ReusedRow(address, record["status"], old, frame)
         return self.pending
 

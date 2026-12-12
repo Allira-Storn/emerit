@@ -103,6 +103,111 @@ def test_typed_zone_and_empty_passages_contribute_duration():
     assert data["groups"][0]["rates"]["passage_merits_per_hour"] == 720
 
 
+@pytest.mark.parametrize("intensity", ["High", "Med", "Low"])
+def test_local_conflict_and_compromised_beacon_have_separate_observed_intervals(intensity):
+    zone = f"$Warzone_PointRace_{intensity}:#index=17;"
+    beacon = "$MULTIPLAYER_SCENARIO80_TITLE;"
+    data = run(
+        [
+            *common(),
+            row(0, "SupercruiseDestinationDrop", Type=zone),
+            row(1, "SupercruiseExit"),
+            row(11, "FactionKillBond", AwardingFaction="Union", VictimFaction="League", Reward=200),
+            row(31, "SupercruiseEntry"),
+            row(39, "SupercruiseDestinationDrop", Type=beacon),
+            row(54, "Bounty", TotalReward=800),
+            row(99, "SupercruiseEntry"),
+        ]
+    )
+    battle, hunt = data["passages"]
+    assert battle["kind"] == f"bgs_cz_{intensity.lower()}" and battle["zone_type"] == zone
+    assert battle["duration_seconds"] == 31 and battle["counts"]["FactionKillBond"] == 1
+    assert battle["awarding_factions"] == ["Union"] and battle["victim_factions"] == ["League"]
+    assert battle["camp"] is None and not battle.get("victory")
+    assert hunt["kind"] == "compromised_nav_beacon" and hunt["zone_type"] == beacon
+    assert hunt["duration_seconds"] == 60 and hunt["rates"]["reward_events_per_hour"] == 60
+    assert hunt["rates"]["passage_merits_per_hour"] is None
+    assert all(proposal["rate"] is None for proposal in data["proposals"])
+
+
+def test_local_zone_is_not_current_powerplay_zone_and_clipping_does_not_invent_duration():
+    data = run([*common(), row(-2, "SupercruiseDestinationDrop", Type="$Warzone_PointRace_Med:#index=3;")])
+    assert data["context"]["zone_type"] is None
+    assert data["passages"][0]["partial"] and data["passages"][0]["duration_seconds"] is None
+    assert "current_typed_zone_unknown" in data["proposals"][0]["reasons"]
+    unrelated = run(
+        [
+            *common(),
+            row(0, "SupercruiseDestinationDrop", Type="$Warzone_PointRace_Experimental:#index=1;"),
+            row(5, "FactionKillBond", Reward=500),
+        ]
+    )
+    assert unrelated["passages"][0]["kind"] == "unclassified"
+
+
+def test_hostile_murder_explains_gain_instead_of_a_neighbouring_ineligible_scan():
+    data = run(
+        [
+            *common(),
+            row(0, "FSDJump", SystemAddress=200, ControllingPower="Li Yong-Rui", PowerplayState="Exploited"),
+            row(1, "SupercruiseDestinationDrop", Type="$MULTIPLAYER_SCENARIO80_TITLE;"),
+            row(2, "ShipTargeted", ScanStage=3, PilotName="One"),
+            row(8, "CommitCrime", CrimeType="assault", Victim="One"),
+            row(9, "ShipTargeted", ScanStage=3, PilotName="Two"),
+            row(10, "CommitCrime", CrimeType="murder", Victim="One"),
+            row(11, "PowerplayMerits", Power=POWER, MeritsGained=27, TotalMerits=127),
+            row(62, "SupercruiseEntry"),
+        ]
+    )
+    (gain,) = data["ledger"]
+    assert gain["classification"] == "crime_candidate"
+    assert [source["event"] for source in gain["source_details"]] == ["CommitCrime"]
+    assert len(gain["candidate_event_ids"]) == 1 and not gain["competing_event_ids"]
+    (passage,) = data["passages"]
+    assert passage["merits"]["crime_candidate"] == passage["merits"]["reconciled"] == 27
+    assert passage["merits"]["excluded"] == passage["merits"]["combat_candidate"] == 0
+    assert passage["merits"]["exclusive_combat"] is None and not any(passage["counts"].values())
+    assert "One" not in json.dumps(data) and "Two" not in json.dumps(data)
+
+
+def test_assignment_above_crime_ceiling_is_not_used_as_a_murder_reward():
+    data = run(
+        [
+            *common(),
+            row(0, "FSDJump", SystemAddress=200, ControllingPower="Li Yong-Rui", PowerplayState="Exploited"),
+            row(1, "SupercruiseDestinationDrop", Type="$MULTIPLAYER_SCENARIO80_TITLE;"),
+            row(10, "CommitCrime", CrimeType="murder"),
+            row(11, "PowerplayMerits", Power=POWER, MeritsGained=2400, TotalMerits=2500),
+        ]
+    )
+    assert data["ledger"][0]["classification"] == "assignment_probable"
+    assert data["passages"][0]["merits"]["crime_candidate"] == 0
+
+
+def test_a_murder_with_competing_rewards_or_unknown_context_remains_ambiguous():
+    data = run(
+        [
+            *common(),
+            row(0, "Location", SystemAddress=100),
+            row(1, "SupercruiseDestinationDrop", Type="$MULTIPLAYER_SCENARIO80_TITLE;"),
+            row(3, "ShipTargeted", ScanStage=3),
+            row(4, "CommitCrime", CrimeType="murder"),
+            row(5, "PowerplayMerits", Power=POWER, MeritsGained=21, TotalMerits=121),
+            row(9, "FSDJump", SystemAddress=200, ControllingPower="Li Yong-Rui", PowerplayState="Exploited"),
+            row(11, "SupercruiseDestinationDrop", Type="$MULTIPLAYER_SCENARIO80_TITLE;"),
+            row(30, "Bounty", TotalReward=500),
+            row(31, "CommitCrime", CrimeType="murder"),
+            row(32, "PowerplayMerits", Power=POWER, MeritsGained=23, TotalMerits=144),
+            row(80, "CommitCrime", CrimeType="assault"),
+            row(81, "PowerplayMerits", Power=POWER, MeritsGained=12, TotalMerits=156),
+        ]
+    )
+    first, second, unrelated = [entry for entry in data["ledger"] if entry["event"] == "PowerplayMerits"]
+    assert first["classification"] == second["classification"] == "ambiguous"
+    assert first["competing_event_ids"] and len(second["candidate_event_ids"]) == 2
+    assert unrelated["classification"] == "unattributed"
+
+
 def test_scan_and_weekly_sized_gain_near_bond_are_ambiguous():
     data = run(
         [
@@ -971,6 +1076,25 @@ def test_shared_history_checks_rules_file_identity_coverage_and_memory_limit(tmp
 
             with pytest.raises(RuntimeError, match="left sheet"):
                 combat.load(first, rules, now=now, power=POWER, checkpoint=left_sheet)
+
+
+def test_combat_history_rechecks_crime_and_scan_eligibility_when_rules_change(tmp_path):
+    events = [
+        *common(),
+        row(1, "FSDJump", SystemAddress=200, ControllingPower="Li Yong-Rui", PowerplayState="Exploited"),
+        row(2, "SupercruiseDestinationDrop", Type="$MULTIPLAYER_SCENARIO80_TITLE;"),
+        row(6, "ShipTargeted", ScanStage=3),
+        row(7, "CommitCrime", CrimeType="murder"),
+        row(8, "PowerplayMerits", Power=POWER, MeritsGained=17, TotalMerits=117),
+        row(40, "SupercruiseEntry"),
+    ]
+    rules = load_rules()
+    scan = replace(rules.activities["scan_ships_wakes"], targets=("undermining",))
+    changed = replace(rules, activities={**rules.activities, "scan_ships_wakes": scan})
+    with closing(database(events, path=tmp_path / "crime.db")) as conn, combat.LoadoutProfiles().using():
+        for policy, expected in ((rules, "crime_candidate"), (changed, "ambiguous")):
+            data = combat.load(conn, policy, now=START + timedelta(seconds=90), power=POWER)
+            assert data["ledger"][0]["classification"] == expected
 
 
 def test_sql_fast_path_preserves_noncanonical_instants_and_calendar_errors():

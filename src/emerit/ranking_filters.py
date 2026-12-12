@@ -21,6 +21,7 @@ _MAX_SAMPLES = 1024 * 1024
 _MAX_LABELS = 512
 _MAX_LABEL_LENGTH = 256
 _MAX_TEXT = 64 * 1024
+_CODES = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
 
 class FilterValues:
@@ -32,6 +33,7 @@ class FilterValues:
         self.lead: Counter[str] = Counter()
         self.rows: Counter[str] = Counter()
         self.samples = 0
+        self._leaders: list[str] | None = []
 
     def add(self, status, labels, scores, *, bounded: bool = False) -> bool:
         for name, value in zip(FACETS, labels, strict=True):
@@ -76,6 +78,13 @@ class FilterValues:
         scores = evidence.get("activity_scores")
         if scores is not None and not isinstance(scores, (list, dict)):
             return False
+        # Capture supplies contiguous ranks. Keep the optional lookup bounded
+        # independently of the filter menus, which are useful even on larger runs.
+        if self._leaders is not None:
+            if len(self._leaders) >= _MAX_TEXT or row[0] != len(self._leaders) + 1:
+                self._leaders = None
+            else:
+                self._leaders.append(labels[-1] or "")
         try:
             return self.add(row[3], labels, scores, bounded=True)
         except (ValueError, OverflowError, TypeError):
@@ -92,9 +101,16 @@ class FilterValues:
 
     def encode(self) -> str | None:
         try:
-            text = json.dumps(self.result(), separators=(",", ":"), allow_nan=False)
+            values = self.result()
+            text = json.dumps(values, separators=(",", ":"), allow_nan=False)
         except ValueError:  # A median of finite limits can still overflow.
             return None
+        if self._leaders and len(values["doing"]) <= len(_CODES):
+            codes = dict(zip(values["doing"], _CODES, strict=False))
+            leaders = "".join(codes.get(key, "-") for key in self._leaders)
+            indexed = json.dumps({**values, "leaders": leaders}, separators=(",", ":"), allow_nan=False)
+            if len(indexed) <= _MAX_TEXT:
+                return indexed
         return text if len(text) <= _MAX_TEXT else None
 
 
@@ -121,7 +137,7 @@ def _valid_stat(value: Any, row_count: int) -> bool:
     return type(mid) is float and math.isfinite(mid)
 
 
-def unpack(packet: Any, payload_digest: str, row_count: int) -> dict[str, Any] | None:
+def unpack(packet: Any, payload_digest: str, row_count: int, *, include_leaders: bool = False) -> dict[str, Any] | None:
     if not isinstance(packet, dict) or type(packet.get("version")) is not int or packet["version"] != 1:
         return None
     text = packet.get("values")
@@ -136,7 +152,10 @@ def unpack(packet: Any, payload_digest: str, row_count: int) -> dict[str, Any] |
         values = json.loads(text)
     except (ValueError, RecursionError):
         return None
-    if not isinstance(values, dict) or set(values) != {*FACETS, "lead"} or not isinstance(values["lead"], dict):
+    if not isinstance(values, dict):
+        return None
+    leaders = values.pop("leaders", None)
+    if set(values) != {*FACETS, "lead"} or not isinstance(values["lead"], dict):
         return None
     for name in set(FACETS):
         labels = values[name]
@@ -159,4 +178,29 @@ def unpack(packet: Any, payload_digest: str, row_count: int) -> dict[str, Any] |
         return None
     if sum(value["count"] for value in stats.values()) > _MAX_SAMPLES:
         return None
+    if (
+        include_leaders
+        and isinstance(leaders, str)
+        and len(leaders) == row_count
+        and len(values["doing"]) <= len(_CODES)
+    ):
+        expected = {_CODES[i]: stats[key]["rows"] for i, key in enumerate(values["doing"])}
+        expected["-"] = row_count - sum(expected.values())
+        if Counter(leaders) == Counter(expected):
+            values["leaders"] = leaders
     return values
+
+
+def leading_activity_mask(packet: Any, payload_digest: str, row_count: int, selected: frozenset[str]) -> bytes | None:
+    """Return one flag per rank, or let the reader filter the original rows."""
+    values = unpack(packet, payload_digest, row_count, include_leaders=True)
+    if values is None:
+        return None
+    if selected.isdisjoint(values["doing"]):
+        return bytes(row_count)
+    if "leaders" not in values:
+        return None
+    flags = bytearray(256)
+    for index, key in enumerate(values["doing"]):
+        flags[ord(_CODES[index])] = int(key in selected)
+    return values["leaders"].encode("ascii").translate(bytes(flags))

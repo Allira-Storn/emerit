@@ -614,6 +614,36 @@ def test_the_ground_you_hunt_on_changes_the_rate(settings: Settings) -> None:
     conn.close()
 
 
+def test_compromised_beacon_speed_uses_the_whole_visit_and_skips_an_interrupted_one(settings: Settings) -> None:
+    from emerit.collector import run_backfill
+
+    events = [
+        *_hunt()[:3],
+        _ev("18:01:00", "SupercruiseDestinationDrop", Type="$MULTIPLAYER_SCENARIO80_TITLE;"),
+        _ev("18:02:00", "Bounty", TotalReward=200_000),
+        _ev("18:03:00", "Bounty", TotalReward=100_000),
+        _ev("18:11:00", "SupercruiseEntry"),
+        _ev("18:11:30", "Bounty", TotalReward=35_000),
+        _ev("18:12:00", "SupercruiseDestinationDrop", Type="$MULTIPLAYER_SCENARIO80_TITLE;"),
+        _ev("18:13:00", "Bounty", TotalReward=5_000_000),
+        _ev("18:19:00", "Bounty", TotalReward=2_000_000),
+        _ev("18:20:00", "Shutdown"),
+    ]
+    write_journal(settings.journal_dir, "Journal.2026-09-22T175900.01.log", events)
+    assert run_backfill(settings) == 0
+    conn = db.connect(settings.db_path)
+    try:
+        trials.rebuild(conn, settings, RULES)
+        sites = [row[0] for row in conn.execute("SELECT site FROM bounties ORDER BY killed_at")]
+        beacon = "compromised_nav_beacon"
+        assert sites == [beacon, beacon, None, beacon, beacon]
+        cal = calibrate(conn, RULES, power="Arissa Lavigny-Duval")
+        assert cal.bounty_speed_by_site == {beacon: 1_800_000}
+        assert cal.bounty_site_samples == {beacon: 1}
+    finally:
+        conn.close()
+
+
 def test_the_rules_are_readable_in_the_app(settings: Settings) -> None:
     """L'onglet « Règles » dit ce qui paie, où, et ce qu'Emerit compte ou non, avec tes mesures."""
     from emerit import activities as activities_doc
