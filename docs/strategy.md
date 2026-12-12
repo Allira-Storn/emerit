@@ -752,9 +752,8 @@ reinforcement in merits), the tick times, and your squadron targets (marked ★ 
 section otherwise). What never leaves: your position and distances, your merit rate, your personal targets, your
 commander name — except in your personal report below.
 
-Digests are computed without any of your targets, so a target never changes the scope or the order of what is
-sent; the Powerplay digest follows the scope chosen in Settings (the powers the squadron targets, or all powers as
-an overview).
+Personal targets never affect the scope or order of a digest. The Powerplay bot can include squadron targets
+outside the selected area. Marking a target does not give it priority in the normal sections.
 
 ### The scope of what is sent
 
@@ -762,25 +761,39 @@ Alerts, the weekly report and the digests shared by hand are computed on a **sco
 of the Strategy screen changes what is sent. A card shared from Strategy or Here stays the card on screen, and the
 personal report keeps the Recap period and the followed faction.
 
-- **Radius** (Powerplay card, "Scope" line): "everywhere" (no distance limit: the systems to bring down and the
-  acquisitions are kept wherever they are, beyond your power's territory), or 50, 100, 200 or 500 LY around the
-  **centre**, applied card by card; squadron targets keep their section. The weekly report's "at the tick" lines
-  follow it.
+In **Settings → Discord**, each bot has an independent territory checkbox. New bots start with it checked.
+An upgrade keeps the wider scope for each bot that already has a linked channel or custom settings.
+If you set up the other bot later, it starts with the restricted scope. Neither checkbox enables automatic sends.
+
+- **BGS bot** watches systems controlled by the faction on the BGS card. Owning a station, being present or
+  leading on influence alone is insufficient. A rival can overtake the faction while it still controls the system.
+  Unknown control is excluded. The same selection applies to approaches, conflicts, report rows and totals.
+  Clear the checkbox to cover the faction's wider presence again. The previous location setting then applies
+  to approach alerts only, either where the faction controls the system or leads in influence, or where it meets
+  the influence threshold.
+- **Powerplay bot** watches systems controlled by that same minor faction within the chosen radius, plus
+  ★ squadron targets anywhere, including systems another faction controls. If the faction is unknown, only
+  squadron targets qualify. Hiding the separate target section leaves this rule in place. The normal Powerplay
+  rules still decide which systems need defence. Clear the checkbox to restore the wider Powerplay coverage,
+  including power-wide totals and the usual radius for cards and tick projections.
+- **Radius** on the Powerplay card can be 50, 100, 200 or 500 LY around the **centre**. Choose "everywhere"
+  to remove the distance limit while keeping your territory choice. The weekly report's tick projections follow
+  the same rule as the cards.
 - **Centre**: your starting point (`profile.departure`, one computation for the window and the command line: the
   system chosen in Destinations, otherwise your position, which follows your jumps, otherwise the profile's), or a
   fixed system, which must be known locally with its coordinates when typed and is kept under its known name. A
-  centre that later loses its coordinates keeps every card, and the sentence says so in the warning colour. Without
+  centre that later loses its coordinates keeps every eligible card, and the sentence says so in the warning colour. Without
   a radius the centre is not used and is greyed, its value kept. A radius around your position gives your area away
   in what is sent: choose a starting point or a fixed system to avoid it. "Un système fixe" chosen without a name
   saves nothing but waits for the name; leaving the field empty brings the stored centre back.
 - **Pace measured over** 6, 24 or 72 h (`[strategy] windows_hours`; by default `default_window_hours`): it decides
   "to defend before the tick" for the alerts and the "undermined over N h" count of the report, independently of
   the screen's "Recent undermining". The screen may say "0 to defend" over 6 h while an alert leaves over 24 h; the
-  Cycle tile's tooltip shows the Discord scope when its radius, centre or window differs. A window stored outside the
+  Cycle tile's tooltip shows the Discord scope when restricted or when its radius, centre or window differs. A window stored outside the
   rules is read as the default one, the one that applies.
 - **Powers** aimed at and the "★ Squadron targets" section, when enabled.
-- **Faction** (BGS card): the faction of the approach and conflict alerts, of the BGS report and of the jurisdiction
-  warnings of Powerplay cards; empty, your squadron's. The history task follows its systems too
+- **Faction** on the BGS card sets the faction for both territory checkboxes, BGS messages and Powerplay
+  jurisdiction warnings. Leave it empty to use your squadron's faction. The history task follows its systems too
   (`strategy.zone_extras` takes the Strategy faction and this one). The alerts use available observations, which may
   still be old or incomplete. Conflict alerts do not use the approach alert's influence gap, trend or leading-only
   filter, or the Powerplay radius.
@@ -817,7 +830,7 @@ depends on the available observations and the family's notification rules; enabl
 an immediate message.
 
 - **Powerplay alert**: a measured threat to a system of your power enters "to defend before the tick", from the
-  chosen severity, within the Discord scope's radius (or with no distance limit). "To verify on site", attacks and
+  chosen severity, within the Powerplay bot's scope described above. "To verify on site", attacks and
   acquisitions do not trigger these defence alerts. One alert per system
   and cycle; again when it worsens, when it comes back six hours after clearing, or the next cycle; optional
   reminders every 6, 12 or 24 h. Changing the radius or the window never resends an alert already sent; an alert that
@@ -840,7 +853,9 @@ an immediate message.
 - **Weekly report**: one message per webhook, posted once then rewritten in place every N hours and a last time
   within twenty minutes of the tick. Webhooks cannot pin: pin it once in Discord and it stays the same message. At
   the tick, the last version is posted again as the week's "final report" and the pinned message moves to the new
-  week. An unconfirmed final or newly created report is suspended after one attempt. After checking Discord, mark
+  week. Changing the territory checkbox updates the existing report on the next automatic pass. If the week ends
+  before a restricted version replaces a wider one, the bot skips reposting the wider report.
+  An unconfirmed final or newly created report is suspended after one attempt. After checking Discord, mark
   it seen or missing in the Settings screen. A new report seen without a received message ID stays unchanged until
   the next cycle; if an old report is marked missing after its cycle ended, the next attempt uses the current week.
   A BGS report says when Discord's size limits have shortened or omitted lines or sections.

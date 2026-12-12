@@ -821,6 +821,14 @@ def undermined_msg(summary: Mapping[str, Any], window_hours: Any) -> Msg:
     puissance (le rayon ne le réduit pas, d'où son libellé), sur les seuls relevés frais (`fresh_hours`, le
     `stale_hours` des règles) ; « non mesuré » quand aucun relevé frais de ta puissance ne mesure de fenêtre : un zéro y
     dirait « personne n'attaque » quand il veut dire « je ne sais pas »."""
+    if summary.get("restricted"):
+        if not summary.get("measured"):
+            return Msg(
+                N_("déstabilisation sur {0} h non mesurée, aucun relevé de moins de {1} h"),
+                window_hours,
+                Num(summary.get("fresh_hours")),
+            )
+        return Msg(N_("systèmes suivis déstabilisés sur {0} h : {1}"), window_hours, Num(summary.get("undermined")))
     if not summary.get("measured"):
         return Msg(UNMEASURED_WORDS, window_hours, Num(summary.get("fresh_hours")))
     return Msg(UNDERMINED_WORDS, window_hours, Num(summary.get("undermined")))
@@ -856,7 +864,12 @@ def systems_text(count: int, by_state: Mapping[str, int], lang: Lang, code: str 
 
 def power_wide_msg(summary: Mapping[str, Any]) -> Msg:
     """Les totaux de toute la puissance, hors rayon et capitale exclue, libellés comme tels."""
-    return Msg(POWER_WIDE_WORDS, summary.get("below_floor", 0), summary.get("falling", 0))
+    template = (
+        N_("périmètre suivi : {0} sous le plancher, {1} en chute projetée au tick")
+        if summary.get("restricted")
+        else POWER_WIDE_WORDS
+    )
+    return Msg(template, summary.get("below_floor", 0), summary.get("falling", 0))
 
 
 def power_wide_text(summary: Mapping[str, Any], lang: Lang = FRENCH) -> str:
@@ -2350,6 +2363,7 @@ def _faction_systems(
     tick_days: int | None = None,
     *,
     history_address: int | None = None,
+    controlled_only: bool = False,
 ) -> dict[int, FactionSystem]:
     """Systèmes où la faction est présente (et `extra`), avec toutes leurs factions, leur historique et leurs
     conflits des `days` derniers jours ; avec `tick_days`, plus long, l'historique de cette fenêtre-là sert à l'heure
@@ -2371,6 +2385,9 @@ def _faction_systems(
             f" powerplay_state FROM systems WHERE system_address IN ({marks})",
             chunk,
         ):
+            # Neither a station owner nor the influence leader establishes system control.
+            if controlled_only and not same_faction(row["controlling_faction"], faction):
+                continue
             position = (float(row[2]), float(row[3]), float(row[4])) if row[2] is not None else None
             out[int(row[0])] = FactionSystem(
                 address=int(row[0]),
@@ -2410,6 +2427,8 @@ def _faction_systems(
     since = iso_utc(now - timedelta(days=days))
     longer = tick_days is not None and tick_days > days
     read_since = iso_utc(now - timedelta(days=tick_days)) if longer and tick_days is not None else since
+    if controlled_only:
+        marks_list = sorted(out)
     if history_address is not None:
         marks_list = [history_address] if history_address in out else []
     if _table_exists(conn, "faction_history"):
@@ -3098,6 +3117,22 @@ def _fall(rules: GameRules, system: PPSystem, value: Reading) -> str | None:
     return None
 
 
+@dataclass(frozen=True, slots=True)
+class PowerplayWatch:
+    """Public watch list. Keep the full galaxy available for support and reach calculations."""
+
+    squad: frozenset[int]
+    radius: float | None
+
+    def includes(self, ctx: _Context, system: PPSystem) -> bool:
+        if system.address in self.squad:
+            return True
+        if not same_faction(system.faction, ctx.prefs.faction):
+            return False
+        distance = ctx.distance(system.position)
+        return self.radius is None or distance is None or distance <= self.radius
+
+
 def build(
     conn: sqlite3.Connection,
     rules: GameRules,
@@ -3105,6 +3140,8 @@ def build(
     now: datetime | None = None,
     *,
     report_targets: Iterable[int] = (),
+    controlled_only: bool = False,
+    pp_watch: PowerplayWatch | None = None,
     selection: market_selection.Snapshot | None = None,
     admitted_ranking_run: int | None = None,
 ) -> dict[str, Any]:
@@ -3125,6 +3162,8 @@ def build(
     totals = {"reinforcement": 0.0, "undermining": 0.0, "erosion": 0.0}
     by_state: dict[str, int] = defaultdict(int)
     for system in ctx.systems.values():
+        if pp_watch is not None and not pp_watch.includes(ctx, system):
+            continue
         if system.power == prefs.power and system.state in CONTROLLED_STATES:
             mine_total += 1
             by_state[system.state] += 1
@@ -3175,7 +3214,13 @@ def build(
     if faction:
         bgs = rules.strategy.bgs
         systems = _faction_systems(
-            conn, faction, moment, bgs.history_days, prefs.target_systems, tick_days=bgs.tick_history_days
+            conn,
+            faction,
+            moment,
+            bgs.history_days,
+            prefs.target_systems,
+            tick_days=bgs.tick_history_days,
+            controlled_only=controlled_only,
         )
         for address, system in systems.items():
             if address not in readings and address in ctx.systems:
@@ -3194,6 +3239,8 @@ def build(
             if card is not None:
                 cards.append(card)
         faction_summary = _faction_summary(ctx, systems, faction, government, sources)
+        if controlled_only:
+            faction_summary["controlled_only"] = True
     for card in cards:
         card.target = target_kind(prefs, card.address)
     _add_effort_hours(conn, cards, rules, selection=selection, admitted_ranking_run=admitted_ranking_run)
@@ -3223,6 +3270,7 @@ def build(
             "hours_to_tick": round(ctx.hours_to_tick, 2),
         },
         "power_summary": {
+            **({"restricted": True} if pp_watch is not None else {}),
             "systems": mine_total,
             "by_state": dict(by_state),
             "observed": observed,
@@ -3880,18 +3928,30 @@ def report_tables(
     radius: float | None,
     include_tick: bool,
     report_targets: Iterable[int],
+    controlled_only: bool = False,
+    pp_watch: PowerplayWatch | None = None,
     history: PastCycleHistory | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Build the public dashboard and optional tick forecast with their own scopes."""
     if history is None and not include_tick:
-        return build(conn, rules, prefs, now, report_targets=report_targets), None
+        return build(
+            conn, rules, prefs, now, report_targets=report_targets, controlled_only=controlled_only, pp_watch=pp_watch
+        ), None
     moment = now.astimezone(UTC)
     with repo.fleet_read_snapshot(conn), shared_observations(conn, rules, prefs, moment, history):
-        view = build(conn, rules, prefs, moment, report_targets=report_targets)
+        view = build(
+            conn,
+            rules,
+            prefs,
+            moment,
+            report_targets=report_targets,
+            controlled_only=controlled_only,
+            pp_watch=pp_watch,
+        )
         if not include_tick:
             return view, None
         observations = _observations(conn, rules, prefs, moment)
-        tick = _tick_table(replace(observations, prefs=replace(prefs, radius_ly=radius)))
+        tick = _tick_table(replace(observations, prefs=replace(prefs, radius_ly=radius)), pp_watch=pp_watch)
     return view, tick
 
 
@@ -4282,7 +4342,7 @@ def _power_table(ctx: _Context) -> dict[str, Any]:
     }
 
 
-def _tick_table(ctx: _Context) -> dict[str, Any]:
+def _tick_table(ctx: _Context, *, pp_watch: PowerplayWatch | None = None) -> dict[str, Any]:
     """Ce qui changerait d'état jeudi si les rythmes de la fenêtre tenaient jusqu'au tick. Chaque ligne porte les clés
     de son changement (`change_key` : « lost », « down », « up », « acquired » ; `to_state`, `leader`), sa puissance et
     son état (`power`, `state_key`) : le rapport Powerplay les lit, jamais le texte de la page."""
@@ -4291,6 +4351,8 @@ def _tick_table(ctx: _Context) -> dict[str, Any]:
     rows: list[dict[str, Any]] = []
     sources = {"window": 0, "cycle": 0}  # d'où vient le rythme de chaque ligne projetée
     for system in ctx.systems.values():
+        if pp_watch is not None and not pp_watch.includes(ctx, system):
+            continue
         if not ctx.in_reach(system.position, system.address):
             continue
         mine = system.power == prefs.power
@@ -4411,7 +4473,12 @@ SCORE_UNKNOWN_WORDS = N_("{0} (score inconnu)")
 
 
 def faction_rows(
-    conn: sqlite3.Connection, rules: GameRules, prefs: Prefs, now: datetime | None = None
+    conn: sqlite3.Connection,
+    rules: GameRules,
+    prefs: Prefs,
+    now: datetime | None = None,
+    *,
+    controlled_only: bool = False,
 ) -> list[dict[str, Any]]:
     """Systèmes de la faction suivie dans ton rayon (et tes cibles système) : influence, rang, écart sur la deuxième
     ou retard sur le contrôleur, variations, états, conflit, tick BGS. Ses contrôles les plus minces d'abord, puis les
@@ -4421,7 +4488,12 @@ def faction_rows(
     if not faction:
         return []
     systems = _faction_systems(
-        conn, faction, moment, rules.strategy.bgs.history_days, tick_days=rules.strategy.bgs.tick_history_days
+        conn,
+        faction,
+        moment,
+        rules.strategy.bgs.history_days,
+        tick_days=rules.strategy.bgs.tick_history_days,
+        controlled_only=controlled_only,
     )
     rows: list[dict[str, Any]] = []
     for system in systems.values():
@@ -4594,8 +4666,6 @@ def _faction_table(conn: sqlite3.Connection, rules: GameRules, prefs: Prefs, now
 
 # --- alertes d'approche (D154) -----------------------------------------------------------------------------------
 
-APPROACH_WHERE = ("lead", "all")
-
 
 def approaches(
     conn: sqlite3.Connection,
@@ -4607,13 +4677,11 @@ def approaches(
     trend_days: float,
     where: str = "lead",
 ) -> list[dict[str, Any]]:
-    """Rivales qui se rapprochent de la faction suivie « en tendance » : à moins de `gap` points d'influence d'elle,
-    alors qu'elles étaient derrière au début de la période, l'écart s'étant resserré d'au moins `approach_min_closing`
-    sur les `trend_days` derniers jours (sur l'historique disponible, `approach_min_hours` au moins).
+    """Find rivals closing the influence gap in the BGS bot's chosen territory.
 
-    `where` : « lead », là où elle contrôle ou mène ; « all », partout où elle pèse au moins `conflict_floor` (un
-    conflit ne naît qu'au-dessus). Niveau 1 : sous `gap` ; 2 : sous `margin_alert`, le conflit approche ; 3 : la
-    rivale est passée devant. Les plus graves d'abord, puis les plus proches."""
+    A rival must have been behind at the beginning of the observed period.
+    A rival passing the controller in influence is the highest alert level.
+    """
     moment = (now or datetime.now(UTC)).astimezone(UTC)
     if not faction:
         return []
@@ -4624,6 +4692,7 @@ def approaches(
         moment,
         max(bgs.history_days, int(math.ceil(trend_days)) + 1),
         tick_days=bgs.tick_history_days,
+        controlled_only=where == "controlled",
     )
     government = _faction_government(systems, faction)
     out: list[dict[str, Any]] = []
@@ -4632,10 +4701,9 @@ def approaches(
         if standing is None or not standing.runs:
             continue
         ours = standing.mine.influence or 0.0
-        if where == "lead":
-            if not standing.controlling and standing.rank != 1:
-                continue
-        elif ours < bgs.conflict_floor - EPSILON:
+        if where == "lead" and not standing.controlling and standing.rank != 1:
+            continue
+        if where == "all" and ours < bgs.conflict_floor - EPSILON:
             continue
         table: list[dict[str, Any]] | None = None
         for rival in standing.others:

@@ -280,7 +280,7 @@ def test_an_old_report_state_without_a_language_was_french(settings: Settings) -
     state = alerts.load_report(conn, "powerplay")
     conn.close()
     assert state.language == "fr" and state.message_id == "7"
-    config = alerts.PowerplayAuto(report=True)
+    config = alerts.PowerplayAuto(report=True, controlled_only=False)
     assert alerts.report_due(state, config, NOW, "x", "fr") in ("nouvelle semaine", "mise à jour", None)
     state.cycle, state.updated_at = cycle_id(NOW), "2026-09-29T11:50:00Z"
     assert alerts.report_due(state, config, NOW, "x", "fr") is None
@@ -330,7 +330,7 @@ def test_both_languages_go_out_in_one_pass_without_touching_the_interface(
         engine.set_webhook("powerplay", HOOK)
         engine.set_webhook("bgs", HOOK_BGS)
         engine.set_webhook_language("powerplay", "en")
-        engine.set_auto_share("powerplay", {"alerts": True, "report": True})
+        engine.set_auto_share("powerplay", {"controlled_only": False, "alerts": True, "report": True})
         engine.set_auto_share("bgs", {"alerts": True, "report": True})
 
         def job() -> None:

@@ -439,7 +439,7 @@ def test_pins_never_shape_what_goes_out(settings: Settings) -> None:
     conn = _universe(settings)
     _history(conn)
     config = {
-        "powerplay": alerts.PowerplayAuto(alerts=True, report=True, radius_ly=200.0),
+        "powerplay": alerts.PowerplayAuto(controlled_only=False, alerts=True, report=True, radius_ly=200.0),
         "bgs": alerts.BgsAuto(alerts=True, report=True),
     }
     plain = {kind: alerts.preview(conn, RULES, _scope(conn, config), config, kind, NOW) for kind in share.KINDS}
@@ -464,7 +464,7 @@ def test_pins_never_shape_what_goes_out(settings: Settings) -> None:
 def test_the_messages_name_the_urgencies_and_group_rivals_by_system(settings: Settings) -> None:
     conn = _universe(settings)
     _history(conn)
-    config = {"powerplay": alerts.PowerplayAuto(alerts=True), "bgs": alerts.BgsAuto(alerts=True)}
+    config = {"powerplay": alerts.PowerplayAuto(controlled_only=False, alerts=True), "bgs": alerts.BgsAuto(alerts=True)}
     defense = alerts.preview(conn, RULES, _scope(conn, config), config, "powerplay", NOW)["alerts"]
     assert defense["content"] == "🚨 **À défendre** avant le tick <t:1790838000:R> : Sous-Plancher et Fragile"
     assert [e["title"].split(" · ")[0] for e in defense["embeds"]] == ["Sous-Plancher", "Fragile"]
@@ -781,7 +781,7 @@ def test_the_job_alerts_once_and_keeps_one_report_message_current(
     monkeypatch.setattr(net, "_default_opener", discord)
     try:
         assert engine._job_discord() == alerts.IDLE  # rien d'activé : rien ne part
-        engine.set_auto_share("powerplay", {"alerts": True, "report": True})
+        engine.set_auto_share("powerplay", {"controlled_only": False, "alerts": True, "report": True})
         engine.set_auto_share("bgs", {"alerts": True, "report": True, "report_hours": 3})
         assert engine._job_discord() == alerts.IDLE  # sans webhook non plus
         engine.set_webhook("powerplay", HOOK)
@@ -1494,7 +1494,7 @@ def test_a_failed_send_is_retried_and_reported(settings: Settings, monkeypatch: 
     engine = _engine(settings, clock)
     try:
         engine.set_webhook("powerplay", HOOK)
-        engine.set_auto_share("powerplay", {"alerts": True})
+        engine.set_auto_share("powerplay", {"controlled_only": False, "alerts": True})
 
         def refused(request: Any, timeout: float) -> FakeResponse:
             raise urllib.error.HTTPError(request.full_url, 404, "Unknown Webhook", {}, None)  # type: ignore[arg-type]
@@ -1528,7 +1528,7 @@ def test_a_sent_alert_stays_sent_across_restarts_and_unchecking(
     monkeypatch.setattr(net, "_default_opener", discord)
     try:
         engine.set_webhook("powerplay", HOOK)
-        engine.set_auto_share("powerplay", {"alerts": True})
+        engine.set_auto_share("powerplay", {"controlled_only": False, "alerts": True})
         assert engine._job_discord().startswith("alerte Powerplay") and len(discord.requests) == 1
         # décochée une nuit entière, puis recochée : les deux urgences tiennent toujours, rien ne repart
         engine.set_auto_share("powerplay", {"alerts": False})
@@ -1552,6 +1552,17 @@ def test_the_command_previews_what_would_go_out(
 ) -> None:
     conn = _universe(settings)
     _history(conn)
+    with db.write_transaction(conn):
+        repo.set_meta(
+            conn,
+            alerts.SETTINGS_META_KEY,
+            alerts.dump_settings(
+                {
+                    "powerplay": alerts.PowerplayAuto(controlled_only=False),
+                    "bgs": alerts.BgsAuto(controlled_only=False),
+                }
+            ),
+        )
     conn.close()
     discord = Discord()
     monkeypatch.setattr(net, "_default_opener", discord)
@@ -1636,7 +1647,7 @@ def test_squad_targets_are_starred_or_listed_and_personal_ones_never_leave(setti
     _history(conn)
     _targets(conn, ("squad", TARGET, "Cible"), ("squad", FAR, "Lointain"), ("perso", FORTRESS, "Forteresse"))
     # le rayon des messages : celui des réglages Discord (décision 8) ; Lointain, à 400 AL, hors du rayon
-    config = {"powerplay": alerts.PowerplayAuto(radius_ly=200.0), "bgs": alerts.BgsAuto()}
+    config = {"powerplay": alerts.PowerplayAuto(controlled_only=False, radius_ly=200.0), "bgs": alerts.BgsAuto()}
     digest = alerts.digest_payload(conn, RULES, _scope(conn, config), config, "powerplay", NOW)
     titles = [embed["title"] for embed in digest["embeds"]]
     assert titles[1] == "★ Cibles de l'escadron (2)"  # juste sous l'en-tête
@@ -1654,11 +1665,11 @@ def test_squad_targets_are_starred_or_listed_and_personal_ones_never_leave(setti
     conn.execute("COMMIT")
     assert alerts.digest_payload(conn, RULES, _scope(conn, config), config, "powerplay", NOW) == digest
     # le rapport de la semaine a la même section
-    reported = {**config, "powerplay": alerts.PowerplayAuto(report=True, radius_ly=200.0)}
+    reported = {**config, "powerplay": alerts.PowerplayAuto(controlled_only=False, report=True, radius_ly=200.0)}
     report = alerts.preview(conn, RULES, _scope(conn, reported), reported, "powerplay", NOW)
     assert "★ Cibles de l'escadron (2)" in [embed["title"] for embed in report["report"]["embeds"]]
     # section décochée : plus de section, mais la ★ reste
-    quiet = {**config, "powerplay": alerts.PowerplayAuto(squad_section=False, radius_ly=200.0)}
+    quiet = {**config, "powerplay": alerts.PowerplayAuto(controlled_only=False, squad_section=False, radius_ly=200.0)}
     plain = alerts.digest_payload(conn, RULES, _scope(conn, quiet), quiet, "powerplay", NOW)
     assert not any(embed["title"].startswith("★ Cibles") for embed in plain["embeds"]) and "★ Cible" in _names(plain)
     conn.close()
@@ -1695,7 +1706,7 @@ def test_the_report_can_aim_at_chosen_powers(settings: Settings) -> None:
 def test_a_defense_alert_stars_a_squad_target(settings: Settings) -> None:
     conn = _universe(settings)
     _targets(conn, ("squad", FRAGILE, "Fragile"))
-    config = {"powerplay": alerts.PowerplayAuto(alerts=True), "bgs": alerts.BgsAuto()}
+    config = {"powerplay": alerts.PowerplayAuto(controlled_only=False, alerts=True), "bgs": alerts.BgsAuto()}
     payload = alerts.preview(conn, RULES, _scope(conn, config), config, "powerplay", NOW)["alerts"]
     assert payload["content"].endswith(": Sous-Plancher et ★ Fragile")
     assert [embed["title"].split(" · ")[0] for embed in payload["embeds"]] == ["Sous-Plancher", "★ Fragile"]

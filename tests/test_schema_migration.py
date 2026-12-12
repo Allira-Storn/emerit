@@ -779,10 +779,13 @@ def test_migration_38_keeps_what_goes_out(
         if value is not None:
             repo.set_meta(conn, key, value)
     conn.execute("COMMIT")
-    before = _outgoing(conn, _old_scope(conn, raw), alerts.load_settings(raw))
+    # Version 37 had no territory restriction, even when it fell back to the screen's settings.
+    legacy = {kind: replace(bot, controlled_only=False) for kind, bot in alerts.load_settings(raw).items()}
+    before = _outgoing(conn, _old_scope(conn, raw), legacy)
     conn.execute("PRAGMA user_version = 37")
     schema.initialize(conn)
     config = alerts.read_settings(conn)
+    assert all(not bot.controlled_only for bot in config.values())
     scope = alerts.discord_scope(conn, RULES, ALD, config, departure=("Maison", "choisi"))
     assert _outgoing(conn, scope, config) == before
     assert "reach" not in _auto(conn)["powerplay"] and _auto(conn)["powerplay"]["center"] == "departure"

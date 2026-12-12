@@ -1140,7 +1140,22 @@ def test_the_discord_cards_set_their_own_scope(settings: Settings, monkeypatch: 
                 assert "Alertes, rapport et synthèse : sans limite de distance · rythme" in phrase
                 assert "faction des avertissements : M.A. Faction Corp. (carte BGS)" in phrase
                 assert "Les filtres de l'écran Stratégie n'y changent rien." in phrase
-                assert "M.A. Faction Corp., là où elle contrôle ou mène" in phrase_bgs
+                assert "systèmes contrôlés par M.A. Faction Corp." in phrase_bgs
+                assert bgs["controlled_only"].isChecked() and bgs["where"].isHidden()
+                assert powerplay["controlled_only"].isChecked()
+                bgs["alerts"].click()
+                assert bgs["where"].isHidden()
+                bgs["controlled_only"].click()
+                assert not bgs["where"].isHidden()
+                bgs["where"].setCurrentIndex(bgs["where"].findData("all"))
+                bgs["controlled_only"].click()
+                assert bgs["where"].isHidden()
+                assert engine.auto_share()["settings"]["bgs"]["where"] == "all"
+                bgs["alerts"].click()
+                powerplay["controlled_only"].click()
+                current = engine.auto_share()["settings"]
+                assert current["bgs"]["controlled_only"] and not current["powerplay"]["controlled_only"]
+                powerplay["controlled_only"].click()
                 assert bgs["faction"].placeholderText() == "celle de ton escadron (MA Faction Corp)"
                 assert window.auto_faction_note.text() == "→ M.A. Faction Corp."
                 # le rayon et son centre se règlent ici : la phrase suit, le système fixe n'apparaît qu'avec ce centre
@@ -1165,15 +1180,14 @@ def test_the_discord_cards_set_their_own_scope(settings: Settings, monkeypatch: 
                 bgs["faction"].editingFinished.emit()
                 assert engine.auto_share()["settings"]["bgs"]["faction"] == "Tierce"
                 app.processEvents()
-                assert "Tierce, là où elle contrôle ou mène" in window.auto_scope_texts["bgs"].text()
+                assert "systèmes contrôlés par Tierce" in window.auto_scope_texts["bgs"].text()
             else:
                 # les réglages enregistrés en français, dits en anglais
                 assert "Alerts, report and digest: within 200&nbsp;LY of Fragile (fixed system)" in phrase
-                assert (
-                    "faction for jurisdiction warnings: Tierce (BGS card). The Strategy screen's filters don't affect it."
-                    in phrase
-                )
-                assert "Tierce, where it controls or leads" in phrase_bgs
+                assert "faction for jurisdiction warnings: Tierce (BGS card)." in phrase
+                assert "Squadron targets are always included, even beyond the radius." in phrase
+                assert "The Strategy screen's filters don't affect it." in phrase
+                assert "systems controlled by Tierce" in phrase_bgs
                 # un refus se dit dans la langue de la fenêtre
                 powerplay["center_system"].setText("Nulle Part")
                 powerplay["center_system"].editingFinished.emit()
@@ -1483,7 +1497,10 @@ def test_the_cycle_tile_names_the_discord_centre(settings: Settings, monkeypatch
         window.tabs.setCurrentWidget(page)
         engine.set_reference_system("Maison")
         engine.set_strategy_filters(200.0, 24)
-        engine.set_auto_share("powerplay", {"radius_ly": 200.0})  # le même périmètre : rien à dire
+        engine.set_auto_share("powerplay", {"radius_ly": 200.0})
+        page.refresh(force=True)
+        assert "Les cibles d’escadron sont toujours incluses, même hors rayon." in page.status_line.toolTip()
+        engine.set_auto_share("powerplay", {"radius_ly": 200.0, "controlled_only": False})
         page.refresh(force=True)
         assert "Alertes et rapports Discord" not in page.status_line.toolTip()
         engine.set_auto_share("powerplay", {"radius_ly": 200.0, "center": "system", "center_system": "Fragile"})

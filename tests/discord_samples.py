@@ -115,8 +115,9 @@ def strategy_samples(settings: Settings, monkeypatch: pytest.MonkeyPatch, lang: 
         for kind in share.KINDS:  # la langue de chaque salon (C3) : celle de l'interface au lien, sinon celle demandée
             if engine.webhook_language(kind) != lang.code:
                 engine.set_webhook_language(kind, lang.code)
-        engine.set_auto_share("powerplay", {"alerts": True, "report": True})
-        engine.set_auto_share("bgs", {"alerts": True, "report": True})
+        # The reference messages predate territory restrictions for both bots.
+        for kind in share.KINDS:
+            engine.set_auto_share(kind, {"controlled_only": False, "alerts": True, "report": True})
         for kind in share.KINDS:
             preview = engine.auto_preview(kind)
             out[f"auto_preview.{kind}.alerts"] = preview["alerts"]

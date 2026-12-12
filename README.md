@@ -154,6 +154,11 @@ to invite. Personal reports carry your recorded Powerplay merits or BGS work wit
 Their preview shows the destination and lets you choose the period, data filter and displayed part; only that
 part is sent or copied. Nothing personal is sent automatically.
 
+In **Settings → Discord**, each bot has its own territory checkbox. New bots watch systems controlled by
+the faction named on the BGS card, which defaults to your squadron's faction. The Powerplay bot also watches
+★ squadron targets beyond its radius. Existing bots keep their previous coverage. Clear either checkbox to
+restore the wider scope for that bot. These choices leave your personal Recap and the Strategy screen unchanged.
+
 Link the two personal destinations separately. A previously saved Recap link and its language remain available
 only to the explicit legacy API/CLI, including `emerit share activity`; neither new destination inherits or falls
 back to them. The window shows a read-only notice when that old setting exists. It does not expose the address

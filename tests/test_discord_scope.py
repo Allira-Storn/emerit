@@ -18,13 +18,16 @@ from emerit.app import present
 from emerit.cli import build_parser, cmd_share
 from emerit.config import Settings
 from emerit.storage import db, repo
-from tests.test_alerts import HOOK_BGS, Discord, _engine
+from tests.test_alerts import HOOK_BGS, Discord, _engine, _targets
 from tests.test_share import HOOK
 from tests.test_strategy import (
     ALD,
     ARCHER,
     BASE,
+    BELOW,
     FAR,
+    FRAGILE,
+    HOME,
     NOW,
     RULES,
     VALE,
@@ -47,7 +50,81 @@ def _scope(conn: Any, config: Any, departure: tuple[str, str] = ("Maison", "choi
 
 
 def _config(**powerplay: Any) -> dict[str, alerts.PowerplayAuto | alerts.BgsAuto]:
-    return {"powerplay": alerts.PowerplayAuto(**powerplay), "bgs": alerts.BgsAuto()}
+    return {"powerplay": alerts.PowerplayAuto(controlled_only=False, **powerplay), "bgs": alerts.BgsAuto()}
+
+
+@pytest.mark.parametrize("pp_limited", [False, True])
+@pytest.mark.parametrize("bgs_limited", [False, True])
+def test_bot_territories_are_independent_across_alerts_reports_and_digests(settings, pp_limited, bgs_limited):
+    with closing(_universe(settings)) as conn:
+        _history(conn)
+        _targets(conn, ("squad", BELOW, "Sous-Plancher"), ("perso", FRAGILE, "Fragile"))
+        with db.write_transaction(conn):
+            conn.execute("UPDATE systems SET controlling_faction=? WHERE system_address=?", (VALE, FAR))
+        config = {
+            "powerplay": alerts.PowerplayAuto(alerts=True, radius_ly=50, controlled_only=pp_limited),
+            "bgs": alerts.BgsAuto(alerts=True, conflicts=True, controlled_only=bgs_limited),
+        }
+        scope = _scope(conn, config)
+        snap = alerts.snapshot(conn, RULES, scope, config, NOW, reports=frozenset(share.KINDS))
+        assert {a.address for a in snap.defense} == ({BELOW} if pp_limited else {FRAGILE})
+        assert len(snap.faction_rows) == (1 if bgs_limited else 4)
+        assert bool(snap.conflicts) is not bgs_limited
+        assert {a.address for a in snap.approach} == {HOME}
+        assert snap.view["faction_summary"]["controlled"] == 1
+        if pp_limited:
+            assert snap.pp_view["power_summary"]["systems"] == 2  # Home and the distant squadron target.
+            assert {row["address"] for row in snap.tick_rows} == {BELOW}
+        preview = alerts.preview(conn, RULES, scope, config, "powerplay", NOW)
+        digest = alerts.digest_payload(conn, RULES, scope, config, "powerplay", NOW)
+        for payload in (preview["alerts"], preview["report"], digest):
+            text = json.dumps(payload, ensure_ascii=False)
+            assert ("Fragile" not in text) is pp_limited
+            if pp_limited:
+                assert "Sous-Plancher" in text and "toute la puissance" not in text.casefold()
+        assert scope.info()["pp_controlled_only"] == pp_limited
+        assert scope.info()["bgs_controlled_only"] == bgs_limited
+
+
+def test_unresolved_bot_faction_keeps_only_squadron_targets_even_without_a_separate_section(settings):
+    with closing(_universe(settings)) as conn:
+        _history(conn)
+        chosen = {
+            "powerplay": alerts.PowerplayAuto(alerts=True, radius_ly=50, squad_section=False),
+            "bgs": alerts.BgsAuto(faction="Missing Faction"),
+        }
+        empty = alerts.snapshot(conn, RULES, _scope(conn, chosen), chosen, NOW)
+        assert not empty.defense and empty.pp_view["power_summary"]["systems"] == 0
+        _targets(conn, ("squad", BELOW, "Sous-Plancher"), ("perso", FRAGILE, "Fragile"))
+        snap = alerts.snapshot(conn, RULES, _scope(conn, chosen), chosen, NOW, reports=frozenset(share.KINDS))
+        assert [a.address for a in snap.defense] == [BELOW]
+        assert not snap.faction_rows and not snap.approaches and not snap.conflicts
+        assert not snap.pp_view["report_targets"]
+
+
+def test_existing_bots_keep_their_coverage_independently_of_new_bots(settings):
+    new = alerts.load_settings(None)
+    assert all(bot.controlled_only and not bot.alerts and not bot.report for bot in new.values())
+    old = '{"powerplay":{"alerts":false,"radius_ly":null},"bgs":{"alerts":true,"where":"all"}}'
+    config = alerts.load_settings(old)
+    assert config["powerplay"].controlled_only and not config["bgs"].controlled_only
+    assert config["bgs"].where == "all" and config["bgs"].alerts
+    assert alerts.load_settings(alerts.dump_settings(config)) == config
+    with closing(_universe(settings)) as conn, db.write_transaction(conn):
+        repo.set_meta(conn, share.WEBHOOK_META_KEYS["powerplay"], "synthetic-legacy-link")
+        # Older installations may only have a channel, without alert settings.
+        assert not alerts.read_settings(conn)["powerplay"].controlled_only
+        assert alerts.read_settings(conn)["bgs"].controlled_only
+        alerts.remember_bot_scope(conn, "bgs")
+        repo.set_meta(conn, share.WEBHOOK_META_KEYS["bgs"], "synthetic-new-link")
+        assert alerts.read_settings(conn)["bgs"].controlled_only
+        assert not alerts.read_settings(conn)["powerplay"].controlled_only
+        alerts.remember_bot_scope(conn, "powerplay")
+        repo.delete_meta(conn, share.WEBHOOK_META_KEYS["powerplay"])
+        assert not alerts.read_settings(conn)["powerplay"].controlled_only
+        alerts.remember_bot_scope(conn, "powerplay")
+        repo.set_meta(conn, share.WEBHOOK_META_KEYS["powerplay"], "synthetic-relink")
+        assert not alerts.read_settings(conn)["powerplay"].controlled_only
 
 
 def _names(payload: Any) -> str:
@@ -100,11 +177,20 @@ def test_no_display_filter_changes_what_goes_out(
         if center == "system":
             engine.set_auto_share(
                 "powerplay",
-                {"alerts": True, "report": True, "radius_ly": 200.0, "center": "system", "center_system": "Maison"},
+                {
+                    "controlled_only": False,
+                    "alerts": True,
+                    "report": True,
+                    "radius_ly": 200.0,
+                    "center": "system",
+                    "center_system": "Maison",
+                },
             )
         else:  # ton point de départ, choisi dans Destinations
             engine.set_reference_system("Maison")
-            engine.set_auto_share("powerplay", {"alerts": True, "report": True, "radius_ly": 200.0})
+            engine.set_auto_share(
+                "powerplay", {"controlled_only": False, "alerts": True, "report": True, "radius_ly": 200.0}
+            )
         engine.set_auto_share("bgs", {"alerts": True, "report": True})
 
         def outgoing() -> str:
@@ -217,7 +303,9 @@ def test_the_center_is_your_starting_point_or_a_fixed_system(settings: Settings)
         assert center() == ("Fragile", "commandant") == (engine.reference_system, engine.reference_info()["mode"])
         engine.set_reference_system("Maison")
         assert center() == ("Maison", "choisi")
-        engine.set_auto_share("powerplay", {"radius_ly": 50.0, "center": "system", "center_system": "Feuille"})
+        engine.set_auto_share(
+            "powerplay", {"controlled_only": False, "radius_ly": 50.0, "center": "system", "center_system": "Feuille"}
+        )
         assert center() == ("Feuille", "fixe")
         engine.set_reference_system(None)
         engine.live.feed_events([{"timestamp": _at(0.2), "event": "FSDJump", "StarSystem": "Lointain"}])
@@ -312,10 +400,8 @@ def test_the_scope_says_itself_in_plain_words(settings: Settings) -> None:
     assert "sur 24&nbsp;h" in present.discord_scope_html(info) and "200&nbsp;AL" in present.discord_scope_html(info)
     assert present.discord_scope_parts(info)["foot"] == "Les filtres de l'écran Stratégie n'y changent rien."
     bgs = present.discord_scope_parts(info, "bgs")["text"]
-    assert bgs == (
-        "Alertes de rapprochement, rapport et synthèse : Survey Union, là où elle contrôle ou mène · écart resserré sur"
-        " 3 jours · c'est aussi la faction des avertissements des cartes Powerplay."
-    )
+    assert "systèmes contrôlés par Survey Union" in bgs
+    assert "3 jours" in bgs and "Powerplay" in bgs
     none = present.discord_scope_parts({**info, "faction_name": "", "faction": None}, "bgs")["text"]
     assert none.startswith("Aucune faction : renseigne celle de ton escadron (Réglages › Escadron)")
     try:
@@ -532,7 +618,7 @@ def test_the_command_line_shows_what_the_window_sends(settings: Settings, capsys
     _history(conn)
     conn.close()
     _jump(settings, "Lointain", FAR)
-    config = {"powerplay": alerts.PowerplayAuto(radius_ly=200.0), "bgs": alerts.BgsAuto()}
+    config = {"powerplay": alerts.PowerplayAuto(controlled_only=False, radius_ly=200.0), "bgs": alerts.BgsAuto()}
     _set_meta(settings, alerts.SETTINGS_META_KEY, alerts.dump_settings(config))
 
     def printed() -> list[str]:
@@ -599,7 +685,7 @@ def test_alerts_keep_their_memory_when_the_scope_changes(settings: Settings, mon
     monkeypatch.setattr(net, "_default_opener", discord)
     try:
         engine.set_webhook("powerplay", HOOK)
-        engine.set_auto_share("powerplay", {"alerts": True})
+        engine.set_auto_share("powerplay", {"controlled_only": False, "alerts": True})
         assert engine._job_discord().startswith("alerte Powerplay") and len(discord.requests) == 1
         engine.set_auto_share("powerplay", {"alerts": True, "radius_ly": 50.0})  # Sous-Plancher, à 100 AL, sort
         assert engine._job_discord() == "rien à envoyer" and len(discord.requests) == 1
@@ -749,21 +835,17 @@ def test_bgs_influence_scope_names_its_alert_family_in_plain_and_html(language):
 
     info = {"faction_name": "Public Faction", "faction": "Public Faction", "where": "lead", "trend_days": 3}
     expected = {
-        "fr": (
-            "Alertes de rapprochement, rapport et synthèse : Public Faction, là où elle contrôle ou mène · écart"
-            " resserré sur 3 jours · c'est aussi la faction des avertissements des cartes Powerplay."
-        ),
-        "en": (
-            "Rival approach alerts, report and digest: Public Faction, where it controls or leads · gap closing"
-            " over 3 days · it also sets the jurisdiction warnings on Powerplay cards."
-        ),
+        "fr": ("uniquement les systèmes contrôlés par Public Faction", "alertes de rapprochement", "3 jours"),
+        "en": ("only monitors systems controlled by Public Faction", "Rival approach alerts", "3 days"),
     }[language]
     i18n.install(language)
     try:
-        assert present.discord_scope_parts(info, "bgs")["text"] == expected
-        assert present.discord_scope_plain(info, "bgs").startswith(expected)
-        html = present.discord_scope_html(info, "bgs")
-        assert expected.replace("3 jours", "3&nbsp;jours").replace("3 days", "3&nbsp;days") in html
+        for text in (
+            present.discord_scope_parts(info, "bgs")["text"],
+            present.discord_scope_plain(info, "bgs"),
+            present.discord_scope_html(info, "bgs").replace("&nbsp;", " "),
+        ):
+            assert all(fragment in text for fragment in expected)
     finally:
         i18n.install("fr")
 
@@ -806,7 +888,8 @@ def test_report_keeps_a_single_public_read_while_a_new_powerplay_observation_arr
         assert "Corrected" in {row["name"] for row in newer.tick_rows}
         assert "Lointain" not in {row["name"] for row in newer.tick_rows}
 
-        def interrupt(_ctx):
+        def interrupt(_ctx, *, pp_watch):
+            assert pp_watch is None
             raise RuntimeError("cancelled tick forecast")
 
         monkeypatch.setattr(strategy, "_tick_table", interrupt)

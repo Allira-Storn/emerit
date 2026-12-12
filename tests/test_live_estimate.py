@@ -777,7 +777,7 @@ def test_cards_alerts_and_the_projection_stay_on_the_readings(
     conn = _prepare(settings)
     prefs = _prefs()
     view = strategy.build(conn, RULES, prefs, NOW)
-    config = alerts.PowerplayAuto(alerts=True)
+    config = alerts.PowerplayAuto(controlled_only=False, alerts=True)
     defense = alerts.defense_alerts(view, config)
     assert [alert.address for alert in defense] == [HOME]  # Maison, sous son plancher : là où tu as renforcé depuis
     assert not _has_key(view, "live")
@@ -800,7 +800,7 @@ def test_cards_alerts_and_the_projection_stay_on_the_readings(
     monkeypatch.setattr(tracking, "live_estimate", forbidden)
     assert strategy.build(conn, RULES, prefs, NOW) == view
     # le périmètre Discord porte ces mêmes préférences (décision 8) : ce qui part se juge comme l'écran
-    snap = alerts.snapshot(conn, RULES, alerts.Scope(prefs=prefs), alerts.load_settings(None), NOW)
+    snap = alerts.snapshot(conn, RULES, alerts.Scope(prefs=prefs), {"powerplay": config, "bgs": alerts.BgsAuto()}, NOW)
     assert [alert.data for alert in alerts.defense_alerts(snap.pp_view, config)] == [alert.data for alert in defense]
     message = alerts.alert_message(
         "powerplay", alerts.defense_alerts(snap.pp_view, config), snap, NOW, lang=share.FRENCH

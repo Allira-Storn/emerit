@@ -2204,11 +2204,13 @@ class StrategyPage(QWidget):
         self.status_line.setText(rich(" · ".join((html.escape(when), data, distances))))
         tip = tr(HELP_TEXT)
         scope = view.get("discord_scope") or {}
-        if scope and not _same_scope(scope, view):
+        if scope and (scope.get("pp_controlled_only") or not _same_scope(scope, view)):
             reach, warning = present.discord_scope_reach(scope)
             tip += "\n\n" + tr(DISCORD_SCOPE_TIP).format(
                 reach, scope.get("window_hours"), present.settings_path("discord")
             )
+            if scope.get("pp_controlled_only"):
+                tip += " " + present.powerplay_territory_text(scope)
             if warning:
                 tip += f" {warning}."
         self.status_line.setToolTip(tip)

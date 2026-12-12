@@ -171,7 +171,8 @@ def test_real_engine_preview_reaches_dialog_without_writes_or_requests(
     conn = _universe(settings)
     _history(conn)
     config = {
-        "powerplay": alerts.PowerplayAuto(alerts=enabled if kind == "powerplay" else False),
+        # Both defence alerts in this universe are outside the faction's territory.
+        "powerplay": alerts.PowerplayAuto(alerts=enabled if kind == "powerplay" else False, controlled_only=False),
         "bgs": alerts.BgsAuto(alerts=enabled if kind == "bgs" else False, conflicts=conflicts),
     }
     conn.execute("BEGIN IMMEDIATE")

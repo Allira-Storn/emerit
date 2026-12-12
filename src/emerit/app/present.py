@@ -9722,9 +9722,9 @@ AUTO_HELP = {
         " tick, le rapport final de la semaine finie part en nouveau message."
     ),
     "radius_ly": N_(
-        "Les alertes, le rapport et la synthèse de ce webhook ne gardent que les systèmes à cette distance du centre"
-        " (tes cibles d'escadron gardent leur section) ; « partout » : aucune limite de distance, ni centre."
-        " Indépendant du rayon de l'écran Stratégie."
+        "Le rayon s’applique aux alertes, au rapport et à la synthèse du bot Powerplay."
+        " En mode restreint, les cibles d’escadron restent suivies à toute distance."
+        " Choisis « partout » pour supprimer la limite. Le rayon de l’écran Stratégie est indépendant."
     ),
     "center": N_(
         "Le centre du rayon : ton point de départ (celui choisi dans Destinations, sinon ta position, qui suit tes"
@@ -9742,9 +9742,9 @@ AUTO_HELP = {
         " l'écran Stratégie."
     ),
     "faction": N_(
-        "La faction des messages : celle des alertes d'approche et de conflit, du rapport BGS et des avertissements de"
-        " juridiction des cartes Powerplay. Vide : celle de ton escadron ({0}). Son nom exact est"
-        " retrouvé à la ponctuation près ; Emerit suit l'historique de ses systèmes. Enregistrée à la sortie du champ."
+        "Les deux bots utilisent cette faction pour identifier les systèmes qu’elle contrôle."
+        " Elle sert aussi aux avertissements de juridiction. Laisse ce champ vide pour utiliser la faction"
+        " de ton escadron ({0}). Emerit enregistre le nom quand tu quittes ce champ."
     ),
 }
 NO_WEBHOOK_WORDS = N_("sans webhook, rien ne part")
@@ -9853,8 +9853,12 @@ SCOPE_UNKNOWN_CENTER_WORDS = N_("Coordonnées de {0} inconnues : le rayon ne fil
 SCOPE_NO_CENTER_KNOWN_WORDS = N_("Aucun centre connu : le rayon ne filtre rien")
 SCOPE_FOOT_WORDS = N_("Les filtres de l'écran Stratégie n'y changent rien.")
 BGS_SCOPE_WORDS = N_(
-    "Alertes de rapprochement, rapport et synthèse : {0}, {1} · écart resserré sur {2} · c'est aussi la faction des"
-    " avertissements des cartes Powerplay."
+    "Le bot BGS surveille uniquement les systèmes contrôlés par {0}. Les alertes de rapprochement mesurent"
+    " l’évolution de l’écart sur {1}. Cette faction sert aussi aux avertissements des cartes Powerplay."
+)
+BGS_WIDE_SCOPE_WORDS = N_(
+    "Le bot BGS suit {0} dans tous les systèmes où elle est présente. Les alertes de rapprochement s’appliquent"
+    " {1}, sur {2}. Cette faction sert aussi aux avertissements des cartes Powerplay."
 )
 BGS_WHERE_WORDS = {"lead": N_("là où elle contrôle ou mène"), "all": N_("partout où elle pèse (7 % et plus)")}
 BGS_NO_FACTION_WORDS = N_(
@@ -9885,8 +9889,8 @@ def discord_scope_reach(info: Mapping[str, Any]) -> tuple[str, str]:
 
 
 def discord_scope_parts(info: Mapping[str, Any], kind: str = "powerplay") -> dict[str, str]:
-    """La phrase en clair du périmètre Discord d'un webhook (`alerts.Scope.info`, et pour le BGS sa ligne « où » et
-    ses jours), dans la langue de l'interface : `text` la phrase, `warning` ce qui la contredit (coordonnées du centre
+    """La phrase en clair du périmètre Discord d'un webhook (`alerts.Scope.info` et jours de tendance BGS),
+    dans la langue de l'interface : `text` la phrase, `warning` ce qui la contredit (coordonnées du centre
     inconnues ; à montrer en couleur d'avertissement), `foot` le rappel que l'écran Stratégie n'y change rien."""
     if kind == "bgs":
         named, faction = str(info.get("faction_name") or ""), info.get("faction")
@@ -9895,10 +9899,13 @@ def discord_scope_parts(info: Mapping[str, Any], kind: str = "powerplay") -> dic
         elif not faction:
             text = tr(BGS_UNKNOWN_FACTION_WORDS).format(named)
         else:
-            where = BGS_WHERE_WORDS.get(str(info.get("where")), BGS_WHERE_WORDS["lead"])
             days = {value: label for label, value in TREND_CHOICES}.get(info.get("trend_days"))
             trend = tr(days) if days else tr("{0} jours").format(info.get("trend_days"))
-            text = tr(BGS_SCOPE_WORDS).format(faction, tr(where), trend)
+            if info.get("bgs_controlled_only", True):
+                text = tr(BGS_SCOPE_WORDS).format(faction, trend)
+            else:
+                where = BGS_WHERE_WORDS.get(str(info.get("where")), BGS_WHERE_WORDS["lead"])
+                text = tr(BGS_WIDE_SCOPE_WORDS).format(faction, tr(where), trend)
         return {"text": text, "warning": "", "foot": tr(SCOPE_FOOT_WORDS)}
     reach, warning = discord_scope_reach(info)
     parts = [reach, tr(SCOPE_WINDOW_WORDS).format(info.get("window_hours"))]
@@ -9911,7 +9918,20 @@ def discord_scope_parts(info: Mapping[str, Any], kind: str = "powerplay") -> dic
         parts.append(tr(SCOPE_UNKNOWN_FACTION_WORDS).format(named))
     else:
         parts.append(tr(SCOPE_NO_FACTION_WORDS))
-    return {"text": tr(SCOPE_LEAD_WORDS).format(" · ".join(parts)), "warning": warning, "foot": tr(SCOPE_FOOT_WORDS)}
+    text = tr(SCOPE_LEAD_WORDS).format(" · ".join(parts))
+    if info.get("pp_controlled_only"):
+        text += " " + powerplay_territory_text(info)
+    return {"text": text, "warning": warning, "foot": tr(SCOPE_FOOT_WORDS)}
+
+
+def powerplay_territory_text(info: Mapping[str, Any]) -> str:
+    """Explain the restricted territory in the settings, previews and Strategy tooltip."""
+    if not (faction := info.get("faction")):
+        return tr("Faction non identifiée. Seules les cibles d’escadron sont suivies, même hors rayon.")
+    return tr(
+        "Dans ce périmètre, seuls les systèmes contrôlés par {0} sont suivis."
+        " Les cibles d’escadron sont toujours incluses, même hors rayon."
+    ).format(faction)
 
 
 # un nombre et son unité ne se séparent pas en fin de ligne (« 6 / h » à 1520 px, relevé du 01/10/2026)
@@ -9930,11 +9950,15 @@ def discord_scope_html(info: Mapping[str, Any], kind: str = "powerplay", warn: s
 
 def discord_scope_plain(info: Mapping[str, Any], kind: str, config: Mapping[str, Any] | None = None) -> str:
     """`discord_scope_parts` en texte simple, pour le terminal ; `config` : les réglages (`alerts.Settings`), dont
-    la phrase BGS cite la ligne « où » et les jours."""
+    la phrase BGS cite la durée de la tendance."""
     data = dict(info)
     bgs = (config or {}).get("bgs")
+    pp = (config or {}).get("powerplay")
+    if pp is not None:
+        data.setdefault("pp_controlled_only", pp.controlled_only)
     if bgs is not None:
-        data.setdefault("where", getattr(bgs, "where", "lead"))
+        data.setdefault("bgs_controlled_only", bgs.controlled_only)
+        data.setdefault("where", bgs.where)
         data.setdefault("trend_days", getattr(bgs, "trend_days", 3))
     parts = discord_scope_parts(data, kind)
     warning = f" {parts['warning']}." if parts["warning"] else ""

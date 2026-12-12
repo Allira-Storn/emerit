@@ -575,6 +575,22 @@ def _identity_words(summary: Mapping[str, Any], lang: Lang) -> list[str]:
 
 
 def _faction_lines(summary: Mapping[str, Any], lang: Lang) -> list[str]:
+    if summary.get("controlled_only"):
+        count = summary["controlled"]
+        if not count:
+            return [lang.tr(N_("Aucun système connu sous le contrôle de cette faction.")), ""]
+        systems = lang.ntr(*Nn_("{0} système contrôlé", "{0} systèmes contrôlés"), count).format(count)
+        won, lost = summary["days_won"], summary["days_lost"]
+        conflicts = lang.tr(N_("Conflits en cours : {0} ({1}–{2} jours) · en attente : {3}")).format(
+            summary["conflicts"],
+            won if won is not None else lang.num(None),
+            lost if lost is not None else lang.num(None),
+            summary["pending_conflicts"],
+        )
+        return [
+            f"**{systems}** · {conflicts}",
+            lang.tr(N_("Sources d’expansion : {0}")).format(summary["expansion_sources"]),
+        ]
     return [
         lang.tr(FACTION_COUNTS).format(
             summary.get("present", 0),
@@ -592,8 +608,8 @@ def _bgs_digest(view: Mapping[str, Any], now: datetime, per_section: int, lang: 
     summary = view.get("faction_summary") or {}
     faction = str(summary.get("faction") or view.get("faction") or "Faction")
     who = _identity_words(summary, lang)
-    lines = _faction_lines(summary, lang)
-    if (summary.get("history_days") or 0) < 2:
+    lines = [line for line in _faction_lines(summary, lang) if line]
+    if (summary.get("history_days") or 0) < 2 and (not summary.get("controlled_only") or summary["controlled"]):
         lines.append(
             lang.tr(N_("Historique d'influence en cours de constitution : les variations restent partielles."))
         )
@@ -615,7 +631,9 @@ def _bgs_digest(view: Mapping[str, Any], now: datetime, per_section: int, lang: 
     if later:
         embeds.append(
             {
-                "title": lang.tr(BGS_LATER).format(len(later)),
+                "title": lang.tr(N_("À consolider ({0})") if summary.get("controlled_only") else BGS_LATER).format(
+                    len(later)
+                ),
                 "description": "\n".join(
                     f"• **{card['name']}** — {_headline(card, lang)}{_tick_note(card, now, lang)}"
                     for card in later[: per_section + 3]
@@ -1210,7 +1228,7 @@ def bgs_report(
             lang.day_month(start), lang.day_month(tick), _stamp(moment, "R"), every_hours
         ),
         counts,
-        risks,
+        *([risks] if risks else []),
     ]
     embeds: list[dict[str, Any]] = [
         {
@@ -1279,7 +1297,9 @@ def bgs_report(
     if later:
         embeds.append(
             {
-                "title": lang.tr(BGS_LATER).format(len(later)),
+                "title": lang.tr(N_("À consolider ({0})") if summary.get("controlled_only") else BGS_LATER).format(
+                    len(later)
+                ),
                 "description": "\n".join(
                     f"• **{card['name']}** — {_headline(card, lang)}{_tick_note(card, moment, lang)}"
                     for card in later[: per_section + 3]

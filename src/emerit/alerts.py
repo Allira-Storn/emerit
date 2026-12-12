@@ -19,13 +19,13 @@ fois juste avant le tick du jeudi. Un webhook ne sait pas épingler : tu l'épin
 le même message. Au tick, le rapport final de la semaine finie part en nouveau message et le message épinglé passe
 à la semaine qui commence.
 
-Ce qui part se calcule sur un périmètre construit à part (décision 8 de la refonte, `Scope`) : les seuls réglages
-Discord — rayon autour de ton point de départ ou d'un système fixe, fenêtre de mesure de la déstabilisation, puissances
-visées, faction des messages — et ton profil (ta puissance, ton point de départ). Aucun filtre de l'écran Stratégie n'y
-entre ; tes cibles perso jamais, celles de l'escadron avec leur ★ et leur section, sans changer ni la portée ni l'ordre
-de ce qui part ; ni tes distances, ni ton rythme de mérites (`emerit.share`). Le rapport du cycle suit le périmètre des
-alertes de son webhook : un seul périmètre par salon. Rien ne part sans webhook, option décochée, ou hors ligne ; les
-alertes sont vérifiées tant qu'Emerit est ouvert.
+Each bot uses its own Discord settings and the player profile for alerts, reports and digests.
+In restricted mode both bots watch systems controlled by the messages faction. Powerplay also
+includes squadron targets beyond its radius. The usual ordering and severity rules still apply.
+Strategy filters and personal targets never affect the scope. Distances and merit rates stay local.
+The window checks for alerts while Emerit is open. Automatic sends require a linked channel,
+an enabled option and online mode. Changing the territory setting updates the existing report
+on the next scheduled pass.
 
 Chaque salon a sa langue (`webhook_language`) : un passage calcule un seul
 instantané et rend les messages de chaque salon dans la sienne, avec les termes du client de cette langue. Le rapport
@@ -122,6 +122,7 @@ class PowerplayAuto:
     report: bool = False
     report_hours: int = 3
     recap: bool = True  # rapport final de la semaine en nouveau message au tick
+    controlled_only: bool = True  # Include squadron targets as well, even beyond the radius.
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,11 +136,12 @@ class BgsAuto:
     gap_points: int = 10  # une rivale à moins de tant de points d'influence
     trend_days: int = 3  # l'écart doit s'être resserré sur tant de jours
     quiet_hours: int = 72  # pas de nouvel envoi pour la même rivale avant ce délai (sauf aggravation)
-    where: str = "lead"  # « lead » : là où la faction contrôle ou mène ; « all » : partout où elle pèse
+    where: str = "lead"  # Wider scope only, for influence approach alerts.
     report: bool = False
     report_hours: int = 6
     recap: bool = True
     conflicts: bool = False
+    controlled_only: bool = True
 
     @property
     def gap(self) -> float:
@@ -207,7 +209,7 @@ def parse_kind(
             "gap_points": GAP_POINTS,
             "trend_days": TREND_DAYS,
             "quiet_hours": QUIET_HOURS,
-            "where": strategy.APPROACH_WHERE,
+            "where": ("lead", "all"),
             "report_hours": REPORT_HOURS,
         }
     else:
@@ -247,7 +249,7 @@ def parse_kind(
     return chosen
 
 
-def load_settings(raw: str | None, *, windows: Collection[int] | None = None) -> Settings:
+def load_settings(raw: str | None, *, windows: Collection[int] | None = None, linked: Collection[str] = ()) -> Settings:
     """Réglages mémorisés (méta `share:auto`) ; tout est désactivé par défaut. `windows` : les fenêtres des règles ;
     une fenêtre gardée hors d'elles se lit alors comme celle par défaut (None), celle qui s'applique (`discord_scope`)
     et que la fenêtre montre."""
@@ -256,7 +258,17 @@ def load_settings(raw: str | None, *, windows: Collection[int] | None = None) ->
     except ValueError:
         data = {}
     data = data if isinstance(data, dict) else {}
-    return {kind: parse_kind(kind, data.get(kind), windows=windows) for kind in share.KINDS}
+    settings: Settings = {}
+    for kind in share.KINDS:
+        saved = data.get(kind)
+        current = parse_kind(kind, saved, windows=windows)
+        # Older versions wrote both cards together. An untouched, unlinked sibling
+        # with only factory defaults is still a new bot.
+        if not isinstance(saved, Mapping) or "controlled_only" not in saved:
+            if kind in linked or current != type(current)():
+                current = replace(current, controlled_only=False)
+        settings[kind] = current
+    return settings
 
 
 def dump_settings(settings: Mapping[str, PowerplayAuto | BgsAuto]) -> str:
@@ -264,7 +276,29 @@ def dump_settings(settings: Mapping[str, PowerplayAuto | BgsAuto]) -> str:
 
 
 def read_settings(conn: sqlite3.Connection, *, windows: Collection[int] | None = None) -> Settings:
-    return load_settings(repo.get_meta(conn, SETTINGS_META_KEY), windows=windows)
+    keys = {share.WEBHOOK_META_KEYS[kind]: kind for kind in share.KINDS}
+    linked = {
+        keys[row[0]] for row in conn.execute("SELECT key FROM meta WHERE key IN (?, ?) AND value <> ''", tuple(keys))
+    }
+    return load_settings(repo.get_meta(conn, SETTINGS_META_KEY), windows=windows, linked=linked)
+
+
+def remember_bot_scope(conn: sqlite3.Connection, kind: str) -> None:
+    """Persist the inferred scope before linking, replacing or removing a legacy channel."""
+    if kind not in share.KINDS:
+        return
+    raw = repo.get_meta(conn, SETTINGS_META_KEY)
+    try:
+        data = json.loads(raw) if raw else {}
+    except ValueError:
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    previous = data.get(kind)
+    card = previous if isinstance(previous, dict) else {}
+    if "controlled_only" not in card:
+        data[kind] = {**card, "controlled_only": read_settings(conn)[kind].controlled_only}
+        repo.set_meta(conn, SETTINGS_META_KEY, json.dumps(data, ensure_ascii=False, sort_keys=True))
 
 
 # --- quand une alerte part -------------------------------------------------------------------------------------------
@@ -393,14 +427,11 @@ Resolve = Callable[[sqlite3.Connection, str], str | None]
 
 @dataclass(frozen=True, slots=True)
 class Scope:
-    """Le périmètre de tout ce qui part sans clic, et de la synthèse partagée à la main : construit des seuls réglages
-    Discord et de ton profil (ta puissance, ton point de départ), jamais des filtres de l'écran Stratégie.
+    """Use Discord settings and the player profile for automatic messages and digests.
 
-    `prefs` : ta puissance, la faction des messages, les puissances visées, la fenêtre de mesure, le centre ; sans
-    cible système (ni les perso ni celles de l'escadron ne changent la portée ni l'ordre de ce qui part) et sans rayon :
-    le rayon (`radius`) s'applique ensuite carte par carte (`within`), et la faction est suivie partout où elle est.
-    `squad` : les cibles d'escadron, pour leur ★ et leur section (D157). Le reste dit d'où vient chaque valeur, pour la
-    phrase de l'écran Réglages et des aperçus."""
+    Public preferences exclude personal targets. The restricted Powerplay watch adds
+    squadron targets regardless of radius. The BGS bot uses its own territory setting.
+    The rest supplies the Settings explanation and previews."""
 
     prefs: strategy.Prefs
     radius: float | None = None
@@ -410,6 +441,8 @@ class Scope:
     known: bool = False  # les coordonnées du centre sont connues
     faction_typed: str = ""  # la faction saisie dans la carte BGS ; vide : celle de ton escadron
     faction_name: str = ""  # le nom d'où part la faction : la saisie, sinon celle de ton escadron (vide : aucune)
+    pp_controlled_only: bool = True
+    bgs_controlled_only: bool = True
 
     def info(self) -> dict[str, Any]:
         """Ce que la phrase en clair dit du périmètre (`present.discord_scope_text`), sérialisable."""
@@ -424,6 +457,8 @@ class Scope:
             "faction_typed": self.faction_typed,
             "faction_name": self.faction_name,
             "faction": self.prefs.faction,
+            "pp_controlled_only": self.pp_controlled_only,
+            "bgs_controlled_only": self.bgs_controlled_only,
         }
 
 
@@ -479,6 +514,8 @@ def discord_scope(
         known=position is not None,
         faction_typed=bgs.faction.strip(),
         faction_name=named,
+        pp_controlled_only=pp.controlled_only,
+        bgs_controlled_only=bgs.controlled_only,
     )
 
 
@@ -670,33 +707,44 @@ def snapshot(
     assert isinstance(pp, PowerplayAuto) and isinstance(bgs, BgsAuto)
     base = scope.prefs
     radius = scope.radius
+    watch = strategy.PowerplayWatch(scope.squad, radius) if pp.controlled_only else None
     squad = sorted(scope.squad) if pp.squad_section and (targets or "powerplay" in reports) else []
-    view, tick = strategy.report_tables(
-        conn,
-        rules,
-        base,
-        now,
-        radius=radius,
-        include_tick="powerplay" in reports,
-        report_targets=squad,
-        history=history,
-    )
-    view["squad_systems"] = sorted(scope.squad)  # la ★, même dans une alerte
-    view["focus_powers"] = sorted(pp.powers)
-    snap = Snapshot(view=view, pp_view=within(view, radius))
-    snap.defense = defense_alerts(snap.pp_view, pp)
-    if base.faction and ("bgs" in alerts or "bgs" in reports):
-        snap.approaches = strategy.approaches(
-            conn, rules, base.faction, now, gap=bgs.gap, trend_days=bgs.trend_days, where=bgs.where
+    # Resolve control for cards, conflicts, trends and report rows at the same instant.
+    with repo.fleet_read_snapshot(conn):
+        view, tick = strategy.report_tables(
+            conn,
+            rules,
+            base,
+            now,
+            radius=radius if watch is None else None,
+            include_tick="powerplay" in reports,
+            report_targets=squad,
+            controlled_only=bgs.controlled_only,
+            pp_watch=watch,
+            history=history,
         )
-        snap.approach = approach_alerts(snap.approaches)
-        if bgs.conflicts:
-            snap.conflicts = conflict_alerts(view)
-    if tick is not None:
-        snap.tick_rows = _public_tick_rows(tick)
-    if "bgs" in reports:
-        snap.faction_rows = strategy.faction_rows(conn, rules, base, now)
-    return snap
+        view["squad_systems"] = sorted(scope.squad)  # la ★, même dans une alerte
+        view["focus_powers"] = sorted(pp.powers)
+        snap = Snapshot(view=view, pp_view=within(view, radius if watch is None else None))
+        snap.defense = defense_alerts(snap.pp_view, pp)
+        if base.faction and ("bgs" in alerts or "bgs" in reports):
+            snap.approaches = strategy.approaches(
+                conn,
+                rules,
+                base.faction,
+                now,
+                gap=bgs.gap,
+                trend_days=bgs.trend_days,
+                where="controlled" if bgs.controlled_only else bgs.where,
+            )
+            snap.approach = approach_alerts(snap.approaches)
+            if bgs.conflicts:
+                snap.conflicts = conflict_alerts(view)
+        if tick is not None:
+            snap.tick_rows = _public_tick_rows(tick)
+        if "bgs" in reports:
+            snap.faction_rows = strategy.faction_rows(conn, rules, base, now, controlled_only=bgs.controlled_only)
+        return snap
 
 
 def webhook_language(conn: sqlite3.Connection, kind: str) -> str:
@@ -924,6 +972,8 @@ def _report_creation_digest(attempt: Any) -> str | None:
         return None
     try:
         identity = {key: attempt.get(key) for key in ("id", "at", "cycle", "webhook_id", "language", "payload")}
+        if "controlled_only" in attempt:
+            identity["controlled_only"] = attempt["controlled_only"]
         data = json.dumps(identity, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode(
             "utf-8"
         )
@@ -962,6 +1012,7 @@ class ReportState:
     final_message_id: str | None = None
     final_cycle: int | None = None
     creation_attempt: dict[str, Any] | None = None
+    controlled_only: bool = False  # Older stored reports may include unmonitored systems.
 
     def public(self) -> dict[str, Any]:
         """Ce que la fenêtre en montre (ni le message entier ni le webhook)."""
@@ -1014,14 +1065,13 @@ def report_due(
     webhook: str,
     language: str = i18n.SOURCE_LANGUAGE,
 ) -> str | None:
-    """Ce que le rapport attend à ce passage : « publication », « nouvelle semaine », « mise à jour », ou rien. Une
-    langue du salon autre que celle de la dernière version (C3) demande une mise à jour : le même message, réécrit."""
+    """Refresh the existing message on the next pass if its language or territory mode changed."""
     if not state.message_id or state.webhook != webhook:
         return "publication"
     cycle = cycle_id(now)
     if state.cycle != cycle:
         return "nouvelle semaine"
-    if state.language != language:
+    if state.language != language or state.controlled_only != config.controlled_only:
         return "mise à jour"
     try:
         updated = parse_timestamp(str(state.updated_at))
@@ -1162,6 +1212,7 @@ def resolve_uncertain_report_creation(conn: sqlite3.Connection, kind: str, attem
             state.pinned = None
             state.language = attempt["language"]
             state.last = attempt["payload"]
+            state.controlled_only = attempt.get("controlled_only") is True
         state.creation_attempt = {**attempt, "decision": "seen" if seen else "absent"}
         state.error = None
         save_report(conn, kind, state)
@@ -1507,9 +1558,32 @@ def _report(
             or state.updated_at != creation["at"]
             or state.language != creation["language"]
             or state.webhook != creation["webhook_id"]
+            or state.controlled_only != creation.get("controlled_only", False)
         ):
             raise share.ShareError(N_("Le rapport hebdomadaire conservé est illisible ; vérifie les Réglages."))
-    if action == "nouvelle semaine" and config.recap and state.last:
+    # Never repost a wider report after the player narrows the scope or carry its retry over to a new snapshot.
+    wider_report = config.controlled_only and state.controlled_only is not True
+    if wider_report and state.final_attempt is not None:
+        retry = state.public()["final_attempt"]
+        if retry.get("decision") != "absent" or retry.get("webhook_id") != webhook:
+            raise share.ShareError(
+                N_("Un rapport final attend ta vérification ou sa destination d'origine dans Réglages.")
+            )
+        expected = asdict(state)
+
+        def retire_legacy_retry() -> None:
+            current = load_report(conn, kind)
+            if asdict(current) != expected:
+                raise _ReportChanged()
+            current.final_attempt = None
+            save_report(conn, kind, current)
+
+        try:
+            _transaction(conn, retire_legacy_retry)
+        except _ReportChanged:
+            raise share.ShareError(N_("Le rapport a changé avant son envoi ; nouvelle tentative plus tard.")) from None
+        state.final_attempt = None
+    if action == "nouvelle semaine" and config.recap and state.last and not wider_report:
         week = share.channel_lang(kind, state.language)
         final_payload = share.recap(state.last, state.cycle, state.updated_at, lang=week)
         attempt = {"id": uuid.uuid4().hex, "at": moment, "cycle": state.cycle, "webhook_id": webhook}
@@ -1580,6 +1654,7 @@ def _report(
             "language": language,
             "payload": payload,
         }
+        attempt["controlled_only"] = config.controlled_only
         attempt["payload_digest"] = _report_creation_digest(attempt)
         if attempt["payload_digest"] is None:
             raise share.ShareError(N_("Le rapport hebdomadaire ne peut pas être conservé avant son envoi."))
@@ -1630,6 +1705,7 @@ def _report(
             current.pinned = None
             current.error = None
             current.last = payload
+            current.controlled_only = config.controlled_only
             current.language = language
             current.creation_attempt = None
             save_report(conn, kind, current)
@@ -1641,6 +1717,7 @@ def _report(
     state.pinned = bool(message.get("pinned")) if "pinned" in message else state.pinned
     state.error = None
     state.last = payload
+    state.controlled_only = config.controlled_only
     state.language = language
     _transaction(conn, lambda: save_report(conn, kind, state))
     return done

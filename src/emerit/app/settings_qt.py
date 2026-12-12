@@ -88,7 +88,16 @@ from emerit.storage import update_checks, usage
 
 FACTION_FIELD_MIN = 160
 WEBHOOK_REQUESTS = count(1)
-AUTO_SCOPE_CONTROLS = ("radius_ly", "center", "center_system", "window_hours", "powers", "squad_section", "faction")
+AUTO_SCOPE_CONTROLS = (
+    "radius_ly",
+    "center",
+    "center_system",
+    "window_hours",
+    "powers",
+    "squad_section",
+    "faction",
+    "controlled_only",
+)
 
 
 def _manual_send_feedback(result: Any) -> tuple[str, int]:
@@ -1669,6 +1678,13 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
                 first = _flow(check, first_options)
                 second = _flow(pair(QLabel(tr("pas de rappel avant")), controls["quiet_hours"]), controls["where"])
                 form.addRow(tr("Faction"), _line(faction, self.auto_faction_note, stretch=False))
+            limited = QCheckBox(
+                tr("Limiter aux systèmes contrôlés par la faction et aux cibles d’escadron")
+                if kind == "powerplay"
+                else tr("Limiter aux systèmes contrôlés par la faction")
+            )
+            controls["controlled_only"] = limited
+            form.addRow("", limited)
             form.addRow("", scope_text)
             check.setToolTip(tr(present.AUTO_HELP[f"{kind}_alerts"]))
             self.auto_alert_options[kind] = first_options, second
@@ -2546,7 +2562,7 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         first_options.setVisible(alerting)
         second_options.setVisible(alerting or conflicts)
         if kind == "bgs":
-            controls["where"].setVisible(alerting)
+            controls["where"].setVisible(alerting and not controls["controlled_only"].isChecked())
             self.auto_conflict_coverage.setVisible(bool(conflicts))
             self.auto_conflict_memory.setVisible(bool(conflicts))
         else:

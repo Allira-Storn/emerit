@@ -14,9 +14,9 @@ from emerit.app.engine import AppEngine
 from emerit.msg import say
 from emerit.powerplay import iso_utc
 from emerit.storage import db, repo
-from tests.test_alerts import HOOK_BGS, Discord, _scope
+from tests.test_alerts import HOOK_BGS, TICK, Discord, _scope
 from tests.test_net import _client
-from tests.test_strategy import NOW, RULES, VALE, WARZONE, _history, _prefs, _universe
+from tests.test_strategy import HOME, NOW, RULES, VALE, WARZONE, _history, _prefs, _universe
 
 
 def paired(won=0, lost=2, status="active", *, reverse=False, observed=None):
@@ -44,7 +44,7 @@ def put(conn, won=0, lost=2, status="active", *, at=NOW, reverse=False, observed
             conn,
             WARZONE,
             [{"name": VALE, "influence": 0.44, "active": ["War"]}],
-            "Pirates",
+            conn.execute("SELECT controlling_faction FROM systems WHERE system_address = ?", (WARZONE,)).fetchone()[0],
             [paired(won, lost, status, reverse=reverse)],
             observed
             if observed is not None
@@ -64,6 +64,9 @@ def put(conn, won=0, lost=2, status="active", *, at=NOW, reverse=False, observed
 def world(settings):
     conn = _universe(settings)
     _history(conn)
+    # The monitored faction holds Front even though Pirates lead on influence.
+    with db.write_transaction(conn):
+        conn.execute("UPDATE systems SET controlling_faction = ? WHERE system_address = ?", (VALE, WARZONE))
     put(conn)
     try:
         yield conn
@@ -82,6 +85,112 @@ def rows(conn, kind="conflict"):
 def run(conn, client, chosen=None, now=NOW):
     chosen = chosen or config()
     return alerts.run(conn, client, RULES, _scope(conn, chosen), chosen, {"bgs": HOOK_BGS}, now)
+
+
+@pytest.mark.parametrize("controller", ["Pirates", None])
+@pytest.mark.parametrize("old_choice", ["lead", "all"])
+def test_bot_requires_system_control_even_with_a_station_an_influence_lead_and_a_conflict(
+    world, controller, old_choice
+):
+    world.execute("BEGIN IMMEDIATE")
+    world.execute(
+        "UPDATE systems SET controlling_faction = ? WHERE system_address IN (?, ?)", (controller, HOME, WARZONE)
+    )
+    world.execute(
+        "INSERT INTO stations(market_id, system_address, station_name, controlling_faction, "
+        "first_seen_at, last_seen_at, last_source) VALUES (45678, ?, 'Example Port', ?, ?, ?, 'synthetic')",
+        (HOME, VALE, iso_utc(NOW), iso_utc(NOW)),
+    )
+    world.execute("COMMIT")
+    chosen = config(alerts=True, controlled_only=True, where=old_choice)
+    scope = _scope(world, chosen)
+    snap = alerts.snapshot(world, RULES, scope, chosen, NOW, reports=frozenset({"bgs"}))
+    assert not snap.approaches and not snap.approach and not snap.conflicts
+    assert not snap.faction_rows and not snap.view["bgs_conflicts"]
+    assert snap.view["faction_summary"]["present"] == 0
+    assert snap.view["faction_summary"]["mean_influence"] is None
+    preview = alerts.preview(world, RULES, scope, chosen, "bgs", NOW)
+    assert preview["alerts"] is None
+    for payload in (preview["report"], alerts.digest_payload(world, RULES, scope, chosen, "bgs", NOW)):
+        text = json.dumps(payload, ensure_ascii=False)
+        assert all(name not in text for name in ("Maison", "Front", "Fragile", "Minuscule"))
+    assert strategy.build(world, RULES, _prefs(world), NOW)["faction_summary"]["present"] == 4
+    assert len(strategy.faction_rows(world, RULES, _prefs(world), NOW)) == 4
+
+
+def test_bot_counts_controlled_systems_including_a_controller_behind_its_rival(world):
+    world.execute("UPDATE systems SET controlling_faction = 'ma faction corp' WHERE system_address = ?", (WARZONE,))
+    chosen = config(alerts=True)
+    scope = _scope(world, chosen)
+    snap = alerts.snapshot(world, RULES, scope, chosen, NOW, reports=frozenset({"bgs"}))
+    assert {row["name"] for row in snap.faction_rows} == {"Maison", "Front"}
+    assert [alert.data["name"] for alert in snap.conflicts] == ["Front"]
+    assert [alert.data["name"] for alert in snap.approach] == ["Maison"]
+    assert snap.view["faction_summary"]["mean_influence"] == pytest.approx(0.42)
+    assert snap.view["faction_summary"]["conflicts"] == 1
+    for payload in (
+        alerts.report_message("bgs", snap, chosen["bgs"], NOW, lang=i18n.lang("fr")),
+        alerts.digest_payload(world, RULES, scope, chosen, "bgs", NOW),
+    ):
+        text = json.dumps(payload, ensure_ascii=False)
+        assert "Maison" in text and "Front" in text and "Fragile" not in text and "Minuscule" not in text
+
+
+def test_changing_territory_updates_the_same_message_on_the_next_pass(world, settings):
+    discord = Discord()
+    client, _ = _client(settings, discord)
+    wide = {"powerplay": alerts.PowerplayAuto(), "bgs": alerts.BgsAuto(report=True, controlled_only=False)}
+    narrow = {**wide, "bgs": replace(wide["bgs"], controlled_only=True)}
+    for index, chosen in enumerate((wide, narrow, narrow, wide)):
+        assert not run(world, client, chosen, NOW + timedelta(minutes=15 * index)).errors
+        state = alerts.load_report(world, "bgs")
+        assert ("Fragile" in json.dumps(state.last)) is (chosen is wide)
+        assert state.controlled_only == chosen["bgs"].controlled_only
+    assert [method for method, *_ in discord.requests] == ["POST", "PATCH", "PATCH"]
+
+
+@pytest.mark.parametrize("old_retry", [False, True])
+def test_upgrade_never_reposts_a_broader_bgs_report_or_retries_it_with_the_new_week(world, settings, old_retry):
+    discord = Discord()
+    client, _ = _client(settings, discord)
+    chosen = {"powerplay": alerts.PowerplayAuto(), "bgs": alerts.BgsAuto(report=True)}
+    assert not run(world, client, chosen).errors
+    state = alerts.load_report(world, "bgs")
+    state.controlled_only = False
+    state.last["embeds"][0]["title"] = "Outdated territory"
+    if old_retry:
+        state.final_attempt = {
+            "id": "a" * 32,
+            "at": iso_utc(TICK),
+            "cycle": state.cycle,
+            "webhook_id": state.webhook,
+            "decision": "absent",
+        }
+    with db.write_transaction(world):
+        alerts.save_report(world, "bgs", state)
+    discord.requests.clear()
+    for now in (TICK, TICK + timedelta(minutes=15)):
+        assert not run(world, client, chosen, now).errors
+    assert [method for method, *_ in discord.requests] == ["PATCH"]
+    assert "Outdated territory" not in json.dumps(discord.requests)
+    updated = alerts.load_report(world, "bgs")
+    assert updated.controlled_only and updated.final_attempt is None
+
+
+def test_bgs_report_confirmed_by_player_retains_its_controlled_scope_at_the_tick(world, settings):
+    def no_reply(request, timeout):
+        raise TimeoutError("Synthetic lost response")
+
+    chosen = {"powerplay": alerts.PowerplayAuto(), "bgs": alerts.BgsAuto(report=True)}
+    failed, _ = _client(settings, no_reply)
+    assert run(world, failed, chosen).errors
+    attempt = alerts.load_report(world, "bgs").creation_attempt
+    assert alerts.resolve_uncertain_report_creation(world, "bgs", attempt["id"], seen=True)
+    discord = Discord()
+    client, _ = _client(settings, discord)
+    assert not run(world, client, chosen, TICK).errors
+    assert [method for method, *_ in discord.requests] == ["POST", "POST"]
+    assert alerts.load_report(world, "bgs").final_cycle == attempt["cycle"]
 
 
 @pytest.mark.parametrize(

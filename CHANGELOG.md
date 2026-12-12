@@ -5,6 +5,10 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- You can now limit each Discord bot to systems controlled by your faction. The Powerplay bot also monitors
+  squadron targets even outside the selected radius. New bots start with these limits. Existing bots keep
+  their previous coverage until you change it in Settings → Discord.
+
 ## [1.3.0] - 2026-12-12
 
 - Destinations now finds Powerplay targets even in systems with no known mining sites. When mining and cargo runs are off, ship updates no longer interrupt the ranking. Emerit can keep collecting new journal entries while it reads previous sessions.

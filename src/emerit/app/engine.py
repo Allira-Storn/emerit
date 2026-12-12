@@ -10020,7 +10020,9 @@ class AppEngine:
                 "faction_typed": "",
                 "faction_name": "",
                 "faction": None,
-                "where": "lead",
+                "pp_controlled_only": alerts.PowerplayAuto().controlled_only,
+                "bgs_controlled_only": alerts.BgsAuto().controlled_only,
+                "where": alerts.BgsAuto().where,
                 "trend_days": alerts.BgsAuto().trend_days,
                 "squadron_faction": "",
             }
@@ -10580,6 +10582,7 @@ class AppEngine:
             def clear(conn: sqlite3.Connection) -> None:
                 if expected_revision is not None and _webhook_revision(repo.get_meta(conn, key)) != expected_revision:
                     raise ValueError("Webhook changed before unlink")
+                alerts.remember_bot_scope(conn, kind)
                 repo.delete_meta(conn, key)
                 repo.delete_meta(conn, language_key)
 
@@ -10600,6 +10603,7 @@ class AppEngine:
         def write(conn: sqlite3.Connection) -> None:
             if expected_revision is not None and _webhook_revision(repo.get_meta(conn, key)) != expected_revision:
                 raise ValueError("Webhook changed before replacement")
+            alerts.remember_bot_scope(conn, kind)
             repo.set_meta(conn, key, stored)
 
         def after() -> None:
@@ -11476,6 +11480,8 @@ class AppEngine:
             windows=self.rules.strategy.windows_hours,
         )
         previous = self.auto_share_settings()[kind]
+        if "controlled_only" not in values:
+            chosen = replace(chosen, controlled_only=previous.controlled_only)
         if isinstance(chosen, alerts.PowerplayAuto) and chosen.center == alerts.CENTER_SYSTEM:
             assert isinstance(previous, alerts.PowerplayAuto)
             # contrôlé quand il change (la casse mise à part) : un centre gardé qui aurait perdu ses coordonnées
