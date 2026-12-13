@@ -5,6 +5,8 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-13
+
 - When new journal entries arrive just as a destination ranking starts, Emerit keeps the previous results
   and schedules a retry in 30 seconds. Collection no longer counts this as a failed calculation.
 
