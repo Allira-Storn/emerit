@@ -56,6 +56,10 @@ class RankingAdmissionError(RuntimeError):
     """A ranking proof is absent, incompatible, changed or outside its limits."""
 
 
+class RankingSourceChanged(RankingAdmissionError):
+    """The snapshot contains a readable derivation marker for an earlier set of inputs."""
+
+
 @dataclass(frozen=True)
 class RankingLimits:
     max_rows: int
@@ -80,6 +84,7 @@ class RankingReadContext:
     source_digest: str | None
     limits: RankingLimits
     head_proof: StoredProof | AdmissionRefusal
+    source_stale: bool
 
 
 @dataclass(frozen=True, eq=False)
@@ -391,9 +396,20 @@ def read_context(
     marker = row[0] if row is not None else None
     expected = trials.fingerprint(reader.connection, captured_settings, captured_rules)
     source = None
-    if trials.DERIVE_VERSION == DERIVE_VERSION and marker == expected:
+    compatible = trials.DERIVE_VERSION == DERIVE_VERSION
+    if compatible and marker == expected:
         source = hashlib.sha256(b"emerit-ranking-trial-marker-v1\x00" + expected.encode("utf-8")).hexdigest()
-    current = RankingReadContext(origin, reader, reader.baseline, head, context_digest, source, limits, head_proof)
+    current = RankingReadContext(
+        origin,
+        reader,
+        reader.baseline,
+        head,
+        context_digest,
+        source,
+        limits,
+        head_proof,
+        source_stale=compatible and isinstance(marker, str) and marker != expected,
+    )
     _READS.add(current)
     return current
 
@@ -415,7 +431,8 @@ def begin_capture(
         raise RankingAdmissionError("Unsupported candidate projection version")
     current = read_context(origin, reader, settings, rules, context=context, limits=limits)
     if current.source_digest is None:
-        raise RankingAdmissionError("The ranking source is not derived in this reader snapshot")
+        error = RankingSourceChanged if current.source_stale else RankingAdmissionError
+        raise error("The ranking source is not derived in this reader snapshot")
     capture = Capture(current, _timestamp(snapshot_at), projection_version)
     _CAPTURES.add(capture)
     return capture

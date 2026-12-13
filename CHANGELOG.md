@@ -5,6 +5,9 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- When new journal entries arrive just as a destination ranking starts, Emerit keeps the previous results
+  and schedules a retry in 30 seconds. Collection no longer counts this as a failed calculation.
+
 ## [1.4.0] - 2026-12-12
 
 - You can now limit each Discord bot to systems controlled by your faction. The Powerplay bot also monitors

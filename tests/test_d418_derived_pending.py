@@ -19,7 +19,7 @@ from emerit.app.jobs import Job
 NOW = datetime(2026, 9, 14, 20, 0, tzinfo=UTC)
 
 
-def _engine(settings, conn, monkeypatch, *, enabled=True, stopped=False):
+def _engine(settings, conn, monkeypatch, *, enabled=True, stopped=False, native=False):
     current = [NOW]
     engine = AppEngine(
         replace(settings, jobs_enabled=enabled, enrich_per_run=1),
@@ -30,10 +30,11 @@ def _engine(settings, conn, monkeypatch, *, enabled=True, stopped=False):
     engine.started_at = NOW
     if stopped:
         engine.stop_event.set()
-    monkeypatch.setattr(engine, "_connection", lambda: conn)
-    engine.scheduler.record = None
-    engine.scheduler.on_run = None
-    engine.scheduler.on_start = None
+    if not native:
+        monkeypatch.setattr(engine, "_connection", lambda: conn)
+        engine.scheduler.record = None
+        engine.scheduler.on_run = None
+        engine.scheduler.on_start = None
     engine.scheduler.add(Job("derive", "Derive", engine._job_derive))
     return engine, current
 
@@ -56,6 +57,63 @@ def test_scheduled_snapshot_collision_defers_without_a_failed_job(settings, conn
     current[0] += timedelta(seconds=30)
     assert engine.scheduler.run_job(engine.scheduler.get("derive")) == "ok"
     assert not engine._derivation_pending
+
+
+@pytest.mark.parametrize("previous", [False, True])
+def test_journal_commit_before_ranking_snapshot_preserves_history_and_retries(
+    settings, conn, monkeypatch, request, previous
+):
+    from emerit.storage import repo
+    from tests.test_d418_derived_consistency import _seed
+
+    engine, current = _engine(settings, conn, monkeypatch, native=True)
+    request.addfinalizer(engine.stop)
+    engine._job_role_context()
+    scheduler = engine.scheduler
+    job = scheduler.add(Job("candidates", "Candidates", engine._job_candidates, interval=timedelta(minutes=30)))
+    if previous:
+        assert scheduler.run_job(job) == "ok"
+    last = job.last_status, job.last_summary, job.last_ok_at, job.runs
+    published = repo.latest_candidate_run(conn)
+    ensure = engine._ensure_derived
+
+    def journal_update(writer):
+        result = ensure(writer)
+        _seed(conn)  # Independent commit before the ranking opens its own snapshot.
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(engine, "_ensure_derived", journal_update)
+        assert scheduler.run_job(job) == "deferred"
+
+    assert not job.running and job.failures == 0
+    assert (job.last_status, job.last_summary, job.last_ok_at, job.runs) == last
+    assert repo.latest_candidate_run(conn) == published
+    assert engine._derivation_pending
+    assert job.due_at == scheduler.get("derive").due_at == NOW + timedelta(seconds=30)
+    assert scheduler.tick() == 0
+    current[0] += timedelta(seconds=30)
+    assert scheduler.tick() == 2
+    assert not engine._derivation_pending
+    assert job.last_status == "ok" and job.requested is None
+    assert repo.latest_candidate_run(conn) != published
+    assert repo.get_meta(conn, trials.META_KEY) == trials.fingerprint(conn, engine.settings, engine.rules)
+    history = conn.execute("SELECT status FROM job_runs WHERE job='candidates'").fetchall()
+    assert [row[0] for row in history] == ["ok"] * (1 + previous)
+    assert scheduler.tick() == 0
+
+
+def test_incompatible_derivation_version_remains_a_ranking_error(settings, conn, monkeypatch, request):
+    from emerit import ranking_admission
+
+    engine, _ = _engine(settings, conn, monkeypatch, native=True)
+    request.addfinalizer(engine.stop)
+    engine._job_role_context()
+    job = engine.scheduler.add(Job("candidates", "Candidates", engine._job_candidates))
+    monkeypatch.setattr(ranking_admission, "DERIVE_VERSION", trials.DERIVE_VERSION + 1)
+    assert engine.scheduler.run_job(job) == "erreur"
+    assert job.failures == 1 and not engine._derivation_pending
+    assert engine.scheduler.get("derive").requested is None
 
 
 @pytest.mark.parametrize("entry", ["derive", "candidates", "enrich"])

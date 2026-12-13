@@ -5724,6 +5724,20 @@ class AppEngine:
         except sqlite3.Error:
             log.warning("loi des ventes indisponible pour le suivi temps réel", exc_info=True)
 
+    def _defer_derivation_conflict(self) -> None:
+        """Schedule one confirmation and defer only a local job owned by this scheduler."""
+        with self._derivation_state_lock:
+            self._derivation_pending = True
+            self._derivation_revision += 1
+        if self.settings.jobs_enabled and not self.stop_event.is_set():
+            self._request_safely("derive", "journaux", delay=DERIVE_CONFLICT_RETRY)
+            # The scheduler can defer a local calculation without replacing
+            # its last successful run or counting normal journal traffic as a failure.
+            for name, worker in (("derive", self._job_derive), ("candidates", self._job_candidates)):
+                if self.scheduler.dispatch_input_for(name, worker) is not None:
+                    ranking_diagnostics.info("journal_snapshot_superseded job=%s", name)
+                    raise JobDeferred(DERIVE_CONFLICT_RETRY, fallback_trigger="journaux") from None
+
     def _ensure_derived(self, conn: sqlite3.Connection) -> bool:
         """Refait les tables dérivées si leurs entrées ont changé (`trials.ensure_derived`), et avec elles la loi des
         ventes du suivi temps réel ; vrai si elles ont été refaites. À appeler sous `_job_lock`."""
@@ -5731,17 +5745,7 @@ class AppEngine:
         try:
             rebuilt = trials.ensure_derived(conn, self.settings, self.rules)
         except trials.DerivationSnapshotChanged:
-            with self._derivation_state_lock:
-                self._derivation_pending = True
-                self._derivation_revision += 1
-            if self.settings.jobs_enabled and not self.stop_event.is_set():
-                self._request_safely("derive", "journaux", delay=DERIVE_CONFLICT_RETRY)
-                # The scheduler can defer a local calculation without replacing
-                # its last successful run or counting normal journal traffic as a failure.
-                for name, worker in (("derive", self._job_derive), ("candidates", self._job_candidates)):
-                    if self.scheduler.dispatch_input_for(name, worker) is not None:
-                        ranking_diagnostics.info("journal_snapshot_superseded job=%s", name)
-                        raise JobDeferred(DERIVE_CONFLICT_RETRY, fallback_trigger="journaux") from None
+            self._defer_derivation_conflict()
             raise
         except Exception:
             with self._derivation_state_lock:
@@ -6513,6 +6517,10 @@ class AppEngine:
                 len(encoded),
                 time.monotonic() - started,
             )
+        except ranking_admission.RankingSourceChanged:
+            # A journal commit can land after _ensure_derived but before the reader opens.
+            self._defer_derivation_conflict()
+            raise
         finally:
             stack.close()
         role_fingerprint = candidate_engine.ranking_role_fingerprint(used_roles)
