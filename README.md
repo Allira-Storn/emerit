@@ -191,9 +191,13 @@ packages are not byte-for-byte identical.
 **Updates.** Emerit reads `latest.json` from its latest GitHub release once a day, starting at least five minutes after launch.
 If a check fails, the next automatic check waits at least six hours. Restarting Emerit or running the ordinary
 command-line check respects the same interval. The request carries Emerit's version in its User-Agent. A newer version shows up in
-Settings › Application and in the notification area; one click downloads the matching installer from the project’s GitHub release, checks its SHA-256 against the
-manifest, closes Emerit, upgrades in place and relaunches it. Nothing is installed without that click. The portable
-folder only gets the notice. In Settings › Application, **Check for updates** reads the manifest immediately,
+Settings › Application and in the notification area. **Install updates automatically** is on by default for
+installed Windows copies. When automatic checks and background jobs are enabled, Emerit downloads the matching
+GitHub installer in the background. Your session continues. On the next normal launch Emerit checks the file
+again against the saved SHA-256, installs it once and restarts. A failed installation leaves the manual option
+available. Clear the checkbox and save your changes to prevent installation even if the download is ready.
+Portable copies only show a notice. Custom manifest addresses and launches with command-line options require
+manual installation. Offline mode prevents automatic installation. **Check for updates** reads the manifest immediately,
 even after a recent check or when automatic checks are disabled. If a check is already in progress, the button
 shows its result. Settings records the last successful check and the last failed attempt across restarts.
 `EMERIT_UPDATE_CHECK=false` disables automatic checks.
@@ -236,7 +240,7 @@ Emerit keeps collecting while it is open, including when its window is minimised
 - `LoadGame` is stripped of the commander name, ID and finances before storage. The personal report reads the name
   from the journals at send time and never stores it.
 - EDDN is received, never sent. Outbound requests go over HTTPS to Ardent Insight, Spansh, EDGalaxyData (EDDN
-  archives), GitHub (the EliteMining and EDPM community site lists, the daily update check and, on your click, the release installer),
+  archives), GitHub (the EliteMining and EDPM community site lists, the daily update check and the release installer),
   and the project page (the seed database), carrying only public system and
   commodity names; every request is
   logged in the `source_requests` table. Personal reports are sent on your click after a preview.
@@ -296,6 +300,7 @@ The window identifies settings controlled at launch. See `.env.example` for the 
 | `EMERIT_MINING_METHODS` | mining methods evaluated: `laser`, `abrasion`, `subsurface`, `core`, `planetary` | `laser` |
 | `EMERIT_SEED_URL` | manifest of the seed database offered on an empty database; `none` disables the offer | published seed |
 | `EMERIT_UPDATE_CHECK` | read the latest GitHub release manifest once a day to check for updates | `true` |
+| `EMERIT_UPDATE_INSTALL` | prepare an official update and install it at the next normal Windows launch | `true` |
 | `EMERIT_UPDATE_URL` | address of that manifest | [GitHub release manifest](https://github.com/Allira-Storn/emerit/releases/latest/download/latest.json) |
 
 `emerit config` prints the effective configuration.

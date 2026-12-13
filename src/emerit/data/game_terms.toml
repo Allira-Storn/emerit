@@ -26,7 +26,7 @@
 # (puissances, systèmes, factions, stations, vaisseaux).
 
 schema_version = 1
-reference_date = "2026-12-12"
+reference_date = "2026-12-13"
 
 # --- états Powerplay ---------------------------------------------------------------------------------------------
 # Le jeu écrit PowerplayState en anglais dans tous les journaux, sans forme localisée. Le client français se lit sur
@@ -3225,6 +3225,127 @@ fr_status = "emerit"
 en = "Depleted"
 en_status = "client"
 aliases = ["DepletedResources"]
+
+# Volcanism reported by Scan and Spansh. Absence of the field remains unknown.
+[volcanism]
+source = "https://elite-journal.readthedocs.io/en/latest/Appendix.html#volcanism-classes · Spansh body volcanismType"
+read_on = "2026-12-13"
+
+[volcanism.none]
+fr = "Aucun"
+fr_status = "emerit"
+en = "No volcanism"
+en_status = "emerit"
+aliases = ["None","No Volcanism"]
+
+[volcanism.water_magma]
+fr = "Magma d’eau"
+fr_status = "emerit"
+en = "Water Magma"
+en_status = "emerit"
+
+[volcanism.sulphur_dioxide_magma]
+fr = "Magma de dioxyde de soufre"
+fr_status = "emerit"
+en = "Sulphur Dioxide Magma"
+en_status = "emerit"
+aliases = ["Sulfur Dioxide Magma"]
+
+[volcanism.ammonia_magma]
+fr = "Magma d’ammoniac"
+fr_status = "emerit"
+en = "Ammonia Magma"
+en_status = "emerit"
+
+[volcanism.methane_magma]
+fr = "Magma de méthane"
+fr_status = "emerit"
+en = "Methane Magma"
+en_status = "emerit"
+
+[volcanism.nitrogen_magma]
+fr = "Magma d’azote"
+fr_status = "emerit"
+en = "Nitrogen Magma"
+en_status = "emerit"
+
+[volcanism.silicate_magma]
+fr = "Magma de silicates"
+fr_status = "emerit"
+en = "Silicate Magma"
+en_status = "emerit"
+
+[volcanism.rocky_magma]
+fr = "Magma rocheux"
+fr_status = "emerit"
+en = "Rocky Magma"
+en_status = "emerit"
+
+[volcanism.metallic_magma]
+fr = "Magma métallique"
+fr_status = "emerit"
+en = "Metallic Magma"
+en_status = "emerit"
+
+[volcanism.water_geysers]
+fr = "Geysers d’eau"
+fr_status = "emerit"
+en = "Water Geysers"
+en_status = "emerit"
+
+[volcanism.carbon_dioxide_geysers]
+fr = "Geysers de dioxyde de carbone"
+fr_status = "emerit"
+en = "Carbon Dioxide Geysers"
+en_status = "emerit"
+
+[volcanism.ammonia_geysers]
+fr = "Geysers d’ammoniac"
+fr_status = "emerit"
+en = "Ammonia Geysers"
+en_status = "emerit"
+
+[volcanism.methane_geysers]
+fr = "Geysers de méthane"
+fr_status = "emerit"
+en = "Methane Geysers"
+en_status = "emerit"
+
+[volcanism.nitrogen_geysers]
+fr = "Geysers d’azote"
+fr_status = "emerit"
+en = "Nitrogen Geysers"
+en_status = "emerit"
+
+[volcanism.helium_geysers]
+fr = "Geysers d’hélium"
+fr_status = "emerit"
+en = "Helium Geysers"
+en_status = "emerit"
+
+[volcanism.silicate_vapour_geysers]
+fr = "Geysers de vapeur de silicates"
+fr_status = "emerit"
+en = "Silicate Vapour Geysers"
+en_status = "emerit"
+aliases = ["Silicate Vapor Geysers"]
+
+[volcanism_intensity]
+source = "https://elite-journal.readthedocs.io/en/latest/Appendix.html#volcanism-classes · Spansh body volcanismType"
+read_on = "2026-12-13"
+
+[volcanism_intensity.minor]
+fr = "Faible"
+fr_status = "emerit"
+en = "Minor"
+en_status = "emerit"
+
+[volcanism_intensity.major]
+fr = "Forte"
+fr_status = "emerit"
+en = "Major"
+en_status = "emerit"
+
 
 # --- classes de corps posables (minage planétaire) ----------------------------------------------------------------
 # Le journal écrit `Scan.PlanetClass` en anglais (« High metal content body »), sans forme localisée : le français

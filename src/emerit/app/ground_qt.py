@@ -362,6 +362,48 @@ CAPTURE_MATCH_ALLOWED = N_("rapprochement automatique autorisé pour cette captu
 UNCERTAIN_CAPTURE_MATCH = N_("Rapprochement incertain : vérifie le gisement et le minerai avant de confirmer.")
 
 
+def _reading_origin(reading: dict[str, Any]) -> str:
+    source = {"journal": tr("journal de bord"), "eddn": "EDDN", "spansh": "Spansh"}.get(
+        reading["source"], tr("source inconnue")
+    )
+    date = tr("date inconnue")
+    if reading.get("observed_at"):
+        try:
+            date = i18n.interface().date_time(parse_timestamp(reading["observed_at"]).astimezone(), year=True)
+        except (ValueError, OverflowError):
+            pass
+    return tr("{0}, {1}").format(source, date)
+
+
+def _geology_words(info: dict[str, Any], seen: set[str]) -> tuple[str, str]:
+    reading = info.get("volcanism")
+    if not reading:
+        return tr("Volcanisme inconnu"), ""
+    kind = terms.term("volcanism", reading["kind"])
+    if reading.get("intensity"):
+        kind = tr("{0} (intensité : {1})").format(kind, terms.term("volcanism_intensity", reading["intensity"]))
+    label = tr("Volcanisme : {0} · {1}").format(kind, _reading_origin(reading))
+    survey = info.get("survey")
+    if not survey or survey["commodity"] in seen:
+        return label, ""
+    mineral = deposit_name(survey["commodity"])
+    advice = tr("{0} à prospecter, présence à confirmer").format(mineral)
+    evidence = tr(
+        "Étude de Dunn Actual sur les sites où ce minerai était présent. "
+        "Avec ce volcanisme, la médiane était de {0} gisements par site ({1} sites sur {2} corps). "
+        "Sans volcanisme, elle était de {3} ({4} sites sur {5} corps). "
+        "Le nombre de foreuses et le score restent inchangés."
+    ).format(
+        survey["median_deposits"],
+        survey["locations"],
+        survey["bodies"],
+        survey["nonvolcanic_median"],
+        survey["nonvolcanic_locations"],
+        survey["nonvolcanic_bodies"],
+    )
+    return tr("{0} · {1}").format(advice, label), evidence
+
+
 def _hours_since(stamp: str | None) -> float | None:
     if not stamp:
         return None
@@ -3328,10 +3370,16 @@ class GroundPanel(QWidget):
             total = int(body.get("locations") or 0)
             ui = i18n.interface()
             counts = [ui.ntr(*SUMMARY_NOTED_WORDS, noted).format(ui.num(noted))]
-            if total:
+            known = bool(total or body.get("signals"))
+            if known:
                 counts.append(ui.ntr(*BODY_ANNOUNCED_WORDS, total).format(ui.num(total)))
-            label = " · ".join([str(body["name"]), *counts]) if noted or total else str(body["name"])
-            tip = tr(BODY_TAB_TIP if total else BODY_TAB_UNKNOWN_TIP).format(body["name"], ui.num(noted), ui.num(total))
+            label = " · ".join([str(body["name"]), *counts]) if noted or known else str(body["name"])
+            tip = tr(BODY_TAB_TIP if known else BODY_TAB_UNKNOWN_TIP).format(body["name"], ui.num(noted), ui.num(total))
+            if body.get("signals"):
+                tip += "\n" + tr("Signaux relevés · {0}").format(_reading_origin(body["signals"]))
+            survey = body.get("survey")
+            if survey and survey["commodity"] not in (body.get("seen") or ()):
+                label += " · " + tr("Piste : {0}").format(deposit_name(survey["commodity"]))
             tabs.append((label, tip))
         same_tabs = self.bodies.count() == len(tabs) and all(
             (self.bodies.tabText(index), self.bodies.tabToolTip(index)) == tab for index, tab in enumerate(tabs)
@@ -3630,11 +3678,12 @@ class GroundPanel(QWidget):
             numbered = {spot.number for spot in spots}
             self.rows.extend(
                 {"key": f"proposed:{number}", "proposed": True, "spot": None, "number": number, "children": []}
-                for number in range(1, int(self._body_info().get("locations") or 0) + 1)
+                for number in range(1, min(self.number.maximum(), int(self._body_info().get("locations") or 0)) + 1)
                 if number not in numbered
             )
             self._rows_key = key
-        unknown = not self._body_info().get("locations")
+        info = self._body_info()
+        unknown = not info.get("locations") and not info.get("signals")
         self.number_hint.setText(tr(UNKNOWN_NUMBERS_WORDS) if unknown else "")
         self.number_hint.setVisible(unknown)
         body_radius = radius or next((s.radius for s in reversed(samples) if s.radius), None)
@@ -3773,7 +3822,7 @@ class GroundPanel(QWidget):
         ui = i18n.interface()
         parts = [html.escape(str(self.body))]
         total = int(info.get("locations") or 0)
-        if total:
+        if total or info.get("signals"):
             parts.append(
                 ui.ntr(*SUMMARY_LOCATIONS_WORDS, total).format(
                     f"{total:,}".replace(",", i18n.THIN_SPACE if ui.source else ",")
@@ -3791,6 +3840,7 @@ class GroundPanel(QWidget):
                 )
             )
         seen = set(info.get("seen") or ()) | ground.seen_commodities(self.rows)
+        geology, evidence = _geology_words(info, seen)
         prices = (self.data or {}).get("prices") or {}
         system = (self.data or {}).get("system_prices") or {}
         seen_names = [deposit_name(c) for c in by_value(seen, prices, system)]
@@ -3798,6 +3848,7 @@ class GroundPanel(QWidget):
             parts.append(f"<b>{html.escape(tr(SEEN_WORDS).format(', '.join(seen_names)))}</b>")
         else:
             parts.append(html.escape(tr(NONE_SEEN_WORDS)))
+        parts.append(html.escape(geology))
         klass = info.get("class")
         possible = [c for c in by_value(info.get("possible") or (), prices, system) if c not in seen]
         key = self.address, str(self.body)
@@ -3809,6 +3860,8 @@ class GroundPanel(QWidget):
         self.summary.setFocusPolicy(Qt.FocusPolicy.TabFocus if extra else Qt.FocusPolicy.NoFocus)
         self.summary.setAccessibleDescription("")
         tip = tr(SUMMARY_TIP)
+        if evidence:
+            tip = evidence + "\n" + tip
         if klass and possible:
             kind = terms.term("body_class", klass)
             names = [priced_name(c, prices, system) for c in possible]

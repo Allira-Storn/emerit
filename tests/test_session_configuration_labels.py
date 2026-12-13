@@ -23,6 +23,7 @@ EXPECTED_DISPLAY_VALUES = {
         "keep_carrier_markets": "non",
         "journal_backfill": "oui",
         "update_check": "oui",
+        "update_install": "oui",
         "jobs_enabled": "oui",
     },
     "en": {
@@ -32,6 +33,7 @@ EXPECTED_DISPLAY_VALUES = {
         "keep_carrier_markets": "no",
         "journal_backfill": "yes",
         "update_check": "yes",
+        "update_install": "yes",
         "jobs_enabled": "yes",
     },
 }
@@ -149,6 +151,11 @@ OTHER_LABELS = (
     ("mining_methods", "Méthodes de minage configurées\nmining_methods", "Configured mining methods\nmining_methods"),
     ("reference_system", "Point de départ du profil\nreference_system", "Profile origin\nreference_system"),
     ("seed_url", "Adresse du manifeste des données de départ\nseed_url", "Starter data manifest address\nseed_url"),
+    (
+        "update_install",
+        "Installation automatique au démarrage (version installée)\nupdate_install",
+        "Automatic installation at startup (installed copy)\nupdate_install",
+    ),
     ("update_check", "Vérification automatique de mise à jour\nupdate_check", "Automatic update check\nupdate_check"),
     ("update_url", "Adresse du manifeste des mises à jour\nupdate_url", "Update manifest address\nupdate_url"),
     (
@@ -325,7 +332,7 @@ def ui(settings, monkeypatch):
 def test_language_only_render_keeps_complete_pairs_widgets_selection_and_copy_owners(ui, monkeypatch, previous):
     host = ui.make()
     expected_rows = tuple(ui.views.settings_view(host.engine.settings).items())
-    assert len(expected_rows) == 40
+    assert len(expected_rows) == 41
     if previous:
         host.engine.settings = replace(host.engine.settings, required_pad="L")
         host.engine.failure = RuntimeError("Synthetic unavailable observation")

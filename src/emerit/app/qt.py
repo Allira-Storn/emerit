@@ -4133,8 +4133,10 @@ class MainWindow(
         dialog = UpdateDialog(self.engine, self)
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.path is None:
             return
+        if release != self.engine.available_update:
+            return
         try:
-            update.launch_installer(dialog.path)
+            update.launch_installer(dialog.path, sha256=release.sha256)
         except OSError as exc:
             log.error("Could not start the update helper: %s", exc)
             QMessageBox.critical(
@@ -4963,6 +4965,8 @@ class MainWindow(
             self.pending.add("guide")
         elif kind == "update_history":
             show_update_history(self.update_history_label, self.engine.update_history)
+        elif kind == "update_preparation":
+            self._show_update_preparation()
         elif kind == "update":
             self._show_update(data.get("version"), data.get("notes"))
             self._show_health()  # la bannière l'annonce aussi
@@ -5284,6 +5288,20 @@ class MainWindow(
 
     def refresh_periodic(self) -> None:
         self.refresh_frame()
+        take_changes = getattr(self.engine, "take_body_changes", None)
+        changed = take_changes() if take_changes is not None and not self._sheet_reads_suspended else set()
+        if changed is None or changed:
+            addresses = self.sheet_cache.addresses() | {
+                sheet.ground_panel.address for sheet in self.sheets if sheet.ground_panel.address is not None
+            }
+            for address in addresses if changed is None else addresses & changed:
+                panels = [sheet.ground_panel for sheet in self.sheets if sheet.ground_panel.address == address]
+                if not panels:
+                    self.sheet_cache.invalidate(address, sections=("ground:survey",))
+                for panel in panels:
+                    panel.invalidate_commands()
+                    panel.mark_stale(revoke_form=False)
+                    panel.defer_stale_read()
         for current in tab_workspace.pages(self.tabs):
             if current in self.sheets:
                 if self._sheet_reads_suspended:
@@ -8566,9 +8584,11 @@ def run_ui(
             )
         return 0
 
-    from emerit import startup_preferences
+    from emerit import automatic_update, startup_preferences
 
     settings = startup_preferences.for_launch(settings)
+    if smoke is None and automatic_update.launch_ready(settings):
+        return 0
     if prepare_session is not None:
         settings = prepare_session(settings)
     journal_selection = None

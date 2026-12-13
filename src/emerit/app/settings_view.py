@@ -22,7 +22,15 @@ ADVANCED_CONFIGURATION_NOTE = N_(
 )
 
 _SESSION_BOOLEAN_KEYS = frozenset(
-    {"offline_mode", "eddn_enabled", "keep_carrier_markets", "journal_backfill", "update_check", "jobs_enabled"}
+    {
+        "offline_mode",
+        "eddn_enabled",
+        "keep_carrier_markets",
+        "journal_backfill",
+        "update_check",
+        "update_install",
+        "jobs_enabled",
+    }
 )
 
 _SESSION_CONFIGURATION_GROUPS = (
@@ -57,6 +65,7 @@ _SESSION_CONFIGURATION_GROUPS = (
                 "stronghold_carrier_names",
                 "seed_url",
                 "update_check",
+                "update_install",
                 "update_url",
                 "http_min_interval_seconds",
             }
@@ -158,6 +167,7 @@ _SESSION_OTHER_LABELS = {
     "reference_system": (N_("Point de départ du profil"), None),
     "seed_url": (N_("Adresse du manifeste des données de départ"), None),
     "update_check": (N_("Vérification automatique de mise à jour"), None),
+    "update_install": (N_("Installation automatique au démarrage (version installée)"), None),
     "update_url": (N_("Adresse du manifeste des mises à jour"), None),
     "market_radius_ly": (N_("Rayon configuré de lecture des marchés"), N_("AL")),
     "min_demand": (N_("Seuil de demande configuré"), None),

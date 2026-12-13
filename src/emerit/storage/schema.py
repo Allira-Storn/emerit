@@ -25,7 +25,7 @@ from emerit.catalog import (
     is_stronghold_carrier_name,
 )
 
-SCHEMA_VERSION = 80
+SCHEMA_VERSION = 81
 FACTION_LOOKUP_VERSION = 64
 CANDIDATE_SORT_INDEX_VERSION = 54
 SHIP_SORT_INDEX_VERSION = 56
@@ -2365,6 +2365,24 @@ def migrate_v80(conn: sqlite3.Connection) -> None:
         conn.execute("PRAGMA user_version=80")
 
 
+def migrate_v81(conn: sqlite3.Connection) -> None:
+    """Keep signal and geology dates independent. Existing body dates may describe unrelated facts."""
+    from emerit.storage.db import write_transaction
+
+    with write_transaction(conn):
+        names = {row[1] for row in conn.execute("PRAGMA table_info(bodies)")}
+        for column in ("mining_locations_at", "mining_locations_source", "body_description_at"):
+            if column not in names:
+                conn.execute(f"ALTER TABLE bodies ADD COLUMN {column} TEXT")
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS body_volcanism ("
+            "system_address INTEGER NOT NULL, body_id INTEGER NOT NULL,"
+            "kind TEXT NOT NULL, intensity TEXT, observed_at TEXT, source TEXT NOT NULL,"
+            "PRIMARY KEY(system_address, body_id)) WITHOUT ROWID"
+        )
+        conn.execute("PRAGMA user_version=81")
+
+
 Migration = str | Callable[[sqlite3.Connection], None]
 
 MIGRATIONS: dict[int, Migration] = {
@@ -2448,6 +2466,7 @@ MIGRATIONS: dict[int, Migration] = {
     78: migrate_v78,
     79: migrate_v79,
     80: migrate_v80,
+    81: migrate_v81,
 }
 
 STATS_COLUMNS: tuple[str, ...] = (

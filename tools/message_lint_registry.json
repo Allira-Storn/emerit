@@ -360,6 +360,7 @@
     "src/emerit/archive_index.py": {},
     "src/emerit/archive_samples.py": {},
     "src/emerit/archive_zones.py": {},
+    "src/emerit/automatic_update.py": {},
     "src/emerit/bgs.py": {
       "aeiouyàâäéèêëîïôöùûüœæ": 1
     },

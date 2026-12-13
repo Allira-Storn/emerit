@@ -21,6 +21,7 @@ BOOLEAN_KEYS = (
     "keep_carrier_markets",
     "journal_backfill",
     "update_check",
+    "update_install",
     "jobs_enabled",
 )
 OTHER_KEYS = (
@@ -67,6 +68,7 @@ EXPECTED = {
         "keep_carrier_markets": "non",
         "journal_backfill": "oui",
         "update_check": "oui",
+        "update_install": "oui",
         "jobs_enabled": "oui",
     },
     "en": {
@@ -76,6 +78,7 @@ EXPECTED = {
         "keep_carrier_markets": "no",
         "journal_backfill": "yes",
         "update_check": "yes",
+        "update_install": "yes",
         "jobs_enabled": "yes",
     },
 }
@@ -86,6 +89,7 @@ FLIPPED = {
         "keep_carrier_markets": "oui",
         "journal_backfill": "non",
         "update_check": "non",
+        "update_install": "non",
         "jobs_enabled": "non",
     },
     "en": {
@@ -94,6 +98,7 @@ FLIPPED = {
         "keep_carrier_markets": "yes",
         "journal_backfill": "no",
         "update_check": "no",
+        "update_install": "no",
         "jobs_enabled": "no",
     },
 }
@@ -112,7 +117,7 @@ def forbidden(*_args, **_kwargs):
     "language,raw,expected",
     [("fr", "True", "oui"), ("fr", "False", "non"), ("en", "True", "yes"), ("en", "False", "no")],
 )
-def test_six_exact_keys_and_two_canonical_strings_use_the_captured_interface_language(
+def test_seven_exact_keys_and_two_canonical_strings_use_the_captured_interface_language(
     monkeypatch, key, language, raw, expected
 ):
     lang = i18n.lang(language)
@@ -268,7 +273,7 @@ def test_initial_fields_are_created_with_displayed_values_once_while_snapshot_an
     host = ui.make(language)
     snapshot = host._session_config_snapshot
     raw = ui.views.settings_view(host.engine.settings)
-    assert snapshot.rows == tuple(raw.items()) and len(raw) == 40
+    assert snapshot.rows == tuple(raw.items()) and len(raw) == 41
     assert set(raw) == set(BOOLEAN_KEYS) | set(OTHER_KEYS)
     expected = {**raw, **EXPECTED[language]}
     assert {key: field.toPlainText() for key, field in host.session_configuration_values.items()} == expected
@@ -352,7 +357,7 @@ def test_one_real_flag_change_updates_only_its_existing_widget(ui, language, key
 
 @pytest.mark.parametrize("language", ["fr", "en"])
 @pytest.mark.parametrize("key", BOOLEAN_KEYS)
-def test_individual_selection_copies_displayed_text_and_global_button_copies_all_forty_raw_pairs(ui, language, key):
+def test_individual_selection_copies_displayed_text_and_global_button_copies_all_raw_pairs(ui, language, key):
     host = ui.make(language)
     snapshot = host._session_config_snapshot
     field = host.session_configuration_values[key]
@@ -365,7 +370,7 @@ def test_individual_selection_copies_displayed_text_and_global_button_copies_all
     expected = words[0] + "\n" + words[1] + "\n\n" + "".join(f"{name} = {raw}\n" for name, raw in snapshot.rows)
     host.session_configuration_copy_button.click()
     assert ui.app.clipboard().text() == expected
-    assert HELP[language] not in expected and len(snapshot.rows) == 40
+    assert HELP[language] not in expected and len(snapshot.rows) == 41
     assert field.textCursor().selectedText() == EXPECTED[language][key]
     assert host._session_config_snapshot is snapshot
 

@@ -38,6 +38,7 @@ OPTIONS: dict[str, Option] = {
             "offline_mode",
             "eddn_enabled",
             "update_check",
+            "update_install",
             "jobs_enabled",
             "keep_carrier_markets",
             "journal_backfill",
@@ -131,7 +132,7 @@ def _read(conn: sqlite3.Connection, settings: Settings) -> dict[str, Value]:
                 if key == "offline_mode":
                     values[key] = True
                     log.warning("Unreadable offline preference; starting offline")
-                elif key in ("eddn_enabled", "update_check", "jobs_enabled"):
+                elif key in ("eddn_enabled", "update_check", "update_install", "jobs_enabled"):
                     values[key] = False
                     log.warning("Unreadable startup preference %s; service disabled", key)
                 else:

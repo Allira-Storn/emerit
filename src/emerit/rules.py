@@ -1553,6 +1553,21 @@ class BgsGoalRules:
 
 
 @dataclass(frozen=True, slots=True)
+class ProspectingSurvey:
+    """Conditional deposit counts, never probabilities of finding a mineral or rig counts."""
+
+    commodity: str
+    body_class: str
+    volcanism: str
+    median_deposits: int
+    locations: int
+    bodies: int
+    nonvolcanic_median: int
+    nonvolcanic_locations: int
+    nonvolcanic_bodies: int
+
+
+@dataclass(frozen=True, slots=True)
 class GameRules:
     schema_version: int
     reference_date: str
@@ -1567,6 +1582,7 @@ class GameRules:
     # minage planétaire (Rhino) : marchandise -> classes de corps posables
     planetary: dict[str, tuple[str, ...]]
     res_levels: dict[str, str]
+    prospecting: tuple[ProspectingSurvey, ...] = ()
     # les carriers forteresses ne se déploient qu'en système Stronghold : ailleurs, la vérification est sans objet
     carrier_only_in_stronghold: bool = True
     # un carrier n'est normalement pas placé si un autre de la même puissance est plus proche que
@@ -2337,6 +2353,30 @@ def _planetary_table(section: Any) -> dict[str, tuple[str, ...]]:
             if classes:
                 out[str(commodity)] = classes
     return out
+
+
+def _prospecting(rows: Any) -> tuple[ProspectingSurvey, ...]:
+    if rows is None:
+        return ()
+    if not isinstance(rows, list):
+        raise ValueError("Invalid mining.prospecting surveys")
+    surveys = []
+    for row in rows:
+        try:
+            survey = ProspectingSurvey(**row)
+        except TypeError as error:
+            raise ValueError("Invalid mining.prospecting survey") from error
+        if (
+            not all(isinstance(s, str) and s for s in (survey.commodity, survey.body_class, survey.volcanism))
+            or any(
+                type(n) is not int or n < 1 for k, n in row.items() if k not in {"commodity", "body_class", "volcanism"}
+            )
+            or survey.bodies > survey.locations
+            or survey.nonvolcanic_bodies > survey.nonvolcanic_locations
+        ):
+            raise ValueError("Invalid mining.prospecting sample")
+        surveys.append(survey)
+    return tuple(surveys)
 
 
 def _number(value: Any, default: float) -> float:
@@ -3204,6 +3244,7 @@ def parse_rules(
         hotspots=frozenset(hotspots) | frozenset(measured.hotspots),  # la table, et les hotspots relevés (D164)
         gal_avg=prices,
         planetary=_planetary_table(mining.get("planetary")),
+        prospecting=_prospecting(mining.get("prospecting")),
         res_levels={str(k): str(v) for k, v in res_levels_raw.items()},
         sources=sources,
         verification=_verification(data.get("verification")),

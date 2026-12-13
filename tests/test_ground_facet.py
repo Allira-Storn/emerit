@@ -87,6 +87,38 @@ def _survey(window: Any) -> dict[str, int]:  # noqa: F811
     return {"spot": spot, "scanned": scanned}
 
 
+def test_prospecting_hint_updates_only_the_affected_open_survey(window: Any) -> None:  # noqa: F811
+    from contextlib import closing
+
+    from PySide6.QtWidgets import QApplication
+
+    from tests.test_body_volcanism import ADDRESS, FSS, SCAN_MESSAGE, SIGNAL, apply
+    from tests.test_body_volcanism import SYSTEM as name
+
+    settings = window.engine.settings
+    with closing(db.connect(settings.db_path)) as conn:
+        apply(conn, settings, SCAN_MESSAGE, FSS)
+        window.show()
+        window.open_system(ADDRESS, name, facet="ground")
+        panel = window.consulted.ground_panel
+        assert "Piste" in panel.bodies.tabText(0)
+        assert "présence à confirmer" in panel.summary.text()
+        assert "Dunn Actual" in panel.summary.toolTip() and "122" in panel.summary.toolTip()
+        previous = panel._data_version
+        window.engine._eddn_body_committed(ADDRESS + 1)
+        window.refresh_periodic()
+        QApplication.processEvents()
+        assert panel._data_version == previous
+        apply(conn, settings, dict(SCAN_MESSAGE, timestamp=SIGNAL, Volcanism=""))
+        window.engine._eddn_body_committed(ADDRESS)
+        window.refresh_periodic()
+        QApplication.processEvents()
+        assert panel._data_version > previous
+        assert "Piste" not in panel.bodies.tabText(0)
+        assert "Dunn Actual" not in panel.summary.toolTip()
+        assert "Volcanisme" in panel.summary.text() and "Aucun" in panel.summary.text()
+
+
 def _written(window: Any) -> None:  # noqa: F811
     from PySide6.QtWidgets import QApplication
 

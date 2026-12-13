@@ -40,6 +40,7 @@ KEYS = (
     "reference_system",
     "seed_url",
     "update_check",
+    "update_install",
     "update_url",
     "market_radius_ly",
     "market_max_age_hours",
@@ -83,6 +84,7 @@ GROUPS = (
             "stronghold_carrier_names",
             "seed_url",
             "update_check",
+            "update_install",
             "update_url",
             "http_min_interval_seconds",
         ),
@@ -136,8 +138,8 @@ def test_group_titles_are_categories_with_received_pair_counts(language, index, 
 def test_the_whole_canonical_partition_has_exactly_six_groups_without_loss_or_duplicates():
     assert settings_view.session_configuration_groups(KEYS) == GROUPS
     members = [key for _group, keys in GROUPS for key in keys]
-    assert len(KEYS) == len(members) == len(set(members)) == 40 and set(members) == set(KEYS)
-    assert [len(keys) for _group, keys in GROUPS] == [8, 12, 6, 6, 4, 4]
+    assert len(KEYS) == len(members) == len(set(members)) == 41 and set(members) == set(KEYS)
+    assert [len(keys) for _group, keys in GROUPS] == [8, 13, 6, 6, 4, 4]
 
 
 @pytest.mark.parametrize("key", KEYS)
@@ -323,13 +325,13 @@ def ui(settings, monkeypatch):
 
 
 @pytest.mark.parametrize("language", ["fr", "en"])
-def test_the_grouped_form_has_46_rows_but_both_dictionaries_and_snapshot_keep_canonical_order(ui, language):
+def test_the_grouped_form_has_47_rows_and_preserves_canonical_order(ui, language):
     host = ui.make(language)
     snapshot = host._session_config_snapshot
     assert tuple(key for key, _raw in snapshot.rows) == KEYS
     assert tuple(host.session_configuration_values) == tuple(host._session_config_labels) == KEYS
     assert tuple(host._session_config_group_members.items()) == GROUPS
-    assert host.session_configuration_form.rowCount() == 46
+    assert host.session_configuration_form.rowCount() == 47
     row = 0
     for group, members in GROUPS:
         button = host._session_config_group_buttons[group]
@@ -345,7 +347,7 @@ def test_the_grouped_form_has_46_rows_but_both_dictionaries_and_snapshot_keep_ca
             assert host.session_configuration_form.itemAt(row, ui.Form.ItemRole.FieldRole).widget() is field
             assert label.buddy() is field and host.session_configuration_form.labelForField(field) is label
             row += 1
-    assert row == 46 and host.session_configuration_copy_help.isVisible()
+    assert row == 47 and host.session_configuration_copy_help.isVisible()
 
 
 @pytest.mark.parametrize("language", ["fr", "en"])
@@ -380,7 +382,7 @@ def test_group_gestures_change_only_visibility_and_ram_without_render_getter_epo
 
 
 @pytest.mark.parametrize("language", ["fr", "en"])
-def test_global_copy_keeps_all_forty_raw_pairs_when_every_group_is_closed(ui, language):
+def test_global_copy_keeps_all_raw_pairs_when_every_group_is_closed(ui, language):
     host = ui.make(language)
     snapshot = host._session_config_snapshot
     assert all(not any(ui.visible(host, group)) for group, _members in GROUPS)

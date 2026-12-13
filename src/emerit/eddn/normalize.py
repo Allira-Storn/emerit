@@ -28,10 +28,13 @@ from emerit.storage import repo
 SCHEMA_PREFIX = "https://eddn.edcd.io/schemas/"
 SCHEMA_JOURNAL = SCHEMA_PREFIX + "journal/1"
 SCHEMA_FSS_SIGNALS = SCHEMA_PREFIX + "fsssignaldiscovered/1"
+SCHEMA_BODY_SIGNALS = SCHEMA_PREFIX + "fssbodysignals/1"
 SCHEMA_COMMODITY = SCHEMA_PREFIX + "commodity/3"
 # `ApproachSettlement` des autres commandants : le corps des bases au sol, dans toute la Bulle
 SCHEMA_APPROACH = SCHEMA_PREFIX + "approachsettlement/1"
-HANDLED_SCHEMAS = frozenset({SCHEMA_JOURNAL, SCHEMA_FSS_SIGNALS, SCHEMA_COMMODITY, SCHEMA_APPROACH})
+HANDLED_SCHEMAS = frozenset(
+    {SCHEMA_JOURNAL, SCHEMA_FSS_SIGNALS, SCHEMA_BODY_SIGNALS, SCHEMA_COMMODITY, SCHEMA_APPROACH}
+)
 
 DROP_REASONS = (
     "legacy",
@@ -150,6 +153,28 @@ def _int(value: Any) -> int | None:
     return None
 
 
+def _body_signals_valid(message: dict[str, Any]) -> bool:
+    position = message.get("StarPos")
+    return (
+        message.get("event") == "FSSBodySignals"
+        and all(type(message.get(k)) is int and 0 <= message[k] < 2**63 for k in ("BodyID", "SystemAddress"))
+        and isinstance(message.get("StarSystem"), str)
+        and bool(message["StarSystem"].strip())
+        and ("BodyName" not in message or (isinstance(message["BodyName"], str) and bool(message["BodyName"].strip())))
+        and isinstance(position, list)
+        and len(position) == 3
+        and all(type(n) in (float, int) and abs(n) < 1e100 for n in position)
+        and isinstance(message.get("Signals"), list)
+        and all(
+            isinstance(item, dict)
+            and isinstance(item.get("Type"), str)
+            and type(item.get("Count")) is int
+            and 0 <= item["Count"] < 2**31
+            for item in message["Signals"]
+        )
+    )
+
+
 def normalize_eddn(
     msg: dict[str, Any],
     received_at: datetime,
@@ -175,14 +200,19 @@ def normalize_eddn(
     observed_at = iso_utc(moment)
     gateway_at = iso_utc(reference)
 
-    if ref in (SCHEMA_JOURNAL, SCHEMA_APPROACH):
+    if ref == SCHEMA_BODY_SIGNALS and not _body_signals_valid(message):
+        return Outcome(schema, dropped="malformed")
+    if ref in (SCHEMA_JOURNAL, SCHEMA_APPROACH, SCHEMA_BODY_SIGNALS):
         key = (
             schema,
             message.get("SystemAddress"),
             message.get("event"),
             message.get("timestamp"),
-            message.get("MarketID"),
+            _int(message.get("MarketID")),
         )
+        if message.get("event") in ("Scan", "SAASignalsFound", "FSSBodySignals"):
+            # A single discovery can resolve multiple bodies at the same journal timestamp.
+            key += (_int(message.get("BodyID")),)
         if deduper.is_duplicate(key):
             return Outcome(schema, dropped="duplicate")
         if out_of_scope(message, settings) and "PowerplayState" not in message:

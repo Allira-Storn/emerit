@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from emerit import ring_hotspots
+from emerit import ground, ring_hotspots
 from emerit.bgs import active_states_observed, game_word, roster_names
 from emerit.catalog import (
     commodity_symbol,
@@ -465,6 +465,10 @@ def dump_ops(system: dict[str, Any], settings: Settings, *, snapshot_at: str | N
         landable = body.get("isLandable")
         # seuls les corps posables servent (minage planétaire) : les autres planètes n'ont pas de ligne
         if body.get("type") == "Planet" and isinstance(sub_type, str) and sub_type and landable is True:
+            timestamps = body.get("timestamps")
+            field_stamp = timestamps.get("volcanismType") if isinstance(timestamps, dict) else None
+            description_at = _iso(body.get("updateTime"), "") or None
+            geology_at = (_iso(field_stamp, "") or None) if field_stamp is not None else description_at
             ops.append(
                 (
                     repo.upsert_body,
@@ -480,6 +484,8 @@ def dump_ops(system: dict[str, Any], settings: Settings, *, snapshot_at: str | N
                         _float(body.get("gravity")),
                         body_seen,
                         SOURCE,
+                        ground.volcanism_reading(body.get("volcanismType"), geology_at, scan=False),
+                        bool(description_at),
                     ),
                 )
             )
@@ -487,7 +493,8 @@ def dump_ops(system: dict[str, Any], settings: Settings, *, snapshot_at: str | N
         if body_signals is not None:
             inner = body_signals.get("signals") if isinstance(body_signals.get("signals"), dict) else {}
             locations = _int(inner.get(PLANETARY_MINING_SIGNAL))
-            if locations is not None:
+            if locations is not None and 0 <= locations < 2**31:
+                signal_stamp = _iso(body_signals.get("updateTime"), "")
                 ops.append(
                     (
                         repo.upsert_body_mining_locations,
@@ -497,8 +504,9 @@ def dump_ops(system: dict[str, Any], settings: Settings, *, snapshot_at: str | N
                             body_id,
                             body.get("name"),
                             locations,
-                            _iso(body_signals.get("updateTime"), body_seen),
+                            signal_stamp or body_seen,
                             SOURCE,
+                            bool(signal_stamp),
                         ),
                     )
                 )

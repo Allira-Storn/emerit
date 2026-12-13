@@ -15,6 +15,7 @@ EXPECTED_BOOLEAN_VALUES = {
     "keep_carrier_markets": "non",
     "journal_backfill": "oui",
     "update_check": "oui",
+    "update_install": "oui",
     "jobs_enabled": "oui",
 }
 

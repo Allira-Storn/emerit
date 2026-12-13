@@ -11,7 +11,8 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -137,14 +138,17 @@ def counts(window: Any) -> dict[str, int]:
         conn.close()
 
 
-@pytest.mark.parametrize("total", [0, 1, 19])
-def test_tab_counts_explain_notes_and_announcements_without_clamping(survey: Any, total: int) -> None:
+@pytest.mark.parametrize("total", [None, 0, 1, 19])
+def test_tab_counts_explain_notes_and_announcements_without_clamping(survey: Any, total: int | None) -> None:
     _window, panel = survey
-    panel.data["bodies"][0]["locations"] = total
+    body = panel.data["bodies"][0]
+    body["locations"] = total or 0
+    if total is None:
+        body.pop("signals")
     panel._show_bodies()
     text = panel.bodies.tabText(0)
     assert "2 notés" in text and "/" not in text
-    if total:
+    if total is not None:
         assert f"{total} annoncé" in text and "Emplacements annoncés par le corps" in panel.bodies.tabToolTip(0)
     else:
         assert "annoncé" not in text and "Total annoncé inconnu" in panel.bodies.tabToolTip(0)
@@ -222,6 +226,32 @@ def test_generic_surface_status_does_not_claim_a_vehicle_model(survey: Any) -> N
     assert ground_qt.SOURCE_WORDS["scanner"] == "saisi"
 
 
+def _visible_link(label: Any) -> str | None:
+    """Hit-test the visible part of the actual label without moving the desktop pointer."""
+    hovered: list[str] = []
+    connection = label.linkHovered.connect(hovered.append)
+    try:
+        rect = label.visibleRegion().boundingRect()
+        step = max(1, label.fontMetrics().height() // 2)
+        for y in range(rect.top() + step // 2, rect.bottom() + 1, step):
+            for x in range(rect.left() + step // 2, rect.right() + 1, step):
+                point = QPointF(x, y)
+                event = QMouseEvent(
+                    QEvent.Type.MouseMove,
+                    point,
+                    label.mapToGlobal(point),
+                    Qt.MouseButton.NoButton,
+                    Qt.MouseButton.NoButton,
+                    Qt.KeyboardModifier.NoModifier,
+                )
+                QApplication.sendEvent(label, event)
+                if hovered and hovered[-1]:
+                    return hovered[-1]
+        return None
+    finally:
+        label.linkHovered.disconnect(connection)
+
+
 @pytest.mark.parametrize("language", ["fr", "en"])
 def test_keyboard_focus_reveals_the_link_before_a_long_market_exclusion_suffix(survey: Any, language: str) -> None:
     window, panel = survey
@@ -243,7 +273,8 @@ def test_keyboard_focus_reveals_the_link_before_a_long_market_exclusion_suffix(s
     for _ in range(10):
         QApplication.processEvents()
     bar = panel.summary_scroll.verticalScrollBar()
-    assert 0 < bar.value() < bar.maximum() - panel.summary.fontMetrics().height()
+    assert 0 < bar.value() < bar.maximum()
+    assert _visible_link(panel.summary) == "possible"
     QTest.keyClick(panel.summary, Qt.Key.Key_Return)
     assert (panel.address, str(panel.body)) not in panel._expanded_possible
     assert counts(window) == before

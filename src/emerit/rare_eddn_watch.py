@@ -235,6 +235,11 @@ def _clone_operations(ops: Any) -> tuple[tuple[Any, tuple[Any, ...]], ...]:
 _NEUTRAL_OPERATIONS = frozenset(
     {
         repo.upsert_signal_sighting,
+        # None of these operations writes to a rare commodity, station or system projection.
+        repo.upsert_body,
+        repo.upsert_body_mining_locations,
+        repo.upsert_body_rings,
+        repo.upsert_ring_signals,
     }
 )
 

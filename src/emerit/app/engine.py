@@ -40,6 +40,7 @@ from emerit import (
     activities,
     alerts,
     archive_zones,
+    automatic_update,
     bgs_factions,
     bgs_goals,
     checks,
@@ -117,7 +118,7 @@ from emerit.app.jobs import (
 from emerit.app.live import SESSION_RECENT, LiveTracker
 from emerit.catalog import PAD_RANK, ship_name
 from emerit.collector import prepare_database, start_writer
-from emerit.config import ENRICH_MAX_PER_RUN, Settings
+from emerit.config import DEFAULT_UPDATE_URL, ENRICH_MAX_PER_RUN, Settings
 from emerit.i18n import N_, Lang, Refusal, tr
 from emerit.journal import identity
 from emerit.journal.events import RETENTION_SIGNATURE
@@ -923,6 +924,7 @@ class AppEngine:
         self._published_membership: tuple[str, str] = ("", "")
         self._merits_revision = 0
         self._cache_committed_lock = threading.Lock()
+        self._eddn_body_changes: set[int] | None = set()
         self._cache_committed_ground: set[int | None] = set()
         self._cache_committed_mining: set[int | None] = set()
         self._cache_committed_mining_overflow = False
@@ -992,6 +994,11 @@ class AppEngine:
         self._update_completed: tuple[datetime, str] | None = None
         self._manual_update_lock = threading.Lock()
         self._manual_update_thread: threading.Thread | None = None
+        self.update_preparation = ""
+        self._setup_lock = threading.Lock()
+        self._prepare_lock = threading.Lock()
+        self._prepare_thread: threading.Thread | None = None
+        self._prepare_release: update.Release | None = None
         self._update_admission_lock = threading.Lock()
         self._manifest_in_flight: _ManifestCheck | None = None
         # systèmes à enrichir d'abord (fiche ouverte sans le corps de ses stations au sol), une fois par session
@@ -1614,6 +1621,7 @@ class AppEngine:
                 self.stop_event,
                 rare_pp_begin=self._rare_eddn_begin,
                 rare_data_begin=self._rare_eddn_listener_begin,
+                body_committed=self._eddn_body_committed,
             )
             self.listener.start()
             self.threads.append(self.listener)
@@ -1659,6 +1667,9 @@ class AppEngine:
         with self._manual_update_lock:
             if self._manual_update_thread is not None:
                 threads.append(self._manual_update_thread)
+        with self._prepare_lock:
+            if self._prepare_thread is not None:
+                threads.append(self._prepare_thread)
         draining = [thread for thread in threads if thread.is_alive()]
         remaining = max(0.0, jobs_deadline - time.monotonic())
         if jobs_stopped and not draining and self._job_lock.acquire(timeout=remaining):
@@ -1716,6 +1727,20 @@ class AppEngine:
                 log.warning("battement de cœur impossible à écrire")
 
     # --- journaux en temps réel -------------------------------------------------------------------------
+
+    def _eddn_body_committed(self, address: int) -> None:
+        """Coalesce public body receipts without waking the window for every scan."""
+        with self._cache_committed_lock:
+            if self._eddn_body_changes is not None:
+                self._eddn_body_changes.add(address)
+                if len(self._eddn_body_changes) > CACHE_JOURNAL_HINT_MAX:
+                    self._eddn_body_changes = None
+
+    def take_body_changes(self) -> set[int] | None:
+        """None requests a survey-only refresh on overflow, an empty set means no receipts."""
+        with self._cache_committed_lock:
+            changes, self._eddn_body_changes = self._eddn_body_changes, set()
+            return changes
 
     def _cache_rows_committed(self, rows: Sequence[EventRow]) -> None:
         """Retain bounded source identities only from the Writer's successful callback."""
@@ -7587,7 +7612,7 @@ class AppEngine:
             self._emit("manual_update_check", result)
 
     def _job_update(self, *, manual: bool = False) -> str:
-        """Lit le manifeste de mise à jour ; une version plus récente est annoncée, jamais installée seule. Une
+        """Lit le manifeste de mise à jour et propose la version disponible. Une
         tentative courte (`UPDATE_TIMEOUT`), hors du verrou des tâches, la requête journalisée après coup : une page
         qui ne répond pas ne retient ni les autres tâches ni la fermeture d'Emerit (D218)."""
         if not manual:
@@ -7643,6 +7668,7 @@ class AppEngine:
         if self.stop_event.is_set():
             return ""
         self.available_update = release
+        self._offer_installer(conn, release)
         self._emit(
             "update",
             {
@@ -7656,14 +7682,85 @@ class AppEngine:
             return tr(N_("version {0} disponible")).format(release.version)
         return tr(N_("à jour ({0})")).format(__version__)
 
+    def _auto_install_enabled(self) -> bool:
+        if not automatic_update.enabled(self.settings):
+            return False
+        saved = self.startup_options()
+        return (
+            all(saved[key] for key in ("update_install", "jobs_enabled", "update_check")) and not saved["offline_mode"]
+        )
+
+    def _offer_installer(self, conn: sqlite3.Connection, release: update.Release | None) -> None:
+        if self.settings.update_url != DEFAULT_UPDATE_URL:
+            return
+        allowed = automatic_update.offered(conn, release)
+        with self._prepare_lock:
+            if self.stop_event.is_set():
+                return
+            if not release or not self._auto_install_enabled() or not allowed:
+                self._prepare_release = None
+                self.update_preparation = "manual" if release and not allowed and self._auto_install_enabled() else ""
+                return
+            if self._prepare_release == release and self.update_preparation in ("downloading", "ready"):
+                return
+            self._prepare_release = release
+            self.update_preparation = "downloading"
+            if self._prepare_thread is None:
+                self._prepare_thread = threading.Thread(
+                    target=self._prepare_installer, name="emerit-setup", daemon=True
+                )
+                self._prepare_thread.start()
+
+    def _prepare_installer(self) -> None:
+        """Follow the newest offer without holding the scheduler or competing with a manual download."""
+        while True:
+            with self._prepare_lock:
+                release = self._prepare_release
+                if release is None or self.stop_event.is_set():
+                    self._prepare_thread = None
+                    return
+
+            def current(release: update.Release = release) -> bool:
+                return (
+                    not self.stop_event.is_set() and self._prepare_release == release and self._auto_install_enabled()
+                )
+
+            def progress(_done: int, _total: int | None) -> None:
+                if not current():
+                    raise update.UpdateError(N_("téléchargement annulé"))
+
+            status = ""
+            try:
+                with self._setup_lock:
+                    if current():
+                        self._download_setup(release, progress)
+                        if current():
+                            status = "ready" if automatic_update.prepare(self.settings, release) else "manual"
+            except Exception:  # noqa: BLE001 - a failed transfer leaves the current session usable
+                if current():
+                    log.warning("Could not prepare the update", exc_info=True)
+                    status = "failed"
+            with self._prepare_lock:
+                if self._prepare_release != release:
+                    continue
+                self.update_preparation = status
+                self._prepare_thread = None
+            if not self.stop_event.is_set():
+                self._emit("update_preparation", {})
+            return
+
     def download_update(self, progress: Callable[[int, int | None], None] | None = None) -> Path:
         """Télécharge l'installeur de la version annoncée (empreinte vérifiée) ; les requêtes sont journalisées
         après coup, pour ne pas tenir le verrou des tâches pendant le téléchargement."""
         release = self.available_update
         if release is None:
             raise update.UpdateError(N_("aucune mise à jour annoncée"))
+        with self._setup_lock:
+            return self._download_setup(release, progress)
+
+    def _download_setup(self, release: update.Release, progress: Callable[[int, int | None], None] | None) -> Path:
         requests: list[dict[str, Any]] = []
-        client = HttpClient(self.settings, request_log=requests.append)
+        client = HttpClient(self.settings, request_log=requests.append, cancel=self.stop_event)
         try:
             return update.download(self.settings, release, client=client, progress=progress)
         finally:
@@ -11679,8 +11776,11 @@ class AppEngine:
         conn = self._read()
         try:
             bodies = conn.execute(
-                "SELECT body_name, mining_locations, body_class FROM bodies WHERE system_address = ?"
-                " AND body_name IS NOT NULL",
+                "SELECT b.body_name,b.mining_locations,b.mining_locations_at,b.mining_locations_source,"
+                " b.body_class,b.distance_ls,b.landable,"
+                " v.kind,v.intensity,v.observed_at,v.source FROM bodies b"
+                " LEFT JOIN body_volcanism v USING(system_address,body_id)"
+                " WHERE b.system_address=? AND b.body_name IS NOT NULL",
                 (int(address),),
             ).fetchall()
             spots = [dict(row) for row in repo.ground_spots(conn, int(address))]
@@ -11690,11 +11790,7 @@ class AppEngine:
             letters = [dict(row) for row in repo.ground_letters(conn, int(address))]
             seen = candidate_engine.ground_seen_by_body(conn, int(address))
             means = candidate_engine.price_means(conn, self.rules)
-            landable = conn.execute(
-                "SELECT body_name, body_class, distance_ls, mining_locations FROM bodies WHERE system_address = ?"
-                " AND body_name IS NOT NULL AND landable = 1",
-                (int(address),),
-            ).fetchall()
+            landable = [row for row in bodies if row["landable"] == 1]
             # le meilleur prix du système tel que la facette « Marchés » le retient : une station qui achète, ton pad,
             # un marché ouvert, un relevé frais (D241)
             name = conn.execute("SELECT name FROM systems WHERE system_address = ?", (int(address),)).fetchone()
@@ -11716,9 +11812,25 @@ class AppEngine:
             conn.close()
         counts: dict[str, int] = {}
         classes: dict[str, str | None] = {}
+        geology: dict[str, dict[str, Any]] = {}
         for row in bodies:
             name = str(row["body_name"])
             classes[name] = terms.canonical("body_class", row["body_class"]) if row["body_class"] else None
+            facts = geology.setdefault(name, {})
+            if row["mining_locations"] is not None:
+                facts["signals"] = {"observed_at": row["mining_locations_at"], "source": row["mining_locations_source"]}
+            if row["kind"]:
+                facts["volcanism"] = {key: row[key] for key in ("kind", "intensity", "observed_at", "source")}
+                for survey in self.rules.prospecting:
+                    if (
+                        row["landable"] == 1
+                        and (row["mining_locations"] or 0) > 0
+                        and survey.body_class == classes[name]
+                        and survey.volcanism == row["kind"]
+                        and self.rules.planetary_compatible(survey.commodity, classes[name])
+                    ):
+                        facts["survey"] = asdict(survey)
+                        break
             if int(row["mining_locations"] or 0) > 0:
                 counts[name] = int(row["mining_locations"] or 0)
         for row in (*spots, *samples, *deposits):
@@ -11731,6 +11843,7 @@ class AppEngine:
                 {
                     "name": name,
                     "locations": counts[name],
+                    **geology.get(name, {}),
                     "class": klass,
                     "possible": possible,
                     "seen": sorted(seen.get(name.strip().lower(), set())),
@@ -11748,6 +11861,7 @@ class AppEngine:
                 {
                     "name": name,
                     "locations": int(row["mining_locations"] or 0),
+                    **geology.get(name, {}),
                     "class": klass,
                     "possible": sorted(c for c, kinds in self.rules.planetary.items() if klass and klass in kinds),
                     "seen": sorted(seen.get(name.strip().lower(), set())),

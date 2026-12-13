@@ -63,8 +63,8 @@ def test_current_projection_captures_one_source_receipt_and_preserves_all_pairs_
     snapshot = host._session_config_snapshot
     assert snapshot.sources is source and len(calls) == len(host.engine.calls) == 1
     assert snapshot.rows == tuple(ui.views.settings_view(host.engine.settings).items())
-    assert len(snapshot.rows) == len(host.session_configuration_values) == 40
-    assert host.session_configuration_form.rowCount() == 46
+    assert len(snapshot.rows) == len(host.session_configuration_values) == 41
+    assert host.session_configuration_form.rowCount() == 47
     assert tuple(host._session_config_labels) == tuple(host.session_configuration_values) == tuple(dict(snapshot.rows))
     assert_labels(host, code, keys)
     for key, label in host._session_config_labels.items():
@@ -99,13 +99,13 @@ def test_optional_source_failure_cannot_make_the_valid_configuration_unavailable
     assert_labels(host, "fr", frozenset())
 
 
-def test_old_engine_without_source_capability_still_receives_all_forty_values(ui):
+def test_old_engine_without_source_capability_still_receives_all_values(ui):
     host = ui.make()
     assert not hasattr(host.engine, "configuration_sources")
     ui.open(host)
     assert host._session_config_status == "received" and len(host.engine.calls) == 1
     assert host._session_config_snapshot.sources is None
-    assert len(host._session_config_snapshot.rows) == 40
+    assert len(host._session_config_snapshot.rows) == 41
     assert_labels(host, "fr", frozenset())
 
 

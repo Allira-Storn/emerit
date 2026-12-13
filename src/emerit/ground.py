@@ -24,7 +24,26 @@ from datetime import timedelta
 from itertools import groupby
 from typing import Any
 
+from emerit import terms
 from emerit.powerplay import parse_timestamp
+
+
+def volcanism_reading(raw: Any, at: str | None, *, scan: bool) -> tuple[str, str | None, str | None] | None:
+    """A missing field is unknown. An empty string explicitly means none only in a journal Scan."""
+    if not isinstance(raw, str) or len(raw) > 100:
+        return None
+    if scan and raw == "":
+        return "none", None, at
+    value = " ".join(raw.casefold().split())
+    first, _, rest = value.partition(" ")
+    intensity = terms.canonical("volcanism_intensity", first)
+    if intensity:
+        value = rest
+    kind = terms.canonical("volcanism", value) or terms.canonical("volcanism", value.removesuffix(" volcanism"))
+    if not kind or (kind == "none" and intensity):
+        return None
+    return kind, intensity, at
+
 
 GROUND_SPOT_RADIUS_M = 500.0  # une récolte à moins de cette distance d'un emplacement noté lui revient
 DRILL_SEPARATION_M = 30.0  # deux récoltes plus éloignées l'une de l'autre : deux foreuses, deux gisements

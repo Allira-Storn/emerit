@@ -36,7 +36,7 @@ def test_source_and_journal_receipts_are_immutable_and_do_not_attach_metadata_to
 
 def test_optional_receipt_keeps_every_mapping_pair_and_the_global_copy_byte_exact(settings):
     values = views.settings_view(settings)
-    assert len(values) == 40
+    assert len(values) == 41
     source = receipt(settings)
     captured = model.receive(settings, values, sources=source)
     plain = model.receive(settings, values)

@@ -25,6 +25,7 @@ EXPECTED_DISPLAY_VALUES = {
         "keep_carrier_markets": "non",
         "journal_backfill": "oui",
         "update_check": "oui",
+        "update_install": "oui",
         "jobs_enabled": "oui",
     },
     "en": {
@@ -34,6 +35,7 @@ EXPECTED_DISPLAY_VALUES = {
         "keep_carrier_markets": "no",
         "journal_backfill": "yes",
         "update_check": "yes",
+        "update_install": "yes",
         "jobs_enabled": "yes",
     },
 }
@@ -72,6 +74,11 @@ OTHER = (
     ("mining_methods", "Méthodes de minage configurées\nmining_methods", "Configured mining methods\nmining_methods"),
     ("reference_system", "Point de départ du profil\nreference_system", "Profile origin\nreference_system"),
     ("seed_url", "Adresse du manifeste des données de départ\nseed_url", "Starter data manifest address\nseed_url"),
+    (
+        "update_install",
+        "Installation automatique au démarrage (version installée)\nupdate_install",
+        "Automatic installation at startup (installed copy)\nupdate_install",
+    ),
     ("update_check", "Vérification automatique de mise à jour\nupdate_check", "Automatic update check\nupdate_check"),
     ("update_url", "Adresse du manifeste des mises à jour\nupdate_url", "Update manifest address\nupdate_url"),
     (
@@ -522,7 +529,7 @@ def term_ui(engines, monkeypatch):
 def test_native_rows_project_current_owner_terms_and_keep_all_raw_pairs_selection_and_copy(term_ui, language, code):
     host, made = term_ui.make(language, code)
     snapshot = host._session_config_snapshot
-    assert len(snapshot.rows) == 40
+    assert len(snapshot.rows) == 41
     labels, fields = dict(host._session_config_labels), dict(host.session_configuration_values)
     label = labels[KEY]
     title = "Noms reconnus : " if language == "fr" else "Recognised names: "

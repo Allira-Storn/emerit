@@ -16,8 +16,9 @@ import threading
 import time
 import zlib
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 
 from emerit.config import Settings
@@ -42,6 +43,7 @@ class EddnListener(threading.Thread):
         *,
         rare_pp_begin: Callable[..., Callable[[bool | None], None] | None] | None = None,
         rare_data_begin: Callable[..., Callable[[bool | None], None] | None] | None = None,
+        body_committed: Callable[[int], None] | None = None,
     ) -> None:
         super().__init__(name="emerit-eddn", daemon=True)
         self.settings = settings
@@ -49,6 +51,7 @@ class EddnListener(threading.Thread):
         self.stop = stop_event
         self._rare_pp_begin = rare_pp_begin
         self._rare_data_begin = rare_data_begin
+        self._body_committed = body_committed
         self.deduper = Deduper()
         self.received = 0
         self.kept = 0
@@ -121,6 +124,17 @@ class EddnListener(threading.Thread):
         except Exception:  # noqa: BLE001
             log.exception("message EDDN non traité")
 
+    def _submit_observations(self, ops: Sequence[repo.Op]) -> bool:
+        # Scan and signal messages describe one system. Notify only after the actual write.
+        notify = self._body_committed
+        if notify is not None:
+            for operation, args in ops:
+                if operation in (repo.upsert_body, repo.upsert_body_mining_locations):
+                    return self.writer.submit_many_receipt(
+                        ops, timeout=0, on_committed=partial(notify, args[0])
+                    ).accepted
+        return self.writer.submit_many_nowait(ops)
+
     def _process(self, raw: bytes) -> None:
         received_at = datetime.now(UTC)
         hour = iso_utc(received_at)[:13]
@@ -175,7 +189,7 @@ class EddnListener(threading.Thread):
             elif outcome.ops and self._rare_data_begin is not None:
                 batch = prepare_batch(outcome.ops)
                 if batch.scope is None:
-                    accepted = self.writer.submit_many_nowait(batch.ops)
+                    accepted = self._submit_observations(batch.ops)
                 else:
                     try:
                         terminal = self._rare_data_begin(self.writer, scope=batch.scope, impact=batch.commodity_impact)
@@ -192,7 +206,7 @@ class EddnListener(threading.Thread):
                             raise
                         accepted = received.accepted
             elif outcome.ops:
-                accepted = self.writer.submit_many_nowait(outcome.ops)
+                accepted = self._submit_observations(outcome.ops)
             if not accepted:
                 self.dropped_backpressure += 1
                 counters["dropped_backpressure"] = 1

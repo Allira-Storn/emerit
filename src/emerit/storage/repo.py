@@ -2884,11 +2884,14 @@ def upsert_body(
     gravity: float | None,
     observed_at: str,
     source: str,
+    volcanism: tuple[str, str | None, str | None] | None = None,
+    dated: bool = True,
 ) -> None:
     """Corps planétaire vu par un scan (journal) ou une fiche Spansh ; les valeurs connues ne sont jamais effacées."""
     conn.execute(
         "INSERT INTO bodies (system_address, body_id, star_system, body_name, planet_class, body_class, landable,"
-        " distance_ls, gravity, mining_locations, observed_at, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)"
+        " distance_ls, gravity, mining_locations, observed_at, source, body_description_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)"
         " ON CONFLICT(system_address, body_id) DO UPDATE SET"
         " star_system = COALESCE(excluded.star_system, bodies.star_system),"
         " body_name = COALESCE(excluded.body_name, bodies.body_name),"
@@ -2898,7 +2901,9 @@ def upsert_body(
         " distance_ls = COALESCE(excluded.distance_ls, bodies.distance_ls),"
         " gravity = COALESCE(excluded.gravity, bodies.gravity),"
         " observed_at = MAX(bodies.observed_at, excluded.observed_at),"
-        " source = CASE WHEN excluded.observed_at >= bodies.observed_at THEN excluded.source ELSE bodies.source END",
+        " source = excluded.source, body_description_at = excluded.body_description_at"
+        " WHERE bodies.body_description_at IS NULL OR excluded.body_description_at > bodies.body_description_at"
+        " OR (excluded.body_description_at = bodies.body_description_at AND excluded.source='journal')",
         (
             system_address,
             body_id,
@@ -2911,8 +2916,24 @@ def upsert_body(
             gravity,
             observed_at,
             source,
+            observed_at if dated else None,
         ),
     )
+
+    if volcanism is not None:
+        kind, intensity, at = volcanism
+        # A signal, an incomplete scan or a download date cannot refresh the geological observation.
+        conn.execute(
+            "INSERT INTO body_volcanism(system_address,body_id,kind,intensity,observed_at,source)"
+            " VALUES (?,?,?,?,?,?) ON CONFLICT(system_address,body_id) DO UPDATE SET"
+            " kind=excluded.kind, intensity=excluded.intensity, observed_at=excluded.observed_at,"
+            " source=excluded.source"
+            " WHERE excluded.observed_at IS NOT NULL AND (body_volcanism.observed_at IS NULL"
+            " OR excluded.observed_at > body_volcanism.observed_at"
+            " OR (excluded.observed_at = body_volcanism.observed_at AND excluded.source='journal'"
+            " AND body_volcanism.source!='journal'))",
+            (system_address, body_id, kind, intensity, at, source),
+        )
 
 
 def upsert_body_mining_locations(
@@ -2924,17 +2945,34 @@ def upsert_body_mining_locations(
     count: int,
     observed_at: str,
     source: str,
+    dated: bool = True,
 ) -> None:
     """Nombre d'emplacements d'extraction planétaire d'un corps (signaux FSS ou cartographie DSS)."""
     conn.execute(
-        "INSERT INTO bodies (system_address, body_id, star_system, body_name, mining_locations, observed_at, source)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO bodies (system_address, body_id, star_system, body_name, mining_locations, observed_at, source,"
+        " mining_locations_at, mining_locations_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
         " ON CONFLICT(system_address, body_id) DO UPDATE SET"
         " star_system = COALESCE(excluded.star_system, bodies.star_system),"
         " body_name = COALESCE(excluded.body_name, bodies.body_name),"
         " mining_locations = excluded.mining_locations,"
-        " observed_at = MAX(bodies.observed_at, excluded.observed_at)",
-        (system_address, body_id, star_system, body_name, count, observed_at, source),
+        " mining_locations_at = excluded.mining_locations_at,"
+        " mining_locations_source = excluded.mining_locations_source,"
+        " observed_at = MAX(bodies.observed_at, excluded.observed_at)"
+        " WHERE bodies.mining_locations IS NULL OR (excluded.mining_locations_at IS NOT NULL AND"
+        " (bodies.mining_locations_at IS NULL OR excluded.mining_locations_at > bodies.mining_locations_at"
+        " OR (excluded.mining_locations_at = bodies.mining_locations_at AND excluded.mining_locations_source='journal'"
+        " AND bodies.mining_locations_source!='journal')))",
+        (
+            system_address,
+            body_id,
+            star_system,
+            body_name,
+            count,
+            observed_at,
+            source,
+            observed_at if dated else None,
+            source,
+        ),
     )
 
 

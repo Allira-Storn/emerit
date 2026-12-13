@@ -26,6 +26,7 @@ EXPECTED_BOOLEAN_VALUES = {
         "keep_carrier_markets": "non",
         "journal_backfill": "oui",
         "update_check": "oui",
+        "update_install": "oui",
         "jobs_enabled": "oui",
     },
     "en": {
@@ -34,6 +35,7 @@ EXPECTED_BOOLEAN_VALUES = {
         "keep_carrier_markets": "no",
         "journal_backfill": "yes",
         "update_check": "yes",
+        "update_install": "yes",
         "jobs_enabled": "yes",
     },
 }
@@ -470,7 +472,7 @@ def test_optional_configuration_help_is_general_and_outside_the_observation(
         assert not box.isAncestorOf(note)
         assert [label for label in content.findChildren(QLabel) if label.text() == expected] == [note]
         snapshot = shown._session_config_snapshot
-        assert snapshot is not None and len(snapshot.rows) == 40
+        assert snapshot is not None and len(snapshot.rows) == 41
         source_help = shown.session_configuration_source_help.text()
         assert source_help and source_help != expected
         assert box.isAncestorOf(shown.session_configuration_source_help)

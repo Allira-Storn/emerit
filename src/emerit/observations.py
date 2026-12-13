@@ -15,7 +15,7 @@ from collections.abc import Iterable
 from datetime import datetime, timedelta
 from typing import Any
 
-from emerit import ring_hotspots, terms
+from emerit import ground, ring_hotspots, terms
 from emerit.bgs import active_states_observed, game_word, roster_names
 from emerit.catalog import (
     classify_signal,
@@ -31,7 +31,7 @@ from emerit.storage import repo
 
 LOCATION_EVENTS = frozenset({"Location", "FSDJump", "CarrierJump"})
 PLANETARY_MINING_SIGNAL = "$PlanetaryMiningLocation_Name;"
-SCOPED_EVENTS = LOCATION_EVENTS | {"Docked", "Scan", "SAASignalsFound", "FSSSignalDiscovered"}
+SCOPED_EVENTS = LOCATION_EVENTS | {"Docked", "Scan", "SAASignalsFound", "FSSSignalDiscovered", "FSSBodySignals"}
 
 
 def star_pos(ev: dict[str, Any]) -> tuple[float, float, float] | None:
@@ -372,7 +372,8 @@ def mining_locations_from_signals(signals: Any) -> int | None:
         return None
     for entry in signals:
         if isinstance(entry, dict) and entry.get("Type") == PLANETARY_MINING_SIGNAL:
-            return _as_int(entry.get("Count"))
+            count = entry.get("Count")
+            return count if type(count) is int and 0 <= count < 2**31 else None
     return None
 
 
@@ -555,6 +556,7 @@ def ops_from_journal_event(
                         _gravity_g(ev.get("SurfaceGravity")),
                         seen_at,
                         source,
+                        ground.volcanism_reading(ev.get("Volcanism"), seen_at, scan=True),
                     ),
                 )
             )

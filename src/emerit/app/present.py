@@ -7993,6 +7993,8 @@ TERM_FAMILY_LABELS = {
     "ring_class": N_("Classes d'anneau"),
     "reserve": N_("Réserves"),
     "body_class": N_("Classes de corps"),
+    "volcanism": N_("Volcanisme"),
+    "volcanism_intensity": N_("Intensité du volcanisme"),
     "site": N_("Sites"),
     "mining_tool": N_("Outils de minage"),
     "effect": N_("Effets Powerplay"),

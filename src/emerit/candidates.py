@@ -2768,7 +2768,7 @@ def _planetary_summary(bodies: list[dict[str, Any]]) -> str | None:
             prose.plural_text(
                 Nn_("{0} emplacement(s)", "{0} emplacement(s)"), prose.count_ref(0), _rank_native(locations, "")
             )
-            if locations
+            if locations is not None
             else prose.text(N_("emplacements inconnus"))
         )
         gravity = (

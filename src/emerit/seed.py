@@ -176,6 +176,7 @@ _AUTOMATIC_MIXED_TABLES = (
     "site_catalog",
     "community_goals",
     "bodies",
+    "body_volcanism",
     "system_factions",
     "system_faction_rosters",
     "partial_faction_reports",

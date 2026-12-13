@@ -8,11 +8,12 @@ from typing import Any
 from PySide6.QtCore import QLocale, Qt, QTimer
 from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
-from emerit import i18n
+from emerit import i18n, update
 from emerit import startup_preferences as prefs
 from emerit.app import settings_view
 from emerit.app.fit import WrapLabel
 from emerit.catalog import MINEABLE_COMMODITIES
+from emerit.config import DEFAULT_UPDATE_URL
 from emerit.i18n import tr
 
 DEFAULT_WATCHLIST = ", ".join(sorted(MINEABLE_COMMODITIES))
@@ -32,8 +33,8 @@ class StartupPreferencesBar(QWidget):
         self.handle = None
         self.ready = False
         self.section = ""
-        self.update_choice: QCheckBox | None = None
-        self.update_active: WrapLabel | None = None
+        self.update_controls: dict[str, QCheckBox] = {}
+        self.update_notes: dict[str, WrapLabel] = {}
         self.note = WrapLabel()
         self.note.setTextFormat(Qt.TextFormat.PlainText)
         self.note.setWordWrap(True)
@@ -56,22 +57,60 @@ class StartupPreferencesBar(QWidget):
         self.timer.timeout.connect(self._settled)
         self._status()
 
+    @property
+    def update_choice(self) -> QCheckBox | None:
+        return self.update_controls.get("update_check")
+
     def add_update_choice(self, layout: QVBoxLayout) -> None:
-        if "update_check" in self.engine.settings.locked_startup_options:
-            layout.insertWidget(0, WrapLabel(tr("La vérification automatique est imposée au lancement.")))
-            return
+        settings = self.engine.settings
         self.saved = self.engine.startup_options()
-        check = QCheckBox(tr("Vérifier automatiquement les mises à jour"))
-        check.setChecked(self.saved["update_check"])
-        self.update_choice = check
-        check.toggled.connect(lambda: self._changed("update_check", check))
-        layout.insertWidget(0, check)
-        self.update_active = WrapLabel()
-        layout.insertWidget(1, self.update_active)
-        self._active_value("update_check")
+        position = 0
+        for key, title in (
+            ("update_check", tr("Vérifier automatiquement les mises à jour")),
+            ("update_install", tr("Installer automatiquement les mises à jour")),
+        ):
+            if key == "update_install" and not update.installed_copy():
+                layout.insertWidget(
+                    position, WrapLabel(tr("Copie portable : les mises à jour s’installent manuellement."))
+                )
+                break
+            if key == "update_install" and settings.update_url != DEFAULT_UPDATE_URL:
+                layout.insertWidget(
+                    position, WrapLabel(tr("L’installation automatique nécessite la source GitHub officielle."))
+                )
+                break
+            check = QCheckBox(title)
+            check.setChecked(self.saved[key])
+            layout.insertWidget(position, check)
+            position += 1
+            if key in settings.locked_startup_options:
+                check.setEnabled(False)
+                layout.insertWidget(position, WrapLabel(tr("Ce choix est imposé au lancement.")))
+            else:
+                self.update_controls[key] = check
+                check.toggled.connect(lambda _, k=key, c=check: self._changed(k, c))
+                self.update_notes[key] = WrapLabel()
+                layout.insertWidget(position, self.update_notes[key])
+                self._active_value(key)
+            position += 1
+        else:
+            if not update.standard_launch():
+                layout.insertWidget(
+                    position, WrapLabel(tr("Lancement avec options : installation manuelle pour cette session."))
+                )
+                position += 1
+            layout.insertWidget(
+                position,
+                WrapLabel(
+                    tr(
+                        "Si les deux options sont actives, Emerit télécharge la mise à jour en arrière-plan. "
+                        "Au prochain démarrage, il l’installe puis se relance."
+                    )
+                ),
+            )
         if not self.engine.settings.jobs_enabled and not self.engine.settings.offline_mode:
             layout.insertWidget(
-                2,
+                position,
                 WrapLabel(
                     tr(
                         "Pour vérifier automatiquement la version, active aussi les tâches automatiques "
@@ -154,11 +193,7 @@ class StartupPreferencesBar(QWidget):
             )
         self.editors[key] = editor
         row.setFocusProxy(editor)
-        value = (
-            self.update_choice.isChecked()
-            if key == "update_check" and self.update_choice is not None
-            else self.saved[key]
-        )
+        value = self.update_controls[key].isChecked() if key in self.update_controls else self.saved[key]
         self._set_editor(key, value)
         self._active_value(key)
         return row
@@ -176,10 +211,11 @@ class StartupPreferencesBar(QWidget):
             self._buttons()
 
     def _set_editor(self, key: str, value: Any) -> None:
-        if key == "update_check" and self.update_choice is not None:
-            previous = self.update_choice.blockSignals(True)
-            self.update_choice.setChecked(value)
-            self.update_choice.blockSignals(previous)
+        if key in self.update_controls:
+            control = self.update_controls[key]
+            previous = control.blockSignals(True)
+            control.setChecked(value)
+            control.blockSignals(previous)
         editor = self.editors.get(key)
         if editor is None:
             return
@@ -202,8 +238,8 @@ class StartupPreferencesBar(QWidget):
             editor.blockSignals(blocked)
 
     def _value(self, key: str) -> Any:
-        if key == "update_check" and self.update_choice is not None:
-            return self.update_choice.isChecked()
+        if key in self.update_controls:
+            return self.update_controls[key].isChecked()
         editor = self.editors[key]
         if isinstance(editor, QCheckBox):
             return editor.isChecked()
@@ -239,8 +275,8 @@ class StartupPreferencesBar(QWidget):
         active = prefs.value_for(self.engine.settings, key)
         pending = key in self.dirty or self.saved[key] != active
         notes = [note]
-        if key == "update_check":
-            notes.append(self.update_active)
+        if key in self.update_notes:
+            notes.append(self.update_notes[key])
         for label in notes:
             if label is not None:
                 label.setVisible(pending)
@@ -269,8 +305,8 @@ class StartupPreferencesBar(QWidget):
         )
         for editor in self.editors.values():
             editor.setEnabled(can_edit)
-        if self.update_choice is not None:
-            self.update_choice.setEnabled(self.handle is None and self.engine is self.window.engine)
+        for control in self.update_controls.values():
+            control.setEnabled(self.handle is None and self.engine is self.window.engine)
         self.save.setVisible(bool(self.dirty))
         self.cancel.setVisible(bool(self.dirty))
         self.save.setEnabled(can_edit and bool(self.dirty))
@@ -300,7 +336,7 @@ class StartupPreferencesBar(QWidget):
             return
         changes = {}
         for key in sorted(self.dirty):
-            editor = self.editors.get(key) or self.update_choice
+            editor = self.editors.get(key) or self.update_controls.get(key)
             spec = prefs.OPTIONS[key]
             try:
                 value = self._value(key)
@@ -342,3 +378,4 @@ class StartupPreferencesBar(QWidget):
             return
         self.saved = self.engine.startup_options()
         self._cancel()
+        self.window._show_update_preparation()

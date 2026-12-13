@@ -5,6 +5,13 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- The “On the ground” tab now shows a monazite prospecting hint for landable rocky bodies
+  with metallic magma and mining signals. The hint does not count as a discovery or change the estimated yield.
+  Emerit also reads EDDN body signals and keeps separate dates for site counts and volcanism.
+- Installed Windows copies now download official updates in the background and install them at the next
+  normal launch. You can turn this off under Settings → Application. Portable copies still show a notice.
+  If you use 1.4.1 or earlier, install this update manually once to enable automatic installation for future releases.
+
 ## [1.4.1] - 2026-12-13
 
 - When new journal entries arrive just as a destination ranking starts, Emerit keeps the previous results

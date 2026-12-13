@@ -1613,8 +1613,9 @@ def _send_share(
 def cmd_update(settings: Settings, url: str | None, download: bool) -> int:
     """La version du manifeste, comparée à celle-ci ; `--download` prend l'installeur, sans le
     lancer."""
-    from emerit import update
+    from emerit import automatic_update, update
     from emerit.app.jobs import NETWORK_FLOORS
+    from emerit.config import DEFAULT_UPDATE_URL
     from emerit.net import HttpError
     from emerit.storage import update_checks
 
@@ -1641,6 +1642,8 @@ def cmd_update(settings: Settings, url: str | None, download: bool) -> int:
             return 1
         finally:
             update_checks.finish(conn, datetime.now(UTC), success=success)
+        if target == DEFAULT_UPDATE_URL:
+            automatic_update.offered(conn, release if update.is_newer(release.version) else None)
         if not update.is_newer(release.version):
             print(f"à jour : Emerit {__version__} (publiée : {release.version})")
             return 0

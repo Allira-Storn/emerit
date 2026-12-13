@@ -1232,7 +1232,7 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         self.statusBar().showMessage(tr("dossier des journaux : {0}, lu au prochain lancement").format(chosen), 8000)
 
     def _update_box(self) -> QGroupBox:
-        """Show update check status and the available version, with installation on request (D170)."""
+        """Show checks and background preparation separately from the explicit install action."""
         box = QGroupBox(tr("Mise à jour"))
         layout = QVBoxLayout(box)
         self.pending_installer: Path | None = None
@@ -1246,7 +1246,7 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         else:
             status = tr(
                 "Emerit vérifie la version au plus tôt cinq minutes après le lancement, puis une fois par jour. "
-                "Deux vérifications automatiques sont espacées d’au moins six heures. Tu choisis quand installer."
+                "Deux vérifications automatiques sont espacées d’au moins six heures."
             )
         project_link = tr("Page du projet : <a href='{0}'>{0}</a>.").format(html.escape(PROJECT_URL))
         self.update_label = QLabel(status + "<br>" + project_link)
@@ -1254,6 +1254,10 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         self.update_label.setOpenExternalLinks(True)
         self.update_label.setTextFormat(Qt.TextFormat.RichText)
         layout.addWidget(self.update_label)
+        self.update_preparation_label = QLabel()
+        self.update_preparation_label.setWordWrap(True)
+        self.update_preparation_label.hide()
+        layout.addWidget(self.update_preparation_label)
         self.update_history_label = QLabel()
         self.update_history_label.setWordWrap(True)
         layout.addWidget(self.update_history_label)
@@ -1295,10 +1299,33 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
         self.check_update_status.setText(tr("Impossible de vérifier les mises à jour. Vérifie ta connexion."))
         self.check_update_status.show()
 
+    def _show_update_preparation(self) -> None:
+        state = self.engine.update_preparation
+        saved = self.engine.startup_options()
+        if state and (
+            saved["offline_mode"] or not all(saved[key] for key in ("jobs_enabled", "update_check", "update_install"))
+        ):
+            message = tr("Installation automatique désactivée pour le prochain démarrage.")
+        elif state == "downloading":
+            message = tr("Téléchargement en arrière-plan… Tu peux continuer à utiliser Emerit.")
+        elif state == "ready":
+            message = tr("Mise à jour vérifiée. Emerit l’installera au prochain démarrage puis se relancera.")
+        elif state == "failed":
+            message = tr("Téléchargement interrompu. Tu peux réessayer avec le bouton d’installation.")
+        elif state == "manual":
+            message = tr("Installation automatique non terminée. Utilise le bouton d’installation pour réessayer.")
+        else:
+            message = ""
+        self.update_preparation_label.setText(message)
+        self.update_preparation_label.setVisible(bool(message))
+        if not self.update_button.isHidden():
+            self.update_button.setEnabled(state != "downloading")
+
     def _show_update(self, version: str | None, notes: str | None) -> None:
         had_focus = self.update_button.hasFocus()
         project_link = tr("Page du projet : <a href='{0}'>{0}</a>.").format(html.escape(PROJECT_URL))
         if not version:
+            self.update_preparation_label.hide()
             self.update_label.setText(
                 tr("Emerit {0} était à jour lors de la vérification.").format(__version__) + "<br>" + project_link
             )
@@ -1331,12 +1358,14 @@ class SettingsMixin(FactionPreviewMixin, InterfaceLanguageMixin, SessionConfigur
                 ).format(shown, __version__, html.escape(portable_page))
             )
             self.update_button.setEnabled(False)
+        self._show_update_preparation()
         tray = getattr(self, "tray", None)
         if tray is not None and self._update_announced != version:
             self._update_announced = version
             tray.showMessage(
                 tr("Emerit {0} disponible").format(version),
-                tr("{0} pour l'installer en un clic.").format(present.settings_path("application"))
+                self.update_preparation_label.text()
+                or tr("{0} pour l'installer en un clic.").format(present.settings_path("application"))
                 if installed
                 else tr("Cette copie n'a pas d'installeur : télécharge-la sur {0}.").format(portable_page),
                 QSystemTrayIcon.MessageIcon.Information,

@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Emerit contributors
 # Additional terms (GPL-3 section 7, names Emerit and Allira): see LICENSE
-"""Mise à jour automatique (D170) : lecture du manifeste, comparaison de versions, téléchargement vérifié, copie
-installée ou portable, commande d'installation ; rien ne s'installe sans clic."""
+"""Version checks, portable notices, verified installer downloads and Windows handoff."""
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import subprocess
@@ -166,7 +166,7 @@ def test_installed_copies_and_the_install_command(tmp_path: Path) -> None:
     command = update.launch_command(setup, 4242)
     assert command[0].lower().endswith("powershell.exe") and "-NonInteractive" in command
     script = command[-1]
-    assert "Wait-Process -Id 4242" in script and str(setup) in script
+    assert "Wait-Process -Id 4242" in script and base64.b64encode(str(setup).encode()).decode() in script
     assert all(switch in script for switch in update.INSTALLER_SWITCHES)
     setup.write_bytes(SETUP_BODY)
     manifest = update.manifest_for("99.1.2", setup, published="2026-09-26", notes_url="https://x/#v99.1.2")
@@ -221,7 +221,7 @@ def test_hidden_helper_runs_a_harmless_installer_after_the_old_process_exits(tmp
             creationflags=subprocess.CREATE_NO_WINDOW,
         ) as old_app:
             try:
-                update.launch_installer(pythonw, old_app.pid)
+                update.launch_installer(pythonw, old_app.pid, sha256=hashlib.sha256(pythonw.read_bytes()).hexdigest())
                 assert _winapi.WaitForSingleObject(launched, 0) == _winapi.WAIT_TIMEOUT and old_app.poll() is None
             finally:
                 old_app.communicate(input=b"x", timeout=15)
@@ -391,21 +391,24 @@ def test_failed_installer_handoff_keeps_the_window_open(tmp_path, monkeypatch):
     setup = tmp_path / "synthetic-setup.exe"
     actions = []
     host = SimpleNamespace(
-        engine=SimpleNamespace(available_update=object()), pending_installer=None, quit=lambda: actions.append("quit")
+        engine=SimpleNamespace(available_update=SimpleNamespace(sha256="a" * 64)),
+        pending_installer=None,
+        quit=lambda: actions.append("quit"),
     )
     dialog = SimpleNamespace(path=setup, exec=lambda: qt.QDialog.DialogCode.Accepted)
     monkeypatch.setattr(qt, "UpdateDialog", lambda *_args: dialog)
     monkeypatch.setattr(update, "installed_copy", lambda: True)
     monkeypatch.setattr(qt.QMessageBox, "critical", lambda *_args: actions.append("error"))
 
-    def refuse(path):
+    def refuse(path, sha256):
         assert path == setup
+        assert sha256 == "a" * 64
         raise OSError("synthetic")
 
     monkeypatch.setattr(update, "launch_installer", refuse)
     qt.MainWindow.install_update(host)
     assert actions == ["error"] and host.pending_installer is None
-    monkeypatch.setattr(update, "launch_installer", lambda path: actions.append(path))
+    monkeypatch.setattr(update, "launch_installer", lambda path, sha256: actions.append(path))
     qt.MainWindow.install_update(host)
     assert actions == ["error", setup, "quit"] and host.pending_installer == setup
 

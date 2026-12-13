@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Emerit contributors
 # Additional terms (GPL-3 section 7, names Emerit and Allira): see LICENSE
-"""Automatic update (decision D170): a small manifest on the latest GitHub release says which version is current; Emerit
-reads it once a day, tells the player, and installs on a click.
+"""Installed copies can prepare an official update for the next start or install on request.
 
-Nothing is installed without that click. The setup is downloaded into the `updates` folder of the data folder
+The setup is downloaded into the `updates` folder of the data folder
 and its sha256 checked against the manifest; then Emerit quits and a helper waits for the process to exit before
 running the installer silently (the per-user Inno Setup upgrade in place), which relaunches Emerit. A portable copy
 (no `install.ini` next to the executable) only gets the notice and the address of the page. The manifest request
@@ -16,6 +15,7 @@ Same-host installers remain supported for existing manifests.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -107,7 +107,7 @@ def read_latest(client: HttpClient, url: str) -> Release:
         raise UpdateError(
             N_("manifeste de mise à jour : version illisible : {0!r}"), str(data.get("version") or "")
         ) from exc
-    if SHA256_RE.match(sha256) is None:
+    if SHA256_RE.fullmatch(sha256) is None:
         raise UpdateError(N_("manifeste de mise à jour : empreinte absente ou illisible"))
     setup_url = urllib.parse.urljoin(url, setup)
     version = f"{major}.{minor}.{patch_level}"
@@ -162,6 +162,16 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def verified(path: Path, release: Release) -> bool:
+    """Revalidate cached bytes against the exact release, including a declared length."""
+    return (
+        path.is_file()
+        and not path.is_symlink()
+        and (release.size is None or path.stat().st_size == release.size)
+        and _sha256(path) == release.sha256
+    )
+
+
 def download(
     settings: Settings,
     release: Release,
@@ -175,14 +185,18 @@ def download(
     target = setup_path(settings, release)
     target.parent.mkdir(parents=True, exist_ok=True)
     for other in target.parent.iterdir():
-        if other != target and other.is_file():
+        if other != target and re.fullmatch(r"Emerit-\d+\.\d+\.\d+-setup\.exe", other.name) and other.is_file():
             other.unlink()
-    if target.is_file() and _sha256(target) == release.sha256:
+    if target.is_symlink():
+        raise UpdateError(N_("nom d'installeur refusé : ce n'est pas un simple nom de fichier"))
+    if verified(target, release):
         if progress is not None:
             progress(target.stat().st_size, target.stat().st_size)
         return target
+    if target.is_file() and release.size and target.stat().st_size >= release.size:
+        target.unlink()
     client.download(release.setup_url, target, progress=progress)
-    if _sha256(target) != release.sha256:
+    if not verified(target, release):
         target.unlink()
         raise UpdateError(N_("empreinte de l'installeur différente du manifeste : téléchargement refusé, à relancer"))
     return target
@@ -198,14 +212,44 @@ def installed_copy(executable: Path | None = None) -> bool:
     return (executable.parent / "install.ini").is_file()
 
 
-def launch_command(setup: Path, pid: int) -> list[str]:
+def standard_launch() -> bool:
+    """Inno relaunches the installed application without any profile or service overrides."""
+    return not getattr(sys, "frozen", False) or len(sys.argv) == 1
+
+
+def _ps_path(path: Path) -> str:
+    # Keep path text (including PowerShell's typographic quote characters) out of the script.
+    encoded = base64.b64encode(str(path).encode("utf-8")).decode("ascii")
+    return f"[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{encoded}'))"
+
+
+def launch_command(setup: Path, pid: int, *, sha256: str | None = None, recover: bool = False) -> list[str]:
     """The helper that waits for Emerit (`pid`) to exit, then runs the setup silently: PowerShell is on every
     Windows, and Emerit itself must be gone before the installer replaces its files."""
-    quoted = str(setup).replace("'", "''")
+    resolve = f"$setup = {_ps_path(setup)}; "
+    guard = ""
+    if sha256 is not None:
+        if not SHA256_RE.fullmatch(sha256):
+            raise ValueError("Invalid installer checksum")
+        guard = (
+            "$file = [IO.File]::OpenRead($setup); "
+            "$hash = [Security.Cryptography.SHA256]::Create(); "
+            "$actual = [BitConverter]::ToString($hash.ComputeHash($file)).Replace('-',''); "
+            f"if (-not ($actual -eq '{sha256}')) {{throw 'checksum'}}; "
+        )
     switches = ",".join(f"'{switch}'" for switch in INSTALLER_SWITCHES)
+    run = f"$p = Start-Process -FilePath $setup -ArgumentList {switches} -ErrorAction Stop -PassThru; "
+    if guard:
+        run = f"try {{ {guard}{run} }} finally {{ if ($file) {{$file.Dispose()}}; if ($hash) {{$hash.Dispose()}} }}; "
+    if recover:
+        # Wait only for Setup, never for the application spawned by its successful [Run] entry.
+        run = (
+            f"try {{ {run}$null = $p.Handle; $p.WaitForExit(); "
+            "if (-not ($p.ExitCode -eq 0)) {throw 'installer'} } catch { "
+            f"$app = {_ps_path(Path(sys.executable))}; Start-Process -FilePath $app }}"
+        )
     script = (
-        f"Wait-Process -Id {int(pid)} -ErrorAction SilentlyContinue; "
-        f"Start-Process -FilePath '{quoted}' -ArgumentList {switches}"
+        f"Wait-Process -Id {int(pid)} -ErrorAction SilentlyContinue; $ErrorActionPreference = 'Stop'; {resolve}{run}"
     )
     return [_powershell(), "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script]
 
@@ -217,14 +261,14 @@ def _powershell() -> str:
     return str(candidate) if candidate.is_file() else "powershell.exe"
 
 
-def launch_installer(setup: Path, pid: int | None = None) -> None:
+def launch_installer(setup: Path, pid: int | None = None, *, sha256: str | None = None, recover: bool = False) -> None:
     """Start the helper detached from this process; the caller quits right after."""
     flags = 0
     if sys.platform == "win32":
         # Windows PowerShell can exit successfully without executing -Command with DETACHED_PROCESS.
         flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
     subprocess.Popen(  # noqa: S603 - our own command, no shell
-        launch_command(setup, pid or os.getpid()),
+        launch_command(setup, pid or os.getpid(), sha256=sha256, recover=recover),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

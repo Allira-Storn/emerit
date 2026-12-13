@@ -132,6 +132,20 @@ uraninite = ["rocky"]
 haematite = ["hmc", "metal_rich", "rocky", "rocky_ice"]
 methanolmonohydratecrystals = ["rocky_ice", "icy"]
 
+# Dunn Actual, Rhino Planetary Mining Field Guide v0.8, read 2026-12-13.
+# https://www.reddit.com/r/EliteDangerous/comments/1yiwbhl/we_surveyed_5231_planetary_mining_locations/
+# Deposits per location conditional on the mineral already being present. Advice only.
+[[mining.prospecting]]
+commodity = "monazite"
+body_class = "rocky"
+volcanism = "metallic_magma"
+median_deposits = 7
+locations = 122
+bodies = 22
+nonvolcanic_median = 1
+nonvolcanic_locations = 23
+nonvolcanic_bodies = 20
+
 # Outils de coupe du minage : ce que la communauté publie de leur rendement. Sert à ne comparer que des débits
 # obtenus avec le même outillage et à signaler les combinaisons contre-productives ; leur nom est un terme du jeu
 # (data/game_terms.toml, famille `mining_tool`), chaque outil garde ici sa table, même vide. Le débit du score reste

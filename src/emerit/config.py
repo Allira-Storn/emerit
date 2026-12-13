@@ -78,8 +78,9 @@ class Settings:
     reference_system: str = ""  # vide : le siège de la puissance (`emerit.profile.default_reference`)
     # manifeste de la base de départ (`emerit.seed`) ; vide : rien n'est proposé au premier lancement
     seed_url: str = ""
-    # mise à jour (`emerit.update`) : une lecture de `latest.json` par jour ; jamais d'installation sans clic
+    # Check daily. Installed Windows copies can apply a verified release on the next normal launch.
     update_check: bool = True
+    update_install: bool = True
     update_url: str = ""
     market_radius_ly: float = 500.0
     # Trading freshness window, and the age beyond which a mineral quote is uncertain or too old to inform a peer.
@@ -306,6 +307,7 @@ def load_settings(
         reference_system=get("REFERENCE_SYSTEM") or "",
         seed_url=_seed_url(get("SEED_URL")),
         update_check=_as_bool(get("UPDATE_CHECK"), True),
+        update_install=_as_bool(get("UPDATE_INSTALL"), True),
         update_url=get("UPDATE_URL") or DEFAULT_UPDATE_URL,
         market_radius_ly=_as_float(get("MARKET_RADIUS_LY"), 500.0, "EMERIT_MARKET_RADIUS_LY"),
         market_max_age_hours=_as_float(get("MARKET_MAX_AGE_HOURS"), 720.0, "EMERIT_MARKET_MAX_AGE_HOURS"),

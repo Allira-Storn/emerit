@@ -523,12 +523,18 @@ def test_ground_observed_noted_possible_and_class_only_are_separate(ui, client):
         if en
         else "au sol : 0 t raffinées au Rhino sur 1 a, minerai noté sur 2 a"
     )
-    possible = {"site": {"name": "Test 3 a", "class": "Rocky", "locations": 0}}
+    possible = {"site": {"name": "Test 3 a", "class": "Rocky", "locations": None}}
     klass = mark("body_class", "Rocky", client)
     assert sheet._ground_text(possible, "Test", lang=lang, terms_code=client) == (
         f"possible on the surface of 3 a ({klass}, locations to confirm)"
         if en
         else f"possible au sol sur 3 a ({klass}, emplacements à confirmer)"
+    )
+    possible["site"]["locations"] = 0
+    assert sheet._ground_text(possible, "Test", lang=lang, terms_code=client) == (
+        f"possible on the surface of 3 a ({klass}, 0 locations)"
+        if en
+        else f"possible au sol sur 3 a ({klass}, 0 emplacement)"
     )
     assert sheet._ground_text({"classes": ["Rocky"]}, "Test", lang=lang, terms_code=client) == (
         f"landable bodies {klass}" if en else f"corps posables {klass}"

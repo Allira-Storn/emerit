@@ -2000,7 +2000,7 @@ def _ground_text(
                 if lang is None
                 else lang.ntr(*GROUND_LOCATIONS_WORDS, locations).format(lang.num(locations))
             )
-            if locations
+            if locations is not None
             else tr(GROUND_LOCATIONS_UNKNOWN_WORDS)
             if lang is None
             else lang.tr(GROUND_LOCATIONS_UNKNOWN_WORDS)
@@ -3486,11 +3486,11 @@ def _mining_section(
             )
             locations = body.get("mining_locations")
             where = (
-                (f"{locations} emplacements" if locations else "emplacements inconnus")
+                (f"{locations} emplacements" if locations is not None else "emplacements inconnus")
                 if lang is None
                 else (
                     lang.ntr("{0} emplacement", "{0} emplacements", locations).format(locations)
-                    if locations
+                    if locations is not None
                     else lang.tr("emplacements inconnus")
                 )
             )
