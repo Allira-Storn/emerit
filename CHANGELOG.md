@@ -5,6 +5,8 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-13
+
 - The “On the ground” tab now shows a monazite prospecting hint for landable rocky bodies
   with metallic magma and mining signals. The hint does not count as a discovery or change the estimated yield.
   Emerit also reads EDDN body signals and keeps separate dates for site counts and volcanism.
