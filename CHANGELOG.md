@@ -5,6 +5,8 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-18
+
 - Recap now traces Powerplay data and goods back to the system where you collected them,
   even across sessions. It also checks the origin of salvage, settlement reactivations and delayed
   payments. Uncertain awards count once in your total and show possible systems. You can enable
