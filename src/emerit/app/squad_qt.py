@@ -27,6 +27,7 @@ from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QHBoxLayout,
     QHeaderView,
@@ -255,6 +256,13 @@ class SquadPage(QWidget):
         self.info.setStyleSheet(theme.muted_style())
         bar.addWidget(self.info, 1)
         layout.addLayout(bar)
+        self.origin_button = QToolButton()
+        self.origin_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.origin_button.setToolTip(
+            tr("Choisis le système concerné si tu le connais. Tu peux aussi laisser le gain sans attribution.")
+        )
+        self.origin_button.hide()
+        layout.addWidget(self.origin_button)
         self.justice_button = QToolButton()
         self.justice_button.setText(tr("Justice et contrebande"))
         self.justice_button.setCheckable(True)
@@ -361,6 +369,7 @@ class SquadPage(QWidget):
         )
         self.table.setItemDelegate(ElidingDelegate(self.table))  # cellule coupée : son texte entier en infobulle
         self._natural: list[int] = []
+        self._has_uncertain_origins = False
         self._content: list[int] = []  # la largeur des cellules seules, sans l'en-tête
         self._column_fit_timer = QTimer(self)
         self._column_fit_timer.setSingleShot(True)
@@ -397,6 +406,10 @@ class SquadPage(QWidget):
         theme.set_font(self.note, "caption")
         self.note.setStyleSheet(theme.muted_style())
         legend.addWidget(self.note)
+        self.review_origins = QCheckBox(tr("Proposer de préciser l’origine des mérites en cas de doute"))
+        self.review_origins.setChecked(self.main._ui_state("recap_review_origins") == "1")
+        self.review_origins.toggled.connect(self._review_origins_changed)
+        legend.addWidget(self.review_origins)
         self.glossary_button = QToolButton()
         self.glossary_button.setAutoRaise(True)
         self.glossary_button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -471,6 +484,7 @@ class SquadPage(QWidget):
     def _clear_merits(self) -> None:
         """Discard the previous period’s rows, figures and actions without changing its filter preference."""
         self.data = None
+        self._show_origins((), 0)
         self.justice_button.setChecked(False)
         self.justice_button.hide()
         self.justice_detail.clear()
@@ -690,6 +704,7 @@ class SquadPage(QWidget):
             self.invalidate_missions()
             return
         self.data = data
+        self._show_origins(data.get("private_origins", ()), result["identity"]["generation"])
         law = data.get("private_law")
         self.justice_button.setVisible(bool(law))
         if not law:
@@ -802,6 +817,49 @@ class SquadPage(QWidget):
         self._show_report()
         self._fill(data)
 
+    def _review_origins_changed(self, enabled: bool) -> None:
+        self.main._persist("recap_review_origins", "1" if enabled else "0")
+        choices = (self.data or {}).get("private_origins", ())
+        self._show_origins(choices, self._known_recap_generation)
+
+    def _show_origins(self, choices: tuple, generation: int) -> None:
+        """Keep review actions local to this received period. Never offer an unvisited system."""
+        previous = self.origin_button.menu()
+        if previous is not None:
+            previous.close()
+            self.origin_button.setMenu(None)
+            previous.deleteLater()
+        choices = tuple(item for item in choices if not item.automatic) if self.review_origins.isChecked() else ()
+        self.origin_button.setVisible(bool(choices))
+        if not choices:
+            return
+        pending = sum(item.selected is None and item.stored is None for item in choices)
+        self.origin_button.setText(
+            tr("Origine des mérites à confirmer ({0})").format(pending) if pending else tr("Origine des mérites")
+        )
+        menu = QMenu(self.origin_button)
+        self.origin_button.setMenu(menu)
+        for choice in choices:
+            stamp = i18n.interface().date_time(parse_timestamp(choice.at).astimezone(), seconds=True)
+            status = dict(choice.options).get(choice.selected, tr("origine incertaine"))
+            amount = present._merits_total_words(choice.merits, _num(choice.merits))
+            group = menu.addMenu(f"{stamp} · {amount} · {status}".replace("&", "&&"))
+            options = [
+                (key, tr("Gain local à {0}").format(name) if key == choice.local else name)
+                for key, name in choice.options
+            ]
+            options.append((None, tr("Origine incertaine ou dépôt mixte")))
+            for address, label in options:
+                action = group.addAction(label.replace("&", "&&"))
+                action.setCheckable(True)
+                action.setChecked(choice.selected == address)
+                action.setEnabled(choice.stored is None or choice.selected != address)
+                action.triggered.connect(
+                    lambda _checked, item=choice, target=address: self.engine.confirm_merit_origin(
+                        item, target, generation
+                    )
+                )
+
     def _show_invitations(self, faction: str | None, has_targets: bool) -> None:
         """Explain the current profile while preserving the period’s recorded targets and BGS activity."""
         profile = self.engine.squadron() or {}
@@ -909,6 +967,9 @@ class SquadPage(QWidget):
     def _fill(self, data: dict[str, Any]) -> None:
         self.table.setSortingEnabled(False)
         rows = present.activity_rows(data)
+        self._has_uncertain_origins = any(
+            system.get("possible_origins") for group in data.get("groups") or [] for system in group["systems"]
+        )
         self.table.setRowCount(len(rows))
         for row, entry in enumerate(rows):
             for column, (text, key, *more) in enumerate(entry["cells"]):
@@ -972,6 +1033,9 @@ class SquadPage(QWidget):
             min(w, max(heads[c], TEXT_FLOOR)) if text[c] else min(w, max(content[c], NUMBER_FLOOR))
             for c, w in enumerate(natural)
         ]
+        if self._has_uncertain_origins:
+            # The first column holds both the amount and the candidate systems for these rows.
+            floors[0] = caps[0]
         share = present.SHARE_COLUMN_INDEX
         floors[share] = min(natural[share], max(floors[share], min(content[share], SHARE_TEXT_FLOOR)))
         caps[share] = max(caps[share], floors[share])

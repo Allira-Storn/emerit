@@ -1,5 +1,6 @@
 """Exercise the visible Markets path when a prepared local read is available."""
 
+import gc
 import threading
 from dataclasses import replace
 from datetime import datetime
@@ -31,6 +32,8 @@ def test_preloaded_markets_yield_to_visible_read(settings, monkeypatch, frozen_b
         if hasattr(module, "datetime"):
             monkeypatch.setattr(module, "datetime", FrozenDatetime)
     monkeypatch.setattr(repo, "now_iso", lambda: NOW.isoformat())
+    # Collect cycles from the previous window on the GUI thread before starting new readers.
+    gc.collect()
     language = i18n.current()
     i18n.install("fr")
     _prepare(settings).close()
@@ -127,5 +130,9 @@ def test_preloaded_markets_yield_to_visible_read(settings, monkeypatch, frozen_b
             assert len(calls) == 2 and not panel.preload_retry.isVisible()
     finally:
         release.set()
-        _close(app, engine, main)
-        i18n.install(language)
+        probe.viewport.removeEventFilter(probe)
+        probe.holder.removeEventFilter(probe)
+        try:
+            _close(app, engine, main)
+        finally:
+            i18n.install(language)

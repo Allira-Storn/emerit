@@ -546,6 +546,7 @@ def _page() -> SimpleNamespace:
         filled=[],
         reports=[],
         invitations=[],
+        origins=[],
         bgs_received=[],
         bgs_errors=[],
         invalidations=[],
@@ -561,6 +562,7 @@ def _page() -> SimpleNamespace:
     page._fill = lambda data: page.filled.append(data)
     page._show_report = lambda: page.reports.append(page.report_data)
     page._show_invitations = lambda *args: page.invitations.append(args)
+    page._show_origins = lambda choices, generation: page.origins.append((choices, generation))
     return page
 
 
@@ -674,7 +676,9 @@ def test_real_recap_apply_uses_the_raw_faction_count_and_keeps_period_admission(
     squad_qt.SquadPage.apply(page, {**result, "period": "7d"})
     assert page.data is None and page.report_data is None and page.filled == [] and page.card_merits.values is None
     assert page.bgs_received == [] and page.invalidations == [True]
+    assert page.origins == []
     squad_qt.SquadPage.apply(page, result)
+    assert page.origins == [((), result["identity"]["generation"])]
     assert page.data is data and page.report_data is report and page.filled == [data] and page.reports == [report]
     context = result["personal_reports"]["bgs"]
     assert page.bgs_received == [

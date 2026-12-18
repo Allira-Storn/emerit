@@ -883,9 +883,9 @@ distances, personal merit rate, personal targets and commander signature.
 
 Your recorded Powerplay and faction work over a period — today (since midnight in your time zone), yesterday (midnight to
 midnight, 25 hours on the night the clocks go back), the last 24 hours, since the tick, the previous cycle, 7 or 30
-days — read from your journals, nothing written.
+days — calculated from your journals and any local hand-in confirmations. Reading a Recap writes nothing.
 
-- **Merits**: every `PowerplayMerits` is attached to the system you were in; its Powerplay state says reinforcement
+- **Merits** usually count in the system where you received them. Its Powerplay state says reinforcement
   (a system of the power you served), undermining (another power's system, including minerals sold there) or
   acquisition (an unoccupied system where your power was present). The payment's named beneficiary takes
   precedence. When it is missing, the Recap looks back through the journals for the last reported allegiance.
@@ -900,6 +900,44 @@ days — read from your journals, nothing written.
   past day names that day's beneficiary. Schema 62 stores that power with the decision in `system_focus.power`.
   Older target notes retain their original date and evidence. A note
   that could belong to either of two powers stays visible while its bonus remains unassigned.
+- **Power data and goods from settlements** can count in the system where you collected them.
+  The Recap uses backpack additions during a completed settlement visit and changes in the ship locker
+  when you board. A locker reading during the walk can still describe the stock before boarding.
+  In game version 4.5.0.2 a contact can write both `DeliverPowerMicroResources` and
+  `PowerplayDeliver` for one hand-in. Matching resource keys and quantities count once. These
+  deliveries leave the ship's cargo, transport ship selection and hauling measurements unchanged.
+  A named receipt or a locker decrease close to a payment can identify one collection system even
+  after several stops. If the journal omits that detail, Emerit estimates the origin of the first short burst
+  of otherwise unexplained merits when there is a single recorded source. A visit alone cannot establish
+  a pickup. Emerit can reconnect completed visits across sessions of the same identified commander.
+  A visit alone expires at the weekly Powerplay tick. A documented lot can be followed across ticks
+  while the journals still account for it. A complete inventory showing no remaining stock ends that history.
+  The payment date determines the reporting period. The Powerplay effect uses the state recorded at
+  the action, which can differ from the state at payment. A contact receipt with no identifiable
+  pickup stays unassigned. Without evidence of a separate origin or a hand-in, the usual location
+  rule still applies. A nearby sale only explains a payment within its configured merit ceiling.
+  The next application start replays available journals read-only. Emerit indexes only relevant
+  symbols, quantities and movement markers from the [Odyssey journal events](https://elite-journal.readthedocs.io/en/latest/New%20in%20Odyssey.html).
+  It does not open separate backpack or locker files. The recognized settlement [data](https://github.com/Elite-Dangerous-Almanac/Almanac-Core/blob/main/data/materials/micro-resources-data.jsonc)
+  and [item](https://github.com/Elite-Dangerous-Almanac/Almanac-Core/blob/main/data/materials/micro-resources-item.jsonc)
+  symbols exclude malware, viruses, megaship data and ordinary power regulators.
+- **Other delayed payments** use the recorded action within its award window. Trade, mined and rare
+  goods, cartographic and biological data count at sale. Power cargo counts at delivery. Scans and
+  combat use the action site even when the award comes just after a jump. Weekly assignments and
+  Operations keep separate accounting. For salvage, the Recap tracks pickups and removals by
+  commodity. For a settlement reboot, it follows the [mission ID and destination](https://elite-journal.readthedocs.io/en/latest/Station%20Services.html)
+  through redirects and looks for a visit to that system. This rule excludes donations and ordinary
+  deliveries. The game does not label every merit payment with a source. Missing records, transfers
+  and multiple plausible actions can leave an origin uncertain.
+- **Uncertain origins** appear together on the Recap screen and in the Powerplay personal report,
+  for example “Survey or Outpost · 1,200 merits”. The payment counts once in the total, without
+  estimated control points or an assumed contribution to either target. No prompt opens. To review
+  these payments, open **?** on the Recap screen and enable **Offer to resolve uncertain merit
+  origins**. The **Merit origins** menu lets you choose a system, correct a previous choice or leave
+  a mixed hand-in unresolved. Automatic matches never request confirmation. Decisions stay on
+  this computer. The report omits the inventory and the private review records.
+- **Cycle rank** follows recorded promotions after the last Powerplay snapshot for the same
+  commander and power. Merit gains alone do not establish a promotion.
 - **BGS work for all factions**: named mission effects, bounties and combat bonds,
   positive trade profit and exploration or biological data sold to an established
   station owner; failed or abandoned missions with a known issuer; and murders
@@ -1007,8 +1045,8 @@ documents on the system sheet.
 - The configured lag is 60 minutes. Across a 21-day validation sample, the longest observed delay was 54 minutes.
   Longer delays can overstate the displayed share. Estimated tick erosion may also introduce a discrepancy, up to 17
   points in that sample.
-- Rescue hand-ins are left out of every counter; measured once, they raise the undermining of the system the
-  items were picked up in, which Emerit does not credit yet.
+- Rescue hand-ins stay outside the control point estimates. Even a known pickup location does not
+  establish which system counter increased.
 - The hour your power's Powerplay target changes is to be confirmed (midnight UTC by default); a day split at the wrong hour
   shows as a contradictory proof.
 - An interval spanning gains from two game days proves neither day’s status. The deduction uses counters only.

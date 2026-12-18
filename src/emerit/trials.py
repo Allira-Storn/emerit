@@ -60,6 +60,7 @@ from emerit.catalog import (
 )
 from emerit.config import Settings
 from emerit.i18n import N_, Lang
+from emerit.journal import power_goods
 from emerit.journal.cargo import construction_delivery
 from emerit.loops import FLOOD
 from emerit.powerplay import activity_for, canonical_power, cycle_id, iso_utc, parse_timestamp, present_powers
@@ -90,7 +91,8 @@ from emerit.storage import db, repo
 # 35: extend award matching for large sales while retaining the shorter donation window.
 # 36: include system penalties when estimating flooded-market resale merits.
 # 44: identify compromised beacons and stop carrying a hunting ground past departure.
-DERIVE_VERSION = 44
+# 45: the settlement contact also emits PowerplayDeliver, without any cargo movement.
+DERIVE_VERSION = 45
 # A synthetic 1,000-mineral sample occupies about 0.46 MiB. Larger documents
 # remain unknown above this bounded storage and read limit.
 PROSPECT_EVENT_MAX_BYTES = 4 * 1024 * 1024
@@ -173,6 +175,7 @@ MERIT_SOURCES = frozenset(
         "RedeemVoucher",
         "SearchAndRescue",
         "PowerplayDeliver",
+        power_goods.RECEIPT,
         "CommunityGoalReward",
         # les scans paient aussi : un vaisseau scanné jusqu'au bout, une liaison de données d'un mégavaisseau
         "ShipTargeted",
@@ -225,6 +228,7 @@ ASSIGNMENT_SOURCES = (
     "DataScanned",
     "HoloscreenHacked",
     "PowerplayDeliver",
+    power_goods.RECEIPT,
     "SearchAndRescue",
     "MissionCompleted",
     "SellExplorationData",
@@ -277,7 +281,14 @@ def assignment_capacity(rules: GameRules, event: str, ev: Mapping[str, Any]) -> 
     if event in ("ShipTargeted", "DataScanned", "HoloscreenHacked"):
         key = {"ShipTargeted": "ship_scan", "DataScanned": "datalink_scan", "HoloscreenHacked": "holoscreen"}[event]
         return follow, _ceiling(rules, key)
+    if event == power_goods.RECEIPT:
+        # A valid on-foot receipt can be the only record of a contact hand-in.
+        receipt = power_goods.project({**ev, "event": event})
+        return (follow, math.inf) if receipt and receipt.get("MicroResources") else None
     if event in ("PowerplayDeliver", "SearchAndRescue"):
+        if event == "PowerplayDeliver" and power_goods.delivery_symbol(ev.get("Type")):
+            # There is no established per-item ceiling for these on-foot resources.
+            return follow, math.inf
         key = "power_delivery"
         if event == "SearchAndRescue":
             # un plafond par objet quand il est connu (débris d'épave, nacelles), celui d'une boîte noire sinon
@@ -2383,6 +2394,10 @@ class Deriver:
         """
         if event == "CommitCrime" and not is_murder(ev):
             return  # les voies de fait, l'amarrage sauvage et le tapage ne paient rien
+        if event == "PowerplayDeliver" and power_goods.delivery_symbol(ev.get("Type")):
+            self.pending_handin = None
+            self.loose_merits.clear()
+            return
         kind = HANDIN_KINDS[event]
         credits, items, detail = _handin_value(ev, event)
         if credits <= 0 and kind not in SCAN_KINDS:

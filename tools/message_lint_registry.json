@@ -484,6 +484,7 @@
     "src/emerit/journal/events.py": {},
     "src/emerit/journal/identity.py": {},
     "src/emerit/journal/market_snapshot.py": {},
+    "src/emerit/journal/power_goods.py": {},
     "src/emerit/journal/status.py": {},
     "src/emerit/journal/surface_sortie.py": {},
     "src/emerit/journal/tailer.py": {},
@@ -499,6 +500,8 @@
     "src/emerit/market_law.py": {},
     "src/emerit/market_selection.py": {},
     "src/emerit/markets.py": {},
+    "src/emerit/merit_handoffs.py": {},
+    "src/emerit/merit_origins.py": {},
     "src/emerit/mineral_role_context.py": {},
     "src/emerit/mineral_search.py": {},
     "src/emerit/mineral_search_reader.py": {

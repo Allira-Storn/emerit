@@ -30,6 +30,7 @@ from typing import Any
 from emerit import bgs_goals, fleet_history, ground, pledge, ranking_filters, ring_hotspots
 from emerit.bgs import active_states_observed, bgs_state, bgs_states, faction_key
 from emerit.catalog import mining_tool_signature, ship_name
+from emerit.journal import power_goods
 from emerit.powerplay import canonical_power, iso_utc, now_iso, parse_timestamp
 from emerit.records import (
     ArchiveSampleNeighbors,
@@ -2507,8 +2508,9 @@ def loop_events(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     achats et reventes (l'index `event, timestamp` sert la sélection). Les champs utiles sont lus par SQLite : un
     journal d'explorateur compte des dizaines de milliers de sauts, qu'il ne faut pas décoder un à un en Python."""
     places = ", ".join("?" for _ in LOOP_EVENTS)
-    return conn.execute(
+    rows = conn.execute(
         "SELECT event, timestamp, system_address, star_system,"
+        " CASE WHEN event='PowerplayDeliver' THEN json_extract(payload,'$.Type') END AS delivered,"
         " json_extract(payload, '$.SystemAddress') AS address, json_extract(payload, '$.StarSystem') AS name,"
         " json_extract(payload, '$.Count') AS count, json_extract(payload, '$.Rank') AS rank,"
         " json_extract(payload, '$.JumpDist') AS jump_dist, json_extract(payload, '$.TotalSale') AS total_sale,"
@@ -2517,7 +2519,10 @@ def loop_events(conn: sqlite3.Connection) -> list[sqlite3.Row]:
         f" FROM journal_events WHERE event IN ({places})"
         " AND (event != 'Location' OR json_extract(payload, '$.Docked') = 1) ORDER BY timestamp, event_id",
         LOOP_EVENTS,
-    ).fetchall()
+    )
+    return [
+        row for row in rows if row["event"] != "PowerplayDeliver" or not power_goods.delivery_symbol(row["delivered"])
+    ]
 
 
 # Ce qui décrit une boucle de minage (2 octobre 2026) : chargements et arrêts du jeu, sauts, supercroisière, amarrages,
@@ -5070,9 +5075,11 @@ def _read_fleet(conn: sqlite3.Connection) -> Fleet:
         return Fleet()
     transport: Ship | None = None
     rule = ""
-    delivered = conn.execute(
-        "SELECT timestamp FROM journal_events WHERE event = 'PowerplayDeliver' ORDER BY timestamp DESC LIMIT 1"
-    ).fetchone()
+    deliveries = conn.execute(
+        "SELECT timestamp, CASE WHEN json_valid(payload) THEN json_extract(payload,'$.Type') END"
+        " FROM journal_events WHERE event='PowerplayDeliver' ORDER BY timestamp DESC"
+    )
+    delivered = next((row for row in deliveries if not power_goods.delivery_symbol(row[1])), None)
     before_key = next((key for at, key in history if at <= str(delivered[0])), None) if delivered else None
     if before_key is not None:
         found = latest.get(before_key)

@@ -1669,6 +1669,8 @@ def where_text(system: Mapping[str, Any], translate: Any = _identity, *, lang: s
     """« Exploité de Li Yong-Rui », « Consolidé d'Arissa Lavigny-Duval », « inoccupé » : l'état Powerplay du système
     quand tu y étais ; dans la langue de `translate` (une `Lang` pour un message, `tr` à l'écran). `lang` : la langue
     des termes du jeu (None : ceux de l'affichage)."""
+    if system.get("possible_origins"):
+        return str(translate(N_("Origine incertaine")))
     state = terms.term("pp_state", system["state"], lang) if system.get("state") else ""
     if system.get("power"):
         power = str(system["power"])

@@ -31725,3 +31725,43 @@ msgstr "Player observations on the Frontier forums, 2024–2025: 6 merits per un
 msgctxt "rules.loops.transport.quota.source"
 msgid "Les relevés publiés sur les forums Frontier en 2024-2025 donnent 15 unités au départ, 250 au rang 100 et environ 15 unités supplémentaires tous les six rangs. Les journaux attestent au moins 500 unités retirées en onze minutes à haut rang. Le plafond reste inconnu."
 msgstr "Player observations on the Frontier forums in 2024–2025 give 15 units initially, 250 at rank 100 and about 15 extra units every six ranks. Game journals record at least 500 units collected in eleven minutes at high rank. The upper limit is unknown."
+
+#: src/emerit/app/engine.py:11347
+msgid "Le bilan a changé. Vérifie à nouveau le gain de mérites."
+msgstr "The recap has changed. Check the merit payment again."
+
+#: src/emerit/app/engine.py:11361 src/emerit/app/squad_qt.py:839
+msgid "Origine des mérites"
+msgstr "Merit origins"
+
+#: src/emerit/app/squad_qt.py:839
+msgid "Origine des mérites à confirmer ({0})"
+msgstr "Merit origins to confirm ({0})"
+
+#: src/emerit/app/squad_qt.py:845
+msgid "origine incertaine"
+msgstr "uncertain origin"
+
+#: src/emerit/app/squad_qt.py:849
+msgid "Gain local à {0}"
+msgstr "Earned locally in {0}"
+
+#: src/emerit/app/squad_qt.py:851
+msgid "Origine incertaine ou dépôt mixte"
+msgstr "Uncertain origin or mixed hand-in"
+
+#: src/emerit/contribution.py:1733
+msgid "Peut-être {0}"
+msgstr "Possibly {0}"
+
+#: src/emerit/share.py:1673
+msgid "Origine incertaine"
+msgstr "Uncertain origin"
+
+#: src/emerit/app/squad_qt.py:410
+msgid "Proposer de préciser l’origine des mérites en cas de doute"
+msgstr "Offer to resolve uncertain merit origins"
+
+#: src/emerit/app/squad_qt.py:262
+msgid "Choisis le système concerné si tu le connais. Tu peux aussi laisser le gain sans attribution."
+msgstr "Select the system if you know it. You can also leave the payment unassigned."

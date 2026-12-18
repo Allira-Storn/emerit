@@ -9459,6 +9459,9 @@ def activity_rows(data: Mapping[str, Any]) -> list[dict[str, Any]]:
             work = system.get("faction") or {}
             points = sum((system.get("cp") or {}).values())
             name = contribution.system_name(system, ui)
+            if system.get("possible_origins"):
+                count = system["total_merits"]
+                name = f"{_merits_total_words(count, ui.num(count), lang=ui)} · {name}"
             delta = system.get("influence_delta")
             influence = ""
             if system.get("faction_present") and system.get("influence") is not None:
@@ -9478,7 +9481,11 @@ def activity_rows(data: Mapping[str, Any]) -> list[dict[str, Any]]:
                     # le filtre « travail pour la faction » de la tuile Faction du Bilan
                     "faction_work": bgs_recap.has_work(work),
                     "cells": [
-                        [("★ " if system.get("target") else "") + name, name.casefold()],
+                        [
+                            ("★ " if system.get("target") else "") + name,
+                            name.casefold(),
+                            *([name] if system.get("possible_origins") else []),
+                        ],
                         [tr(ACTIVITY_GROUP_LABELS.get(key, key)), [order.get(key, 9), name.casefold()]],
                         [
                             share.where_text(system, tr, lang=None),

@@ -25,6 +25,7 @@ from typing import Any
 
 from emerit import market_law, rare_eligibility
 from emerit.catalog import classify_station, commodity_symbol
+from emerit.journal import power_goods
 from emerit.journal.cargo import construction_delivery
 from emerit.journal.market_snapshot import rarity_items
 from emerit.market_facts import MarketRarityReader, MarketSaleFact, RarityBudget
@@ -347,6 +348,9 @@ def _cargo(
 
 def _trade_cargo_delta(event, data):
     key = _symbol(data.get("Type"))
+    if event == "PowerplayDeliver" and power_goods.delivery_symbol(data.get("Type")):
+        # A competing merit source, but nothing left the ship's cargo hold.
+        return key, 0
     count = _integer(data.get("Count"))
     if not key or count is None:
         return key, None

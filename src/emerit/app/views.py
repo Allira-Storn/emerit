@@ -52,7 +52,7 @@ from emerit.app.present import (
 from emerit.bgs import state_key
 from emerit.config import Settings
 from emerit.i18n import Lang
-from emerit.powerplay import cycle_id, cycle_start, iso_utc, parse_timestamp
+from emerit.powerplay import canonical_power, cycle_id, cycle_start, iso_utc, parse_timestamp
 from emerit.rules import GameRules
 from emerit.storage import repo, schema
 
@@ -1055,6 +1055,40 @@ def _open_game_seconds(conn: sqlite3.Connection, since: str, now: datetime) -> i
     return int(total)
 
 
+def _latest_promotion(conn: sqlite3.Connection, snapshot: sqlite3.Row, moment: str, power: str | None) -> int | None:
+    """Follow rank changes since this commander's snapshot, within one pledge only."""
+    _, _, reported, owner, at, file_id, line_no = snapshot
+    if not owner or not isinstance(reported, str) or not reported or owner != repo.active_journal_scope(conn):
+        return None
+    if power and canonical_power(power) != canonical_power(reported):
+        return None
+    rank = None
+    for event, payload in conn.execute(
+        "SELECT event,payload FROM journal_events WHERE commander_scope=?"
+        " AND event IN ('PowerplayRank','PowerplayLeave','PowerplayDefect','PowerplayJoin',"
+        " 'ClearSavedGame','NewCommander')"
+        " AND (timestamp,file_id,line_no)>(?,?,?) AND timestamp<=? ORDER BY timestamp,file_id,line_no,event_id",
+        (owner, at, file_id, line_no, moment),
+    ):
+        if event != "PowerplayRank":
+            return None
+        try:
+            data = json.loads(payload)
+        except (ValueError, TypeError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        value, source = data.get("Rank"), data.get("Power")
+        if (
+            type(value) is int
+            and 0 <= value < 2**31
+            and isinstance(source, str)
+            and canonical_power(source) == canonical_power(reported)
+        ):
+            rank = value
+    return rank
+
+
 def cycle_view(
     conn: sqlite3.Connection, now: datetime, rules: GameRules | None = None, power: str | None = None
 ) -> dict[str, Any]:
@@ -1089,12 +1123,16 @@ def cycle_view(
     # rang et total : la méta écrite au dernier événement `Powerplay` traité, sinon le dernier `Powerplay` du journal
     # (une base relue par une version antérieure n'a pas la méta avant le prochain chargement du jeu)
     latest = conn.execute(
-        "SELECT json_extract(payload, '$.Rank'), json_extract(payload, '$.Merits') FROM journal_events"
-        " WHERE event = 'Powerplay' ORDER BY timestamp DESC, event_id DESC LIMIT 1"
+        "SELECT json_extract(payload, '$.Rank'), json_extract(payload, '$.Merits'),"
+        " json_extract(payload, '$.Power') AS power,commander_scope,timestamp,file_id,line_no FROM journal_events"
+        " WHERE event = 'Powerplay' AND timestamp<=? ORDER BY timestamp DESC,file_id DESC,line_no DESC LIMIT 1",
+        (moment,),
     ).fetchone()
     rank = repo.get_meta(conn, repo.POWERPLAY_RANK_META_KEY)
     if not (rank and rank.isdigit()) and latest is not None and latest[0] is not None:
         rank = str(latest[0])
+    if latest is not None and (promotion := _latest_promotion(conn, latest, moment, power)) is not None:
+        rank = str(promotion)
     meta_total = repo.get_meta(conn, repo.POWERPLAY_MERITS_META_KEY)
     if not (meta_total and meta_total.isdigit()) and latest is not None and latest[1] is not None:
         meta_total = str(latest[1])
@@ -1103,6 +1141,9 @@ def cycle_view(
         if current_total is not None
         else (int(meta_total) if meta_total and meta_total.isdigit() else None)
     )
+    if latest is not None and latest[3] != repo.active_journal_scope(conn):
+        # The previous commander's rank and lifetime total are not a fallback for a new session.
+        rank = total = None
     points = undermining = None
     if rules is not None and power:
         # des points de SAPE : seuls les mérites gagnés en sape, chacun converti par le taux de la sape (4,6

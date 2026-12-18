@@ -12,6 +12,7 @@ from typing import Any
 
 from emerit import justice
 from emerit.catalog import STRONGHOLD_CARRIER_NAMES, is_stronghold_carrier_name
+from emerit.journal import power_goods
 from emerit.records import EventRow
 
 RETAINED_EVENTS: frozenset[str] = frozenset(
@@ -115,6 +116,7 @@ RETAINED_EVENTS: frozenset[str] = frozenset(
         # d'une escale de boucle de minage (`mining_loops._stops`)
         "Disembark",
         "Embark",
+        *power_goods.EVENTS,
         # vaisseau
         "Loadout",
         "ShipyardSwap",
@@ -144,6 +146,7 @@ RETAINED_EVENTS: frozenset[str] = frozenset(
         "FactionKillBond",
         "CapShipBond",
         "MissionAccepted",
+        "MissionRedirected",
         "MissionCompleted",
         "MissionFailed",
         "MissionAbandoned",
@@ -198,6 +201,8 @@ def should_retain(ev: dict[str, Any], carrier_names: Iterable[str] = STRONGHOLD_
     event = ev.get("event")
     if event not in RETAINED_EVENTS:
         return False
+    if event in power_goods.EVENTS:
+        return power_goods.project(ev) is not None
     if event == "Statistics":
         return bool(justice.statistics(ev))
     if event == "Scan":
@@ -213,6 +218,10 @@ def should_retain(ev: dict[str, Any], carrier_names: Iterable[str] = STRONGHOLD_
 
 def redact(ev: dict[str, Any]) -> dict[str, Any]:
     event = str(ev.get("event"))
+    if event in power_goods.EVENTS:
+        return power_goods.project(ev) or {"event": event, "timestamp": ev.get("timestamp")}
+    if event == "MissionRedirected":
+        return {key: ev[key] for key in ("timestamp", "event", "MissionID", "NewDestinationSystem") if key in ev}
     if event == "Statistics":
         return {"timestamp": ev.get("timestamp"), "event": event, **justice.statistics(ev)}
     if event in ("CrimeConfirm", "CrimeBountyPayoff", "Surrender"):

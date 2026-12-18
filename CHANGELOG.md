@@ -5,6 +5,15 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Recap now traces Powerplay data and goods back to the system where you collected them,
+  even across sessions. It also checks the origin of salvage, settlement reactivations and delayed
+  payments. Uncertain awards count once in your total and show possible systems. You can enable
+  manual confirmation from the Recap help menu. On the first launch after this update, Emerit
+  rereads available journals to apply these corrections.
+- Turning in settlement resources no longer changes the suggested transport ship, cargo tracking
+  or rare commodity routes. The Powerplay summary now reflects promotions during play.
+- Starting a new commander session invalidates open personal reports. Reopen the preview before sending.
+
 ## [1.5.0] - 2026-12-13
 
 - The “On the ground” tab now shows a monazite prospecting hint for landable rocky bodies

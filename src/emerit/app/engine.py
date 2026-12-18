@@ -54,6 +54,7 @@ from emerit import (
     justice,
     loops,
     market_selection,
+    merit_origins,
     mineral_role_context,
     mineral_search,
     mineral_search_reader,
@@ -120,7 +121,7 @@ from emerit.catalog import PAD_RANK, ship_name
 from emerit.collector import prepare_database, start_writer
 from emerit.config import DEFAULT_UPDATE_URL, ENRICH_MAX_PER_RUN, Settings
 from emerit.i18n import N_, Lang, Refusal, tr
-from emerit.journal import identity
+from emerit.journal import identity, power_goods
 from emerit.journal.events import RETENTION_SIGNATURE
 from emerit.journal.status import STATUS_FILE, StatusWatcher, SurfaceStatus
 from emerit.journal.tailer import JOURNAL_GLOB, RETENTION_META_KEY, JournalTailer, begin_initial_import, last_timestamp
@@ -342,7 +343,9 @@ _RECAP_BGS_EVENTS = frozenset(
         "CommitCrime",
     }
 )
-_RECAP_MERIT_EVENTS = frozenset({"Powerplay", "PowerplayMerits", "SearchAndRescue"})
+_RECAP_MERIT_EVENTS = frozenset(
+    {"Powerplay", "PowerplayMerits", "SearchAndRescue", "PowerplayDeliver", *power_goods.EVENTS}
+)
 _RECAP_CONTEXT_JOBS = frozenset(
     {"rescan", "derive", "powerplay", "history", "enrich", "factions", "seed", "prune", "markets", "sites"}
 )
@@ -9400,10 +9403,11 @@ class AppEngine:
         events = {row.event for row in rows}
         if "JoinedSquadron" in events or events & SQUADRON_LEFT_EVENTS:
             self._notify_committed_membership(rows)
-        bgs = bool(events & _RECAP_BGS_EVENTS)
-        merits = bool(events & _RECAP_MERIT_EVENTS)
+        commander_changed = bool(events & {"LoadGame", "NewCommander", "ClearSavedGame"})
+        bgs = commander_changed or bool(events & _RECAP_BGS_EVENTS)
+        merits = commander_changed or bool(events & _RECAP_MERIT_EVENTS)
         if bgs or merits:
-            self.forget_recap()
+            self.forget_recap(commander_changed=commander_changed)
             self._emit(
                 "recap_committed",
                 {
@@ -11062,6 +11066,7 @@ class AppEngine:
             {
                 "mission_facts": received["mission_facts"],
                 "bgs_facts": received["bgs_facts"],
+                "origins": received.get("origins", ()),
                 "report_configured": report_configured,
             }
             if include_missions
@@ -11195,7 +11200,11 @@ class AppEngine:
             raise RecapSuperseded("Recap context changed")
         return {
             "period": legacy["period"],
-            "activity": {**copy.deepcopy(legacy["activity"]), **({"private_law": private_law} if private_law else {})},
+            "activity": {
+                **copy.deepcopy(legacy["activity"]),
+                **({"private_law": private_law} if private_law else {}),
+                **({"private_origins": legacy["origins"]} if legacy.get("origins") else {}),
+            },
             "computed_at": legacy["computed_at"],
             "identity": identity,
             "bgs_factions": bgs,
@@ -11234,10 +11243,15 @@ class AppEngine:
     def commander_name(self) -> str | None:
         """Ton nom de commandant, relu dans tes journaux (jamais gardé en base, décision D160) ; None sans journal."""
         now = time.monotonic()
-        if self._commander is not None and now - self._commander[0] < 60.0:
-            return self._commander[1]
+        with self._recap_lock:
+            generation = self._recap_generation
+            if self._commander is not None and now - self._commander[0] < 60.0:
+                return self._commander[1]
         name = identity.commander_name(self.settings.journal_dir)
-        self._commander = (now, name)
+        with self._recap_lock:
+            if generation != self._recap_generation:
+                return None
+            self._commander = (now, name)
         return name
 
     def recap(
@@ -11312,6 +11326,7 @@ class AppEngine:
                 "report_lang": lang,
                 "computed_at": computed_at,
                 "report_configured": facts["report_configured"],
+                **({"origins": facts["origins"]} if facts.get("origins") else {}),
                 "bgs_factions": bgs_snapshot,
                 "mission_factions": {
                     "schema_version": 1,
@@ -11326,16 +11341,43 @@ class AppEngine:
             self._recap_cache[chosen] = (time.monotonic(), result)
             return result
 
+    def confirm_merit_origin(self, choice: merit_origins.Choice, address: int | None, generation: int) -> _WriteHandle:
+        """Only accept a payment shown in a current, private Recap receipt."""
+
+        def save(conn: sqlite3.Connection) -> None:
+            with self._recap_lock:
+                current = generation == self._recap_generation and any(
+                    choice in result.get("origins", ()) for _, result in self._recap_cache.values()
+                )
+            if not current or not merit_origins.confirm(conn, choice, address):
+                raise Refusal(N_("Le bilan a changé. Vérifie à nouveau le gain de mérites."))
+
+        def after() -> None:
+            self.forget_recap()
+            self._emit(
+                "recap_committed",
+                {
+                    "generation": self.recap_generation(),
+                    "missions": False,
+                    "bgs": False,
+                    "merits": True,
+                },
+            )
+
+        return self._write(N_("Origine des mérites"), save, after)
+
     def recap_generation(self) -> int:
         """Return the current RAM-only Recap admission generation."""
         with self._recap_lock:
             return self._recap_generation
 
-    def forget_recap(self) -> None:
+    def forget_recap(self, *, commander_changed: bool = False) -> None:
         """Le prochain bilan se refait (une signature, la langue du salon Bilan ont changé)."""
         with self._recap_lock:
             self._recap_generation += 1
             self._recap_cache.clear()
+            if commander_changed:
+                self._commander = None
 
     def activity_signature(self) -> str:
         """Le nom saisi à la place de ton nom de commandant pour signer ton rapport personnel ; vide : ton nom."""

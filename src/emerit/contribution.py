@@ -5,7 +5,8 @@
 sur une période, système par système, rangée en cibles de l'escadron, systèmes de ta puissance, systèmes de la faction
 et ailleurs.
 
-Tout vient de tes journaux (`journal_events`). Un `PowerplayMerits` est rattaché au système où tu étais : son état
+Personal journals supply the awards. A reviewed settlement hand-in can override the delivery location.
+Par défaut, un `PowerplayMerits` est rattaché au système où tu étais : son état
 Powerplay, lu au saut ou à l'arrivée en jeu, dit renforcement (un système de ta puissance), déstabilisation (celui d'une
 autre) ou acquisition (inoccupé) ; en mode Opération, les mérites ne viennent d'aucun système. Pour la faction suivie :
 les effets d'influence des missions (`MissionCompleted.FactionEffects`, un « + » par cran, dans le système qu'ils
@@ -39,7 +40,7 @@ from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from typing import Any
 
-from emerit import focus, influence, justice, market_law, pledge, terms, tracking
+from emerit import focus, influence, justice, market_law, merit_origins, pledge, terms, tracking
 from emerit.bgs import faction_key, same_faction
 from emerit.catalog import PLAYER_CARRIER_STATION_TYPES
 from emerit.i18n import N_, Lang
@@ -153,6 +154,7 @@ class SystemWork:
     address: int | None
     name: str
     unknown_location: bool = field(default=False, kw_only=True)
+    possible_origins: tuple[str, ...] = field(default=(), kw_only=True)
     power: str | None = None  # la puissance qui le tenait quand tu y étais
     state: str | None = None
     merits: dict[str, int] = field(default_factory=dict)
@@ -243,6 +245,7 @@ class _Context:
     station_government: str | None = None
     operation: bool = False
     pledged_power: str = ""
+    possible_origins: tuple[str, ...] = ()
     # les puissances présentes (`present_powers`), None si l'arrivée ne les dit pas
     powers: frozenset[str] | None = None
 
@@ -348,6 +351,29 @@ def _handin_kind(rules: GameRules, handin: _Handin | None, moment: str, gained: 
     return kind
 
 
+def _previous_handin(
+    conn: sqlite3.Connection, rules: GameRules, start: datetime, admitted: dict[int, int]
+) -> _Handin | None:
+    """A hand-in can straddle the report boundary. Carry only the unpaid part of its ceiling."""
+    owner_sql, owners = _personal_scope(conn)
+    prior: _Handin | None = None
+    for row in conn.execute(
+        "SELECT event_id, event, timestamp, payload FROM journal_events WHERE timestamp>=? AND timestamp<?"
+        " AND event IN ('SearchAndRescue','PowerplayMerits','LoadGame','Shutdown')"
+        f"{owner_sql} ORDER BY timestamp,file_id,line_no,event_id",
+        (iso_utc(start - timedelta(seconds=rules.verification.handin_follow_seconds)), iso_utc(start), *owners),
+    ):
+        if row["event"] in HANDIN_EVENTS:
+            prior = _handin_of(rules, row["event"], _payload(row), row["timestamp"])
+        elif row["event"] == "PowerplayMerits":
+            amount = admitted.get(row["event_id"], _int(_payload(row).get("MeritsGained")))
+            if amount > 0:
+                _handin_kind(rules, prior, row["timestamp"], amount)
+        else:
+            prior = None
+    return prior
+
+
 def _kind(ctx: _Context, power: str, rules: GameRules, handin: str | None = None) -> str:
     """Classify local merits by Powerplay effect and the commander's power. An unoccupied system can count for
     acquisition unless its reported power list excludes the commander. Unclassified effects use the fallback
@@ -365,6 +391,42 @@ def _kind(ctx: _Context, power: str, rules: GameRules, handin: str | None = None
     if ctx.state == "Unoccupied" and can_acquire(ctx.powers, power):
         return "acquisition"
     return "other"
+
+
+def _credit(
+    conn: sqlite3.Connection,
+    rules: GameRules,
+    ctx: _Context,
+    kind: str,
+    gained: int,
+    candidate: merit_origins.Candidate | None,
+    choices: list[merit_origins.Choice] | None = None,
+) -> tuple[_Context, str]:
+    """Resolve one payment without changing the physical context of later events."""
+    if candidate is None or kind in ("operation", "assignment"):
+        return ctx, kind
+    if candidate.linked is None:
+        if kind != "reinforcement" or candidate.depot != ctx.address:
+            return ctx, kind
+        if not candidate.visits:
+            # A contact receipt survived but the pickup did not. No candidate
+            # system to propose, and no counter to credit.
+            return _Context(pledged_power=ctx.pledged_power), "other"
+    elif (kind == "salvage") != (candidate.linked.kind == "salvage"):
+        return ctx, kind
+    choice = candidate.choice(conn, ctx.name or str(ctx.address), gained)
+    if choices is not None:
+        choices.append(choice)
+    if choice.selected is not None and choice.selected == ctx.address:
+        return ctx, kind
+    origin = _Context(pledged_power=ctx.pledged_power)
+    if choice.selected is not None:
+        origin.arrive(candidate.visits[choice.selected])
+    else:
+        origin.possible_origins = tuple(
+            sorted({name for address, name in choice.options if address != choice.local}, key=str.casefold)
+        )
+    return origin, "salvage" if kind == "salvage" else _kind(origin, ctx.pledged_power, rules)
 
 
 def _sources(events: Iterable[str]) -> tuple[str, ...]:
@@ -503,12 +565,13 @@ def undermining_gains(
     begin, finish = iso_utc(start), iso_utc(end)
     real, parts = pledge.merit_lines(conn, begin, finish)
     ctx = _seed_context(conn, begin, real)
+    origins = merit_origins.candidates(conn, rules, start, end)
     boosts = Boosts.load(conn, rules)
     watch = _watch(conn, rules, start)  # une affectation n'est pas une sape (D195)
     gains: list[tuple[int, float, float]] = []
     events = _sources((*CONTEXT_EVENTS, "GameModeChange", *PLEDGE_EVENTS, *HANDIN_EVENTS))
     marks = ", ".join("?" for _ in events)
-    handin: _Handin | None = None
+    handin = _previous_handin(conn, rules, start, real)
     for row in conn.execute(
         "SELECT event_id, event, timestamp, payload FROM journal_events WHERE timestamp >= ? AND timestamp < ?"
         f" AND event IN ({marks}) ORDER BY timestamp, event_id",
@@ -545,8 +608,9 @@ def undermining_gains(
                 gained -= split
             token: dict[str, Any] = {}
             kind = _gain_kind(ctx, earned_power, rules, handin, watch, boosts.squadron, gained, moment, token)
+            credit, kind = _credit(conn, rules, ctx, kind, gained, origins.get(row["event_id"]))
             if kind == "undermining":
-                gains.append((gained, *boosts.at(rules, ctx, earned_power, "undermining", moment)))
+                gains.append((gained, *boosts.at(rules, credit, earned_power, "undermining", moment)))
             elif kind == "assignment":
                 other = _kind(ctx, earned_power, rules)
                 token.update(kind=other, boosts=boosts.at(rules, ctx, earned_power, other, moment))
@@ -1178,6 +1242,7 @@ def _summarize(
     closed: bool = False,
     mission_facts: _MissionFacts | None = None,
     bgs_facts: _BgsFacts | None = None,
+    choices: list[merit_origins.Choice] | None = None,
 ) -> tuple[dict[str, Any], Trail]:
     """`summarize`, et la piste datée de ce qu'il a compté, système par système : chaque gain de mérites (instant,
     sorte, mérites) et chaque action pour la faction suivie (instant, champ de `FactionWork`, quantité). La même
@@ -1188,6 +1253,7 @@ def _summarize(
     real, parts = pledge.merit_lines(conn, begin, finish)
     owner_sql, owners = _personal_scope(conn) if bgs_facts is not None else ("", ())
     ctx = _seed_context(conn, begin, real, (owner_sql, owners))
+    origins = merit_origins.candidates(conn, rules, start, end)
     givers: dict[int, str] = {}
     for row in conn.execute(
         "SELECT payload FROM journal_events WHERE event = 'MissionAccepted' AND timestamp >= ? AND timestamp < ?"
@@ -1202,11 +1268,12 @@ def _summarize(
     )  # escadron et cible du jour relevée : ils majorent tes mérites sans majorer les points
     watch = _watch(conn, rules, start)  # le juge des affectations de la dérivation, sur les mêmes événements
     systems: dict[int | None, SystemWork] = {}
+    uncertain: dict[tuple[str, ...], SystemWork] = {}
     trail: Trail = {}
     operation = 0
     # pilotes scannés jusqu'au bout dans le système où tu es : qui vole pour une puissance (victimes des meurtres)
     pilots: dict[str, bool] = {}
-    handin: _Handin | None = None  # la dernière remise : ses mérites la suivent de près
+    handin = _previous_handin(conn, rules, start, real)
     for row in conn.execute(
         "SELECT payload FROM journal_events WHERE event = 'ShipTargeted' AND timestamp >= ? AND timestamp < ?"
         " AND timestamp >= COALESCE((SELECT MAX(timestamp) FROM journal_events WHERE timestamp < ?"
@@ -1233,10 +1300,12 @@ def _summarize(
                 {"at": moment, "field": name, "amount": amount}
             )
 
-    def book(place: SystemWork, here: SystemWork | None, kind: str, gained: int, moment: str) -> dict[str, Any] | None:
+    def book(
+        place: SystemWork, here: SystemWork | None, kind: str, gained: int, moment: str, credit: _Context
+    ) -> dict[str, Any] | None:
         """Compte un gain de cette sorte dans le système (mérites, points) et le date dans sa piste ; rend l'entrée."""
         place.merits[kind] = place.merits.get(kind, 0) + gained
-        squadron, focus = boosts.at(rules, ctx, ctx.pledged_power, kind, moment)
+        squadron, focus = boosts.at(rules, credit, credit.pledged_power, kind, moment)
         if kind in CP_KINDS:
             # gain par gain : en sape, la partie entière de chaque gain ÷ 4,6 (mesuré), ÷ 5,06 avec l'avantage
             # d'escadron, ÷ 6,16 avec lui dans la cible du jour relevée, comme la synthèse du cycle ; le renfort
@@ -1246,14 +1315,14 @@ def _summarize(
             )
         if here is None or here.address is None:
             return None
-        here.power, here.state = ctx.power, ctx.state
+        here.power, here.state = credit.power, credit.state
         entry = {
             "at": moment,
             "kind": kind,
             "merits": gained,
             "squadron": squadron,
             "focus": focus,
-            "power": ctx.pledged_power,
+            "power": credit.pledged_power,
         }
         trail.setdefault(here.address, {"merits": [], "faction": []})["merits"].append(entry)
         return entry
@@ -1389,7 +1458,7 @@ def _summarize(
                 # `trials.Deriver._merits`) ; jamais en mode Opération
                 place = here or work(None)
                 other = _kind(ctx, earned_power, rules)
-                entry = book(place, here, "assignment", split, moment)
+                entry = book(place, here, "assignment", split, moment, ctx)
                 quest.update(
                     place=place, entry=entry, kind=other, boosts=boosts.at(rules, ctx, earned_power, other, moment)
                 )
@@ -1401,8 +1470,15 @@ def _summarize(
             if kind == "operation":
                 operation += gained
                 continue
-            place = here or work(None)
-            entry = book(place, here, kind, gained, moment)
+            credit, kind = _credit(conn, rules, ctx, kind, gained, origins.get(row["event_id"]), choices)
+            if credit is not ctx:
+                here = work(credit.address, credit.name) if credit.address is not None else None
+            if credit.possible_origins:
+                names = credit.possible_origins
+                place = uncertain.setdefault(names, SystemWork(address=None, name=names[0], possible_origins=names))
+            else:
+                place = here or work(None)
+            entry = book(place, here, kind, gained, moment, credit)
             if kind == "assignment":
                 # de quoi le rendre à sa sorte si une vente de données le reprend (`give_back`)
                 other = _kind(ctx, earned_power, rules)
@@ -1456,6 +1532,7 @@ def _summarize(
                 mark(here, moment, other["kind"], amount)
                 here.seen(moment)
     kept = [entry for entry in systems.values() if entry.total_merits or not entry.faction.empty()]
+    kept.extend(uncertain.values())
     _enrich(conn, kept, faction, start, power, squad_set)
     if shares:
         _shares(conn, rules, kept, trail, power, start, end, closed)
@@ -1671,6 +1748,8 @@ def _system_dict(entry: SystemWork, rules: GameRules) -> dict[str, Any]:
     data = asdict(entry)
     if not entry.unknown_location:
         del data["unknown_location"]
+    if not entry.possible_origins:
+        del data["possible_origins"]
     data["total_merits"] = entry.total_merits
     data["cp"] = _cp([entry])
     return data
@@ -1678,6 +1757,10 @@ def _system_dict(entry: SystemWork, rules: GameRules) -> dict[str, Any]:
 
 def system_name(system: Mapping[str, Any], language: Lang) -> str:
     """Word an unlocated gain in the display language and preserve every reported system name."""
+    if sites := system.get("possible_origins"):
+        if len(sites) == 1:
+            return language.tr(N_("Peut-être {0}")).format(sites[0])
+        return language.tr(N_("{0} ou {1}")).format(", ".join(sites[:-1]), sites[-1])
     return language.tr(N_("Système inconnu")) if system.get("unknown_location") else str(system["name"])
 
 
@@ -1754,6 +1837,7 @@ def load_recap(
     start, end = period_bounds(period, now, local)
     collector = _MissionFacts()
     all_factions = _BgsFacts()
+    choices: list[merit_origins.Choice] = []
     activity, _trail = _summarize(
         conn,
         rules,
@@ -1765,12 +1849,14 @@ def load_recap(
         closed=period in CLOSED_PERIODS,
         mission_facts=collector,
         bgs_facts=all_factions,
+        choices=choices,
     )
     activity.update(period=period, period_label=PERIODS[period])
     missions = collector.finish(conn, period, start, end)
     return {
         "activity": activity,
         "mission_facts": missions,
+        **({"origins": tuple(choices)} if choices else {}),
         "bgs_facts": all_factions.finish(conn, missions, period, start, end),
     }
 
