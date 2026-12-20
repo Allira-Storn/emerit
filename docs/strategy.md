@@ -625,17 +625,13 @@ Each send goes off the interface thread under a view name of its own (`share_sen
 and each result comes back to the preview that sent it. A preview closed while its message is on its way reports
 the outcome in the status bar, identifying its received destination.
 
-For a manual send, including the Settings test and explicit CLI share, the built-in transport makes at most one POST with
-`wait=true`, without an automatic retry or redirect. A confirmation requires a received message ID: an ASCII-decimal
-string of at most 20 characters, with a value from 1 through 2^64−1. Leading zeroes within that bound are accepted.
-The ID is kept in the in-memory completion, not added to a persistent history. Responses larger than 1 MiB are not
-accepted as confirmation; at most 1 MiB plus one detection byte is read. This is Emerit's safety ceiling, not a
-Discord limit. A missing or invalid ID, an oversized response or a lost
-response leaves the outcome unconfirmed: check Discord before sending again. One request reduces duplicates caused by
-this client's retries; it is not a universal guarantee of exactly-once delivery. The same confirmed captured send
-identity cannot be resent from the same preview, even if its status display fails. It compares the destination kind by
-value and the captured payload, context and engine by object identity, not by content. A new projection or separate
-preview does not gain a universal deduplication guarantee.
+Each manual click makes at most one request. A new message uses POST with `wait=true`. Updating the daily
+personal report uses PATCH on the recorded message in the same webhook and thread. Both paths reject redirects
+and never retry automatically. Emerit makes no Discord read request. Confirmation requires an ASCII decimal
+message ID of at most 20 characters in the range 1 to 2^64−1, including any leading zeroes. A PATCH must return
+the same ID. Emerit reads up to 1 MiB plus one detection byte. Duplicate JSON keys, oversized replies and
+missing or unexpected IDs leave the outcome unconfirmed. The same confirmed action cannot be repeated from
+the same preview, even if displaying the confirmation fails.
 Automatic alerts and weekly reports retain their separate existing behavior. A Settings test still resolves its route
 in the worker and shares a result view with other tests; a changed route or overlapping tests do not gain a new
 click-time route or callback guarantee from this change.
@@ -649,7 +645,7 @@ the all-data, squadron-targets and BGS entries in that order, followed by the di
 The dialog separates the period, the **All data** / **squadron targets only** filter, and the displayed
 **Powerplay only** / **BGS only** part. The filter remains available in both parts: squadron targets are not a
 synonym for Powerplay. The preview identifies **Destination: Powerplay recap** or **Destination: BGS recap**,
-and **Send to…** names that same destination. **Only the part shown is sent or copied.** This means the entire
+with the last digits of the linked webhook and thread. **Only the part shown is sent or copied.** This means the entire
 selected document, including its scrollable content, not just the viewport. No second message or hidden part is
 sent. Without a linked personal destination, preview and copying remain available but sending is unavailable.
 
@@ -664,6 +660,30 @@ game terms. The public digest and card previews retain their existing behaviour.
 The inline report pane of the Recap screen shows both received personal documents together, each with its own
 title, destination and language. It does not add a part selector or combine them into a mixed outgoing message.
 Only the dialog selects a part for a particular copy or send.
+
+**One personal report per local day.** Choose **Publish** to start a report. On your next visit the preview
+shows the last confirmed time. **Update** replaces the whole message with the preview. For example, publish
+a BGS report at 15:00, restart Emerit and update it at 22:00. Choose **Send separately** for a seven-day
+summary to keep both messages. The next **Update** still edits the original BGS message. Changing the period,
+filter or language changes the contents of the preview. After local midnight, the next time you choose **Publish**,
+Emerit creates a new message for that commander, Powerplay or BGS part, webhook and thread.
+Specialised faction and mission previews remain one-off sends.
+
+Emerit uses the private commander identity recorded with your journals. A shared signature never joins two
+commanders’ reports. If identification fails, you can still copy the preview or send it separately. A change of
+commander, signature, destination or day invalidates the preview. Reopen it before sending.
+
+Daily receipts belong to this local database. A short SQLite transaction reserves the action before contact
+with Discord. No transaction stays open during the request. The receipt records the local date, a digest
+of the commander, part and destination, the message ID, the confirmation time and local coordination data.
+It contains no report text, signature, URL or token. Starting a daily action clears receipts older than
+yesterday. Separate sends leave these receipts alone. A different database has no record of earlier messages.
+
+If a new publication remains unconfirmed, check Discord. Emerit blocks further daily publication for that
+entry, even after a restart. An interrupted update can also leave a reservation. If the reply to an update
+was lost but the original ID is still available for editing, a fresh preview offers another explicit update
+of that message. Only a confirmed “Unknown Message” response allows you to reopen the preview and choose
+**Publish** again. A failed edit never triggers a new POST.
 
 For explicit compatibility callers, `emerit share activity` and the existing `activity` API keep their old mixed
 report, address, language and defaults. The command takes the Recap period (`ui:squad_period`), since the tick

@@ -51,7 +51,7 @@ from PySide6.QtWidgets import (
     QWidgetAction,
 )
 
-from emerit import contribution, i18n, share, strategy, strategy_follow, terms
+from emerit import contribution, daily_report, i18n, share, strategy, strategy_follow, terms
 from emerit.app import (
     card_view,
     focus_qt,
@@ -1299,8 +1299,8 @@ class StrategyPage(QWidget):
         mine = QAction(tr(REPORT_WORDS), publish_menu)
         mine.setToolTip(
             tr(
-                "Aperçu de ton rapport personnel, sur la période du bilan (celle de l'écran Bilan) ; période et"
-                " contenu se changent dans l'aperçu, pour ce message seulement. Rien ne part avant « Envoyer »"
+                "L’aperçu reprend la période de l’écran Bilan. Tu peux modifier la période "
+                "et le contenu pour ce message seulement, puis confirmer l’envoi."
             )
         )
         mine.triggered.connect(lambda: self.share_activity("all"))
@@ -2802,6 +2802,8 @@ class SharePreview(QDialog):
         self.payload = payload
         self.configured = configured
         self.sending = False
+        self.publication: daily_report.Plan | None = None
+        self._daily_blocked = False
         self._confirmed_send_receipt: share.ManualSendReceipt | None = None
         self._confirmed_send_identities: list[tuple[Any, ...]] = []
         self.personal_context = copy.deepcopy(personal_context)
@@ -2969,9 +2971,18 @@ class SharePreview(QDialog):
         self.page.main.show_settings("discord", self.kind)
 
     def send(self) -> None:
+        self._send(separate=False)
+
+    def _send(self, *, separate: bool) -> None:
         if self.payload is None or self.sending or self._current_send_confirmed() or not self._personal_current():
             return  # rien d'affiché : rien ne part
         if self._public_changed:
+            return
+        if (
+            self.publication is not None
+            and not separate
+            and (self._daily_blocked or not self.publication.receipt.allowed)
+        ):
             return
         if not self.configured:
             self.status.setText(
@@ -3001,6 +3012,8 @@ class SharePreview(QDialog):
             if self.personal_context is not None
             else {}
         )
+        if self.publication is not None:
+            guards.update(expected_report=self.publication, separate=separate)
         if self.public_destination is not None:
             guards["expected_public_destination"] = self.public_destination
         sent_identity = (kind, payload, self.personal_context, self.personal_engine)
@@ -3020,7 +3033,10 @@ class SharePreview(QDialog):
 
         def completed(result: Any) -> None:
             try:
-                self.sent(result, sent_identity)
+                if "expected_report" in guards:
+                    self.sent(result, sent_identity, daily=not separate)
+                else:
+                    self.sent(result, sent_identity)
             finally:
                 remember = getattr(main, "record_manual_share", None)
                 if destination is not None and remember is not None:
@@ -3028,7 +3044,7 @@ class SharePreview(QDialog):
 
         main._request_once(name, publish, completed)
 
-    def sent(self, result: Any, sent_identity: tuple[Any, ...] | None = None) -> None:
+    def sent(self, result: Any, sent_identity: tuple[Any, ...] | None = None, *, daily: bool = False) -> None:
         """Le résultat de l'envoi de CET aperçu, même fermé entre-temps : la barre d'état dit alors ce qu'il advient du
         message, la boîte n'étant plus là pour le dire."""
         if isinstance(result, share.ManualSendReceipt):
@@ -3067,6 +3083,8 @@ class SharePreview(QDialog):
                     )
                 return
             superseded = isinstance(result, RecapSuperseded) and kind in share.PERSONAL_KINDS.values()
+            if daily and current and isinstance(result, (share.ManualSendUnconfirmed, share.MessageGone)):
+                self._daily_blocked = True
             if superseded and current:
                 self.payload = None
                 self.personal_context = None
@@ -3083,22 +3101,30 @@ class SharePreview(QDialog):
                 )
                 self._sync_buttons()
                 return
-            reason = (
-                tr("Le bilan a changé. Réouvre l'aperçu pour recalculer.")
-                if superseded
-                else tr("Le message a peut-être été publié. Vérifie dans Discord avant de renvoyer.")
-                if isinstance(result, share.ManualSendUnconfirmed)
-                else i18n.reason(result)
-            )
+            if superseded:
+                reason = tr("Le bilan a changé. Réouvre l'aperçu pour recalculer.")
+            elif isinstance(result, daily_report.ReceiptNotSaved):
+                reason = i18n.reason(result)
+            elif isinstance(result, share.ManualSendUnconfirmed):
+                reason = (
+                    tr("Mise à jour non confirmée. Vérifie le salon avant de rouvrir l’aperçu.")
+                    if daily and self.publication and self.publication.receipt.message_id
+                    else tr("Le message a peut-être été publié. Vérifie dans Discord avant de renvoyer.")
+                )
+            else:
+                reason = i18n.reason(result)
             self.status.setText(f"<span style='color:{theme.color('danger')}'>{html.escape(reason)}</span>")
             self._sync_buttons()
             return
         if isinstance(result, share.ManualSendReceipt):
             try:
                 label = share.destination_label(kind, i18n.interface())
-                self.page.main.statusBar().showMessage(
-                    tr("Discord a confirmé l’envoi depuis l’aperçu « {0} ».").format(label), 8000
+                words = (
+                    tr("Discord a confirmé la mise à jour du rapport du jour « {0} ».")
+                    if daily and current and self.publication and self.publication.receipt.message_id
+                    else tr("Discord a confirmé l’envoi depuis l’aperçu « {0} ».")
                 )
+                self.page.main.statusBar().showMessage(words.format(label), 8000)
             except Exception:  # noqa: BLE001 - display cannot undo or repeat a confirmed send
                 pass
             try:
@@ -3171,7 +3197,7 @@ class ReportPreview(SharePreview):
             self.part_box.addItem(tr(label), key)
         self.part_box.setCurrentIndex(self.part_box.findData(part))
         # à côté des choix, ce qu'ils touchent : ce message, rien d'autre (une ligne, avec ou sans webhook relié)
-        self.choice_hint = ElidedLabel(tr("pour ce message seulement"))
+        self.choice_hint = QLabel(tr("pour ce message seulement"))
         self.choice_hint.setStyleSheet(theme.muted_style())
         self.choice_hint.setToolTip(
             tr("L'écran Bilan, sa tuile dans Stratégie et la page « Ton bilan » gardent leur période")
@@ -3191,7 +3217,31 @@ class ReportPreview(SharePreview):
         self.busy.setRange(0, 0)
         self.busy.setTextVisible(False)
         self.busy.setFixedSize(BUSY_WIDTH, BUSY_HEIGHT)
-        self.button_row.insertWidget(2, self.busy)
+        self.separate_button = QPushButton(tr("Envoyer séparément"))
+        self.separate_button.setAutoDefault(False)
+        self.separate_button.setToolTip(tr("Crée un autre message sans modifier le rapport du jour."))
+        self.separate_button.clicked.connect(lambda: self._send(separate=True))
+        actions = FlowLayout(spacing=8, line_spacing=4)
+        for button in (self.send_button, self.separate_button, self.copy_button, self.link_button, self.busy):
+            self.button_row.removeWidget(button)
+            actions.addWidget(button)
+        self.button_row.insertLayout(0, actions, 1)
+        self.button_row.setStretch(1, 0)
+        order = (
+            self.period_box,
+            self.scope_box,
+            self.part_box,
+            self.preview,
+            self.send_button,
+            self.separate_button,
+            self.copy_button,
+            self.link_button,
+        )
+        for before, after in itertools.pairwise(order):
+            QWidget.setTabOrder(before, after)
+        self._expiry = QTimer(self)
+        self._expiry.setInterval(1000)
+        self._expiry.timeout.connect(self._expire)
         self.period_box.currentIndexChanged.connect(self.recompute)
         self.scope_box.currentIndexChanged.connect(self.recompute)
         self.part_box.currentIndexChanged.connect(self.recompute)
@@ -3205,16 +3255,84 @@ class ReportPreview(SharePreview):
             str(self.part_box.currentData() or "powerplay"),
         )
 
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt
+        super().showEvent(event)
+        self._expiry.start()
+
+    def hideEvent(self, event) -> None:  # noqa: N802 - Qt
+        self._expiry.stop()
+        super().hideEvent(event)
+
+    def _expire(self) -> None:
+        if not self.sending and self.payload is not None:
+            self._personal_current()
+
+    def _personal_current(self) -> bool:
+        if not super()._personal_current():
+            return False
+        if self.configured and (self.publication is None or not self.publication.current(self.page.engine.clock())):
+            self.payload = None
+            self.status.setText(tr("Le bilan a changé. Réouvre l'aperçu pour recalculer."))
+            self._sync_buttons()
+            return False
+        return True
+
+    def _show_publication(self, plan: daily_report.Plan) -> None:
+        receipt = plan.receipt
+
+        def suffix(number: str) -> str:
+            return "…" + number[-4:] if len(number) > 4 else number
+
+        webhook, _, thread = plan.destination.partition("?thread_id=")
+        self.destination.setText(
+            self.destination.text()
+            + " · "
+            + tr("webhook n° {0}").format(suffix(webhook))
+            + (" · " + tr("fil n° {0}").format(suffix(thread)) if thread else "")
+        )
+        self.send_button.setText(tr("Mettre à jour") if receipt.message_id else tr("Publier"))
+        self.send_button.setAccessibleDescription(self.destination.text())
+        day = plan.day.strftime("%d/%m")
+        if receipt.state == "new":
+            text = tr("« Publier » crée un nouveau message aujourd’hui, le {0} (date locale), dans ce salon.").format(
+                day
+            )
+        elif receipt.state == "gone":
+            text = tr(
+                "Le message publié le {0} a été supprimé. Clique sur « Publier » pour en créer un nouveau."
+            ).format(day)
+        elif receipt.state == "unknown":
+            text = tr("Commandant non identifié. Tu peux envoyer ce bilan séparément ou le copier.")
+        elif receipt.state in ("pending", "invalid"):
+            text = tr("Envoi du jour en cours ou non confirmé. Vérifie le salon avant tout envoi séparé.")
+        else:
+            local = parse_timestamp(receipt.confirmed).astimezone()
+            text = tr(
+                "« Mettre à jour » remplace le message confirmé le {0} à {1} (heure locale) par cet aperçu."
+            ).format(day, local.strftime("%H:%M"))
+            if receipt.state == "uncertain":
+                text += " " + tr("La dernière modification reste incertaine. Vérifie le salon.")
+        self.note.setText(text)
+        self.part_note.setText(
+            tr("Seule la partie affichée est envoyée ou copiée.")
+            + " "
+            + tr("L’envoi séparé laisse le rapport du jour intact.")
+        )
+
     def _sync_buttons(self) -> None:
         super()._sync_buttons()
         if hasattr(self, "busy"):
+            available = self.send_button.isEnabled() and self.publication is not None
+            self.separate_button.setVisible(self.publication is not None)
+            self.separate_button.setEnabled(available)
+            self.send_button.setEnabled(available and self.publication.receipt.allowed and not self._daily_blocked)
             # pendant un envoi, le message affiché est celui qui part : ses choix ne bougent plus
             self.period_box.setEnabled(not self.sending)
             self.scope_box.setEnabled(not self.sending)
             self.part_box.setEnabled(not self.sending)
             self.busy.setVisible(self.computing or self.sending)
             busy = (
-                tr("Calcul du message en cours : « Envoyer » et « Copier pour Discord » l'attendent")
+                tr("Calcul du message en cours. Tu pourras envoyer ou copier le message quand l’aperçu sera prêt.")
                 if self.computing
                 else tr("Envoi du message en cours")
             )
@@ -3232,6 +3350,9 @@ class ReportPreview(SharePreview):
         first = self.ticket == 0
         self.ticket = ticket = next(_REPORT_TICKETS)
         self.computing = True
+        self.publication = None
+        self._daily_blocked = False
+        self.part_note.setText(tr("Seule la partie affichée est envoyée ou copiée."))
         self.payload = None
         self.personal_context = None
         self.personal_engine = self.page.engine
@@ -3248,13 +3369,14 @@ class ReportPreview(SharePreview):
 
         def compute() -> tuple[int, str, str, str, int, Any]:
             try:
+                document = engine.recap_part_report(period, part, scope, expected_generation=generation)
                 return (
                     ticket,
                     period,
                     scope,
                     part,
                     generation,
-                    engine.recap_part_report(period, part, scope, expected_generation=generation),
+                    {**document, "publication": engine.recap_publication(document)},
                 )
             except Exception as exc:  # noqa: BLE001 - retain the exact request identity
                 log.exception("personal report preview failed")
@@ -3292,6 +3414,10 @@ class ReportPreview(SharePreview):
             self.payload = None
             self._placeholder(stale)
             self.status.setText(stale)
+        elif isinstance(received, RecapSuperseded):
+            self.payload = None
+            self._placeholder(stale)
+            self.status.setText(stale)
         elif isinstance(received, Exception):
             self.payload = None
             self._placeholder(tr("Aucun message pour ce choix."))
@@ -3301,12 +3427,31 @@ class ReportPreview(SharePreview):
             try:
                 if (
                     not isinstance(received, dict)
-                    or set(received) - {"address_revision"} != PERSONAL_DOCUMENT_FIELDS | {"period", "scope"}
+                    or set(received) - {"address_revision"}
+                    != PERSONAL_DOCUMENT_FIELDS | {"period", "scope", "publication"}
                     or (received["period"], received["scope"], received["part"]) != self.choice()
                 ):
                     raise ValueError("Incompatible received personal report")
-                context = {key: value for key, value in received.items() if key not in ("period", "scope")}
+                context = {
+                    key: value for key, value in received.items() if key not in ("period", "scope", "publication")
+                }
                 personal_report_context(context, part=self.choice()[2])
+                plan = received["publication"]
+                if not context["configured"] and plan is not None:
+                    raise ValueError("Unexpected daily preview")
+                if context["configured"] and (
+                    not isinstance(plan, daily_report.Plan)
+                    or plan.engine != id(self.personal_engine)
+                    or plan.generation != result[4]
+                    or plan.snapshot_id != context["identity"]["snapshot_id"]
+                    or plan.period != received["period"]
+                    or plan.scope != received["scope"]
+                    or plan.kind != context["kind"]
+                    or plan.route_revision != context["route_revision"]
+                    or plan.payload_digest != daily_report.digest(context["payload"])
+                    or not plan.current(self.page.engine.clock())
+                ):
+                    raise ValueError("Incompatible daily preview")
                 if context["identity"]["generation"] != result[4]:
                     raise ValueError("Stale received personal report")
                 moment = parse_timestamp(context["computed_at"])
@@ -3321,6 +3466,9 @@ class ReportPreview(SharePreview):
                 self.lang = context["report_lang"]
                 self.language.setText(tr(PREVIEW_LANGUAGE_WORDS).format(tr(terms.LANGUAGE_WORDS[self.lang.code])))
                 self._sync_destination()
+                self.publication = plan
+                if plan is not None:
+                    self._show_publication(plan)
                 self.payload = context["payload"]
                 self.preview.setHtml(rich(share.preview_html(self.payload, lang=self.lang, now=moment)))
         self._sync_buttons()

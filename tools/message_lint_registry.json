@@ -457,6 +457,7 @@
     "src/emerit/contribution.py": {
       "période inconnue : {}": 1
     },
+    "src/emerit/daily_report.py": {},
     "src/emerit/eddn/__init__.py": {},
     "src/emerit/eddn/listener.py": {},
     "src/emerit/eddn/normalize.py": {},

@@ -233,8 +233,10 @@ def test_each_public_and_personal_preview_posts_once_to_its_own_endpoint(setting
             preview = window.squad_page.share_dialog
             kind = share.PERSONAL_KINDS[part]
             assert preview.kind == kind and preview.lang.code == expected_language
-            assert preview.destination.text() == "Destination : " + share.destination_label(kind, i18n.interface())
-            assert preview.send_button.text() == "Envoyer vers " + share.destination_label(kind, i18n.interface())
+            label = "Destination : " + share.destination_label(kind, i18n.interface())
+            assert preview.destination.text() == label + " · webhook n° …5678"
+            assert preview.send_button.text() == "Publier"
+            assert preview.separate_button.text() == "Envoyer séparément"
             shown = copy.deepcopy(preview.payload)
             before = len(capture.requests)
             preview.send_button.click()

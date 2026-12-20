@@ -166,6 +166,13 @@ or offer to reuse it. The Recap screen can still show both personal documents to
 destination and language; sending remains an explicit action after preview. After a link is saved successfully,
 the address field is cleared; the connected status confirms that the saved link is available.
 
+In the personal report preview, **Publish** creates today’s message. **Update** replaces it with the
+entire preview, even if you changed the period, filter or language. Each commander has a separate daily
+message for each recap destination, including its Discord thread. A new day starts at local midnight.
+Choose **Send separately** for an extra message that leaves today’s report unchanged. If Emerit cannot
+identify your commander, you can still copy the preview or send it separately.
+See [Sharing on Discord](docs/strategy.md#sharing-on-discord) for confirmations and recovery.
+
 ## Install
 
 The [Emerit project page](https://allira.space/emerit) links to the Windows installer and portable ZIP on [GitHub Releases](https://github.com/Allira-Storn/emerit/releases/latest).
@@ -245,7 +252,8 @@ Emerit keeps collecting while it is open, including when its window is minimised
   commodity names; every request is
   logged in the `source_requests` table. Personal reports are sent on your click after a preview.
   If enabled in Settings, automatic alerts and weekly reports use the public Discord destinations. Emerit uses
-  POST to send a message and PATCH to update a weekly report it has already published.
+  POST to send a message and PATCH to update a weekly report or, on your click, today’s personal report.
+  Local daily receipts contain no message text, commander name, webhook address or token.
 - Community services are queried on a schedule only, never on demand: Ardent markets every 6 h (and when a game
   session starts), Spansh Powerplay states every 12 h and one hour after the Thursday tick, Spansh system dumps
   five per hour, community lists weekly, EDDN archives twice a day. The window and command line share a minimum

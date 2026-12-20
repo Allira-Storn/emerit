@@ -2065,15 +2065,27 @@ def _refused(exc: HttpError) -> ShareError:
     return ShareError(N_("envoi impossible : {0}"), exc)
 
 
-def send_manual(client: HttpClient, url: str, payload: Mapping[str, Any]) -> ConfirmedWebhook:
-    """Request one confirmed manual send without changing automatic publication."""
+def send_manual(
+    client: HttpClient, url: str, payload: Mapping[str, Any], *, message_id: str | None = None
+) -> ConfirmedWebhook:
+    """Send once. A manual edit can never fall back to a new publication."""
     refused: int | None = None
+    missing = False
     try:
+        if message_id is not None:
+            body = {key: value for key, value in payload.items() if key not in ("username", "avatar_url")}
+            body.setdefault("content", "")
+            return client.edit_webhook_confirmed_once(normalize_webhook(url), message_id, body)
         return client.post_webhook_confirmed_once(normalize_webhook(url), dict(payload))
     except ManualWebhookRefused as exc:
         refused = exc.status
+        missing = exc.missing_message
     except ManualWebhookUnconfirmed:
         pass
+    if missing:
+        raise MessageGone(
+            N_("Le rapport du jour a été supprimé. Réouvre l’aperçu pour en publier un nouveau.")
+        ) from None
     if refused is not None:
         raise _refused(HttpError(refused, "Discord refused the request")) from None
     raise ManualSendUnconfirmed(

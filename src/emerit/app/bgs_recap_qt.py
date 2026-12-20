@@ -84,7 +84,7 @@ class BgsRecapPage(QWidget):
         bar.addWidget(self.refresh_button)
         self.share_button = QPushButton(tr("Partager mon rapport BGS…"))
         self.share_button.setToolTip(
-            tr("Ouvre l'aperçu du rapport personnel BGS pour Bilan BGS ; rien ne part avant « Envoyer »")
+            tr("Ouvre l’aperçu du Bilan BGS. Tu choisis ensuite de publier un message ou de le mettre à jour.")
         )
         self.share_button.clicked.connect(lambda: owner.share("bgs"))
         bar.addWidget(self.share_button)

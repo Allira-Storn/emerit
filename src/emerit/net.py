@@ -145,11 +145,72 @@ class ManualWebhookUnconfirmed(RuntimeError):
     """A manual request may have reached Discord without a valid confirmation."""
 
 
+def valid_message_id(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and 1 <= len(value) <= 20
+        and value.isascii()
+        and value.isdecimal()
+        and 0 < int(value) <= (1 << 64) - 1
+    )
+
+
+class _DuplicateField(ValueError):
+    """The response cannot identify a message or explain a refusal unambiguously."""
+
+
+def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise _DuplicateField
+    return fields
+
+
+def _manual_body(response: Any) -> bytes:
+    """Read through EOF or one byte past the ceiling, including short reads on HTTP errors."""
+    data = bytearray()
+    while len(data) <= MANUAL_WEBHOOK_RESPONSE_LIMIT:
+        requested = min(64 * 1024, MANUAL_WEBHOOK_RESPONSE_LIMIT + 1 - len(data))
+        chunk = response.read(requested)
+        if not isinstance(chunk, bytes) or len(chunk) > requested:
+            raise ValueError("Invalid response chunk")
+        if not chunk:
+            break
+        data.extend(chunk)
+    # HTTPError may expose a truncated JSON object as a successful short read.
+    headers = getattr(response, "headers", None)
+    if headers:
+        declared = [value for key, value in headers.items() if key.lower() == "content-length"]
+        if declared and (
+            len(declared) != 1
+            or any(key.lower() == "transfer-encoding" for key in headers)
+            or not re.fullmatch(r"[0-9]{1,20}", declared[0].strip())
+            or int(declared[0]) != len(data)
+        ):
+            raise ValueError("Incomplete or ambiguous response length")
+    return bytes(data)
+
+
+def _manual_refusal(status: int, body: bytes, *, editing: bool) -> tuple[int | None, bool]:
+    """Only Discord's Unknown Message permits a fresh publication after another preview."""
+    if len(body) > MANUAL_WEBHOOK_RESPONSE_LIMIT:
+        return None, False
+    try:
+        error = json.loads(body.decode("utf-8"), object_pairs_hook=_unique_fields)
+    except _DuplicateField:
+        return None, False
+    except (ValueError, RecursionError):
+        return status, False
+    code = error.get("code") if isinstance(error, dict) else None
+    return status, editing and status == 404 and type(code) is int and code == 10008
+
+
 class ManualWebhookRefused(RuntimeError):
     """A single manual request received a known Discord refusal."""
 
-    def __init__(self, status: int) -> None:
+    def __init__(self, status: int, *, missing_message: bool = False) -> None:
         super().__init__("Discord refused the request")
+        self.missing_message = missing_message
         self.status = status
 
 
@@ -206,6 +267,15 @@ class HttpClient:
 
     def post_webhook_confirmed_once(self, url: str, payload: Any) -> ConfirmedWebhook:
         """Send one manual webhook request; do not retry or follow redirects."""
+        return self._manual_webhook_once(url, payload, None)
+
+    def edit_webhook_confirmed_once(self, url: str, message_id: str, payload: Any) -> ConfirmedWebhook:
+        """Only accept confirmation of this exact message, without a retry or redirect."""
+        if not valid_message_id(message_id):
+            raise _safe_reason(NotAllowed("Invalid message ID"), N_("Destination non autorisée"))
+        return self._manual_webhook_once(url, payload, message_id)
+
+    def _manual_webhook_once(self, url: str, payload: Any, expected_id: str | None) -> ConfirmedWebhook:
         if self.offline:
             message = N_("mode hors ligne : aucune requête sortante n'est émise")
             raise _safe_reason(NetworkDisabled(message), message)
@@ -222,7 +292,13 @@ class HttpClient:
             raise _safe_reason(NotAllowed("Destination not allowed"), N_("Destination non autorisée"))
         data = json.dumps(payload).encode("utf-8")
         headers = {"User-Agent": USER_AGENT, "Accept": "application/json", "Content-Type": "application/json"}
-        request = urllib.request.Request(_with_query(url, wait="true"), data=data, headers=headers, method="POST")
+        method = "POST" if expected_id is None else "PATCH"
+        if expected_id is None:
+            target = _with_query(url, wait="true")
+        else:
+            parts = parts._replace(path=f"{parts.path}/messages/{expected_id}")
+            target = urllib.parse.urlunsplit(parts)
+        request = urllib.request.Request(target, data=data, headers=headers, method=method)
         # The redirect policy belongs to this request, not the shared client or opener.
         request._emerit_manual_no_redirect = True
         self._check()
@@ -230,49 +306,42 @@ class HttpClient:
         self._check()
         started, requested_at = self._clock(), now_iso()
         self._last_request = started
+        missing_message = False
         confirmed: ConfirmedWebhook | None = None
         refused: int | None = None
         status: int | None = None
         length = 0
+        if self._before_request is not None:
+            self._before_request()
         try:
             with self._opener(request, self.timeout) as response:
                 status = int(response.status)
-                chunks = []
-                remaining = MANUAL_WEBHOOK_RESPONSE_LIMIT + 1
-                while remaining:
-                    requested = min(64 * 1024, remaining)
-                    chunk = response.read(requested)
-                    if not isinstance(chunk, bytes) or len(chunk) > requested:
-                        raise ValueError("Invalid response chunk")
-                    if not chunk:
-                        break
-                    chunks.append(chunk)
-                    remaining -= len(chunk)
-                body = b"".join(chunks)
+                body = _manual_body(response)
                 length = len(body)
                 if status == 200 and length <= MANUAL_WEBHOOK_RESPONSE_LIMIT:
-                    parsed = json.loads(body.decode("utf-8"))
+                    parsed = json.loads(body.decode("utf-8"), object_pairs_hook=_unique_fields)
                     message_id = parsed.get("id") if isinstance(parsed, dict) else None
-                    if (
-                        isinstance(message_id, str)
-                        and 1 <= len(message_id) <= 20
-                        and message_id.isascii()
-                        and message_id.isdecimal()
-                        and 0 < int(message_id) <= (1 << 64) - 1
-                    ):
+                    if valid_message_id(message_id) and (expected_id is None or message_id == expected_id):
                         confirmed = ConfirmedWebhook(message_id)
                 elif status in (400, 401, 403, 404, 429):
-                    refused = status
+                    refused, missing_message = _manual_refusal(status, body, editing=expected_id is not None)
         except urllib.error.HTTPError as exc:
             if exc.code in (400, 401, 403, 404, 429):
                 status = refused = exc.code
+                try:
+                    with exc:
+                        body = _manual_body(exc)
+                        length = len(body)
+                        refused, missing_message = _manual_refusal(status, body, editing=expected_id is not None)
+                except Exception:  # noqa: BLE001 - incomplete framing cannot confirm a refusal
+                    refused = None
         except Exception:  # noqa: BLE001 - an incomplete response cannot confirm the send
             pass
         # Logging and cleanup must not turn a received ID into an unconfirmed send.
         try:
             self._record(
                 requested_at,
-                "POST",
+                method,
                 host,
                 shown_path(host, parts.path),
                 status,
@@ -287,7 +356,7 @@ class HttpClient:
         if confirmed is not None:
             return confirmed
         if refused is not None:
-            raise ManualWebhookRefused(refused) from None
+            raise ManualWebhookRefused(refused, missing_message=missing_message) from None
         raise ManualWebhookUnconfirmed("Discord send not confirmed") from None
 
     def execute_webhook(self, url: str, payload: Any) -> dict[str, Any]:

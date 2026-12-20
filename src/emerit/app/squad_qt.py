@@ -226,7 +226,7 @@ class SquadPage(QWidget):
         publish.setToolTip(
             tr(
                 "Choisis la période et la partie Powerplay ou BGS pour ce message. L’aperçu indique sa destination. "
-                "Rien ne part avant « Envoyer »."
+                "Tu confirmes l’envoi dans l’aperçu."
             )
         )
         publish.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)

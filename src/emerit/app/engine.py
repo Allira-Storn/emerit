@@ -46,6 +46,7 @@ from emerit import (
     checks,
     combat,
     contribution,
+    daily_report,
     fleet,
     fleet_history,
     ground,
@@ -1052,6 +1053,7 @@ class AppEngine:
         self._strategy_at: tuple[float, str] | None = None  # (instant monotone, cycle) du dernier tableau de bord
         # le dernier bilan de chaque période et son rapport (`recap`) : (instant monotone, résultat)
         self._recap_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._recap_profiles: dict[str, tuple[int, daily_report.Profile]] = {}
         self._recap_lock = threading.Lock()
         self._recap_generation = 0
         self._recap_serial = 0
@@ -3033,6 +3035,7 @@ class AppEngine:
             if changed:
                 self._recap_generation += 1
                 self._recap_cache.clear()
+                self._recap_profiles.clear()
         self.live.set_settings(self.settings)
         return effective
 
@@ -10945,6 +10948,8 @@ class AppEngine:
         expected_generation: int | None = None,
         expected_route_revision: str | None = None,
         expected_public_destination: PublicDestination | None = None,
+        expected_report: daily_report.Plan | None = None,
+        separate: bool = False,
     ) -> str:
         """Publie un message sur le webhook `kind` (à appeler hors de l'interface : c'est une requête réseau).
         L'envoi est journalisé dans `source_requests`, le jeton du webhook masqué."""
@@ -10953,6 +10958,21 @@ class AppEngine:
         if self.settings.offline_mode:
             raise share.ShareError(MANUAL_SEND_OFFLINE)
         guarded = expected_generation is not None or expected_route_revision is not None
+        if expected_report is not None:
+            if (
+                expected_public_destination is not None
+                or not isinstance(expected_report, daily_report.Plan)
+                or expected_report.engine != id(self)
+                or expected_report.kind != kind
+                or kind not in share.PERSONAL_KINDS.values()
+                or expected_generation != expected_report.generation
+                or expected_route_revision != expected_report.route_revision
+                or type(separate) is not bool
+            ):
+                raise RecapSuperseded("Personal report context changed")
+            return self._send_report(expected_report, payload, separate=separate)
+        if separate:
+            raise RecapSuperseded("Missing personal report preview")
         if expected_public_destination is not None:
             if guarded or kind not in share.KINDS:
                 raise ValueError("Incompatible manual send identity")
@@ -10985,6 +11005,61 @@ class AppEngine:
         else:
             url = self._webhook_url(kind)
         return self._post_manual_message(kind, url, payload)
+
+    def _report_route(self, conn: sqlite3.Connection, kind: str, revision: str) -> str:
+        route = self._personal_route(conn, kind)
+        if not route["configured"] or route["route_revision"] != revision:
+            raise RecapSuperseded("Personal report destination changed")
+        return share.normalize_webhook(vault.unprotect(route["stored"]))
+
+    def recap_publication(self, document: Mapping[str, Any]) -> daily_report.Plan | None:
+        """Resolve the general preview's daily action on the views worker."""
+        if not document["configured"]:
+            return None
+        identity = document["identity"]
+        with self._recap_lock:
+            bound = self._recap_profiles.get(document["period"])
+            if not bound or bound[0] != identity["snapshot_id"] or self._recap_generation != identity["generation"]:
+                raise RecapSuperseded("Personal report context changed")
+        with closing(self._read()) as conn:
+            url = self._report_route(conn, document["kind"], document["route_revision"])
+            if daily_report.profile(conn) != bound[1]:
+                self.forget_recap(commander_changed=True)
+                raise RecapSuperseded("Personal report profile changed")
+            return daily_report.prepare(conn, id(self), document, bound[1], url, self.clock())
+
+    def _send_report(self, plan: daily_report.Plan, payload: Mapping[str, Any], *, separate: bool) -> str:
+        message = copy.deepcopy(payload)
+        if daily_report.digest(message) != plan.payload_digest:
+            raise RecapSuperseded("Personal report content changed")
+        with closing(db.connect(self.settings.db_path)) as conn:
+            url = self._report_route(conn, plan.kind, plan.route_revision)
+
+            def check() -> None:
+                if (
+                    self._report_route(conn, plan.kind, plan.route_revision) != url
+                    or share.webhook_identity(url) != plan.destination
+                    or daily_report.profile(conn) != plan.profile
+                    or not plan.current(self.clock())
+                    or self.recap_generation() != plan.generation
+                    or self.settings.offline_mode
+                    or self.stop_event.is_set()
+                ):
+                    raise RecapSuperseded("Personal report context changed")
+
+            try:
+                return daily_report.deliver(
+                    conn,
+                    plan,
+                    url,
+                    message,
+                    separate=separate,
+                    check=check,
+                    client=lambda admit: self._client(conn, before_request=admit),
+                    clock=self.clock,
+                )
+            except daily_report.Changed:
+                raise RecapSuperseded("Daily report changed") from None
 
     def _post_manual_message(self, kind: str, url: str, payload: Mapping[str, Any]) -> str:
         """Post only to the already resolved address, retaining the confirmed Discord message ID."""
@@ -11041,6 +11116,10 @@ class AppEngine:
                 if cancelled():
                     raise RecapSuperseded("Recap no longer requested")
                 conn.set_progress_handler(cancelled, 4000)
+            if include_missions:
+                # The read-only connection closes the snapshot after loading all the facts.
+                conn.execute("SAVEPOINT recap_facts")
+                profile = daily_report.profile(conn)
             _typed, faction = self._followed_faction(conn)
             squad = [address for address, kind in repo.target_systems(conn).items() if kind == "squad"]
             loader = contribution.load_recap if include_missions else contribution.load
@@ -11064,6 +11143,7 @@ class AppEngine:
         data = received["activity"] if include_missions else received
         facts = (
             {
+                "profile": profile,
                 "mission_facts": received["mission_facts"],
                 "bgs_facts": received["bgs_facts"],
                 "origins": received.get("origins", ()),
@@ -11338,6 +11418,7 @@ class AppEngine:
                 },
             }
             self._recap_serial = serial
+            self._recap_profiles[chosen] = (serial, facts["profile"])
             self._recap_cache[chosen] = (time.monotonic(), result)
             return result
 
@@ -11376,6 +11457,7 @@ class AppEngine:
         with self._recap_lock:
             self._recap_generation += 1
             self._recap_cache.clear()
+            self._recap_profiles.clear()
             if commander_changed:
                 self._commander = None
 
