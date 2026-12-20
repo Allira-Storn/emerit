@@ -5,6 +5,8 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-20
+
 - In the personal Recap preview, **Publish** starts today’s Discord report. Later, **Update**
   replaces that message with the preview, even after restarting Emerit or changing the period.
   Powerplay and BGS have separate reports for each commander and destination. **Send separately**
