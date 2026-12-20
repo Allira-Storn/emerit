@@ -236,7 +236,8 @@ def test_each_public_and_personal_preview_posts_once_to_its_own_endpoint(setting
             label = "Destination : " + share.destination_label(kind, i18n.interface())
             assert preview.destination.text() == label + " · webhook n° …5678"
             assert preview.send_button.text() == "Publier"
-            assert preview.separate_button.text() == "Envoyer séparément"
+            assert preview.separate_box.text() == "Créer un message séparé"
+            assert not preview.separate_box.isChecked()
             shown = copy.deepcopy(preview.payload)
             before = len(capture.requests)
             preview.send_button.click()

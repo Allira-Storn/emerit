@@ -1488,7 +1488,7 @@ msgstr "Low price"
 msgid "Part médiane du prix relevé · {0} · {1} observations"
 msgstr "Median share of the recorded price · {0} · {1} observations"
 
-#: src/emerit/activities.py:2753 src/emerit/app/strategy_qt.py:2229
+#: src/emerit/activities.py:2753 src/emerit/app/strategy_qt.py:2230
 msgid "non renseignée"
 msgstr "not specified"
 
@@ -3502,11 +3502,11 @@ msgstr "The journals record your actions; they do not measure their effect on th
 msgid "Influence : dernier relevé connu, date du relevé inconnue. Son évolution est collective, sans attribution à tes actions ni garantie de clôture à la fin de la période."
 msgstr "Influence: latest known observation, date unknown. Changes are collective and are not attributed to your actions; the observation may fall outside the selected period."
 
-#: src/emerit/app/bgs_recap_qt.py:34 src/emerit/app/strategy_qt.py:3346 src/emerit/bgs_recap.py:78
+#: src/emerit/app/bgs_recap_qt.py:34 src/emerit/app/strategy_qt.py:3367 src/emerit/bgs_recap.py:78
 msgid "ce cycle Powerplay"
 msgstr "this Powerplay cycle"
 
-#: src/emerit/app/bgs_recap_qt.py:35 src/emerit/app/strategy_qt.py:3346 src/emerit/bgs_recap.py:78
+#: src/emerit/app/bgs_recap_qt.py:35 src/emerit/app/strategy_qt.py:3367 src/emerit/bgs_recap.py:78
 msgid "cycle Powerplay précédent"
 msgstr "previous Powerplay cycle"
 
@@ -3514,7 +3514,7 @@ msgstr "previous Powerplay cycle"
 msgid "La même période pour les onglets Mérites et factions et Factions (BGS) ; les sessions gardent la leur"
 msgstr "The “Merits and factions” and “Factions (BGS)” tabs share this period; mining sessions keep their own"
 
-#: src/emerit/app/bgs_recap_qt.py:82 src/emerit/app/sessions_qt.py:137 src/emerit/app/squad_qt.py:221 src/emerit/app/strategy_qt.py:1270
+#: src/emerit/app/bgs_recap_qt.py:82 src/emerit/app/sessions_qt.py:137 src/emerit/app/squad_qt.py:221 src/emerit/app/strategy_qt.py:1271
 msgid "Rafraîchir"
 msgstr "Refresh"
 
@@ -3598,7 +3598,7 @@ msgstr "Missions by faction ({0})"
 msgid "Bilan BGS · {0}"
 msgstr "BGS recap · {0}"
 
-#: src/emerit/app/bgs_recap_qt.py:293 src/emerit/app/squad_qt.py:108 src/emerit/app/strategy_qt.py:1949
+#: src/emerit/app/bgs_recap_qt.py:293 src/emerit/app/squad_qt.py:108 src/emerit/app/strategy_qt.py:1950
 msgid "calculé à {0}"
 msgstr "computed at {0}"
 
@@ -3854,7 +3854,7 @@ msgstr "Open this destination’s system sheet. You can also double-click the ro
 msgid "Le menu du système : ouvrir la fiche, copier le nom, cibler ★ ou ☆, partager ses cartes Stratégie"
 msgstr "The system's menu: open the sheet, copy the name, target ★ or ☆, share its Strategy cards"
 
-#: src/emerit/app/destinations_qt.py:1037 src/emerit/app/present.py:9148 src/emerit/app/strategy_qt.py:538 src/emerit/app/system_menu.py:23
+#: src/emerit/app/destinations_qt.py:1037 src/emerit/app/present.py:9148 src/emerit/app/strategy_qt.py:539 src/emerit/app/system_menu.py:23
 msgid "Copier le nom du système"
 msgstr "Copy the system name"
 
@@ -4018,7 +4018,7 @@ msgstr "empty: your position ({0})"
 msgid "vide : ta position, sinon {0}"
 msgstr "empty: your position, else {0}"
 
-#: src/emerit/app/destinations_qt.py:778 src/emerit/app/present.py:1415 src/emerit/app/present.py:1180 src/emerit/app/strategy_qt.py:1946
+#: src/emerit/app/destinations_qt.py:778 src/emerit/app/present.py:1415 src/emerit/app/present.py:1180 src/emerit/app/strategy_qt.py:1947
 msgid "aucun classement calculé"
 msgstr "no ranking computed"
 
@@ -4066,7 +4066,7 @@ msgstr "New: choose your columns, \"Columns ▾\" (all stay shown until you touc
 msgid "Vue : {0}"
 msgstr "View: {0}"
 
-#: src/emerit/app/destinations_view.py:176 src/emerit/app/qt.py:1752 src/emerit/app/strategy_qt.py:2324 src/emerit/sheet.py:3730
+#: src/emerit/app/destinations_view.py:176 src/emerit/app/qt.py:1752 src/emerit/app/strategy_qt.py:2325 src/emerit/sheet.py:3730
 msgid "aucune"
 msgstr "none"
 
@@ -6897,7 +6897,7 @@ msgstr "Selection saved · reload needed"
 msgid "Choix enregistré · prix actualisés"
 msgstr "Selection saved · prices updated"
 
-#: src/emerit/app/markets_qt.py:101 src/emerit/app/strategy_qt.py:1944
+#: src/emerit/app/markets_qt.py:101 src/emerit/app/strategy_qt.py:1945
 msgid "Calcul local non actualisé"
 msgstr "Local calculation not updated"
 
@@ -8173,7 +8173,7 @@ msgstr "{0} •{1}"
 msgid "{0} (Ctrl+{1})"
 msgstr "{0} (Ctrl+{1})"
 
-#: src/emerit/app/navigation.py:27 src/emerit/app/strategy_qt.py:1768
+#: src/emerit/app/navigation.py:27 src/emerit/app/strategy_qt.py:1769
 msgid "← {0}"
 msgstr "← {0}"
 
@@ -8197,11 +8197,11 @@ msgstr "Back to the sheet of {0}, where you opened this one"
 msgid "Revient au tableau de bord de l'écran Stratégie"
 msgstr "Back to the dashboard of the Strategy screen"
 
-#: src/emerit/app/navigation.py:19 src/emerit/app/strategy_qt.py:190
+#: src/emerit/app/navigation.py:19 src/emerit/app/strategy_qt.py:191
 msgid "Plan"
 msgstr "Plan"
 
-#: src/emerit/app/navigation.py:20 src/emerit/app/strategy_qt.py:192 src/emerit/strategy.py:1764 src/emerit/strategy.py:4236
+#: src/emerit/app/navigation.py:20 src/emerit/app/strategy_qt.py:193 src/emerit/strategy.py:1764 src/emerit/strategy.py:4236
 msgid "Au tick"
 msgstr "At the tick"
 
@@ -8209,7 +8209,7 @@ msgstr "At the tick"
 msgid "Puissance"
 msgstr "Power"
 
-#: src/emerit/app/navigation.py:23 src/emerit/app/present.py:6954 src/emerit/app/strategy_qt.py:191 src/emerit/strategy.py:4778
+#: src/emerit/app/navigation.py:23 src/emerit/app/present.py:6954 src/emerit/app/strategy_qt.py:192 src/emerit/strategy.py:4778
 msgid "Cibles"
 msgstr "Targets"
 
@@ -8785,15 +8785,15 @@ msgstr "No faction: fill in your squadron's faction ({0}) or type one; no BGS al
 msgid "« {0} » : faction inconnue localement ; aucune alerte BGS ne part tant qu'Emerit ne la connaît pas (ses systèmes arrivent avec l'historique)."
 msgstr "\"{0}\": faction not known locally; no BGS alert is sent until Emerit knows it (its systems arrive with the history)."
 
-#: src/emerit/app/present.py:9880 src/emerit/app/strategy_qt.py:2676
+#: src/emerit/app/present.py:9880 src/emerit/app/strategy_qt.py:2677
 msgid "celle de ton escadron ({0})"
 msgstr "your squadron's faction ({0})"
 
-#: src/emerit/app/present.py:9881 src/emerit/app/strategy_qt.py:2676
+#: src/emerit/app/present.py:9881 src/emerit/app/strategy_qt.py:2677
 msgid "celle de ton escadron"
 msgstr "your squadron's faction"
 
-#: src/emerit/app/present.py:9882 src/emerit/app/strategy_qt.py:2673
+#: src/emerit/app/present.py:9882 src/emerit/app/strategy_qt.py:2674
 msgid "faction inconnue localement"
 msgstr "faction not known locally"
 
@@ -9937,7 +9937,7 @@ msgstr "Strategy"
 msgid "Ce qu'il faut défendre ou attaquer avant le tick, pour ta puissance et ta faction"
 msgstr "What to defend or attack before the tick, for your power and your faction"
 
-#: src/emerit/app/present.py:150 src/emerit/app/strategy_qt.py:1408 src/emerit/app/strategy_qt.py:1413 src/emerit/app/strategy_qt.py:2484
+#: src/emerit/app/present.py:150 src/emerit/app/strategy_qt.py:1409 src/emerit/app/strategy_qt.py:1414 src/emerit/app/strategy_qt.py:2485
 msgid "Bilan"
 msgstr "Recap"
 
@@ -10669,7 +10669,7 @@ msgstr "coordinates of {0} ({1}) unknown: {2}"
 msgid "il y a {0} j"
 msgstr "{0} d ago"
 
-#: src/emerit/app/present.py:1196 src/emerit/app/present.py:1344 src/emerit/app/strategy_qt.py:1951
+#: src/emerit/app/present.py:1196 src/emerit/app/present.py:1344 src/emerit/app/strategy_qt.py:1952
 msgid "classement avant le choix de marché"
 msgstr "ranking before market selection"
 
@@ -12783,7 +12783,7 @@ msgstr "Update"
 msgid "démarrage…"
 msgstr "starting…"
 
-#: src/emerit/app/qt.py:1422 src/emerit/app/strategy_qt.py:1162 src/emerit/app/strategy_qt.py:1670 src/emerit/app/system_sheet.py:1076
+#: src/emerit/app/qt.py:1422 src/emerit/app/strategy_qt.py:1163 src/emerit/app/strategy_qt.py:1671 src/emerit/app/system_sheet.py:1076
 msgid "Terminer le suivi"
 msgstr "Stop tracking"
 
@@ -13003,7 +13003,7 @@ msgstr "Filters"
 msgid "Chargement de la page…"
 msgstr "Loading page…"
 
-#: src/emerit/app/qt.py:3513 src/emerit/app/strategy_qt.py:213 src/emerit/app/system_sheet.py:1069
+#: src/emerit/app/qt.py:3513 src/emerit/app/strategy_qt.py:214 src/emerit/app/system_sheet.py:1069
 msgid "Choisir ma puissance"
 msgstr "Choose my power"
 
@@ -14821,7 +14821,7 @@ msgstr "The period of this tab only: the whole history by default, so that an ol
 msgid "Clic ou Entrée : la fiche du système ; Ctrl+C : copier son nom ; clic droit : le menu du système ; clic sur un en-tête : trier ; survol d'un en-tête : ce que dit la colonne"
 msgstr "Click or Enter: the system's sheet; Ctrl+C: copy its name; right-click: the system's menu; click on a header: sort; hover on a header: what the column says"
 
-#: src/emerit/app/sessions_qt.py:105 src/emerit/app/strategy_qt.py:3206
+#: src/emerit/app/sessions_qt.py:105 src/emerit/app/strategy_qt.py:3207
 msgid "Période"
 msgstr "Period"
 
@@ -15269,7 +15269,7 @@ msgstr "\"★ Squadron targets\" section"
 msgid "Le salon a changé. Vérifie-le avant de réessayer."
 msgstr "The channel changed. Check it before trying again."
 
-#: src/emerit/app/settings_qt.py:107 src/emerit/app/settings_qt.py:2040 src/emerit/app/strategy_qt.py:3112 src/emerit/share.py:2092
+#: src/emerit/app/settings_qt.py:107 src/emerit/app/settings_qt.py:2040 src/emerit/app/strategy_qt.py:3113 src/emerit/share.py:2092
 msgid "Le message a peut-être été publié. Vérifie dans Discord avant de renvoyer."
 msgstr "The message may have been posted. Check Discord before sending again."
 
@@ -15481,7 +15481,7 @@ msgstr "Unlink"
 msgid "Aperçu…"
 msgstr "Preview…"
 
-#: src/emerit/app/settings_qt.py:1910 src/emerit/app/strategy_qt.py:2845 src/emerit/app/strategy_qt.py:3194 src/emerit/app/strategy_qt.py:3355
+#: src/emerit/app/settings_qt.py:1910 src/emerit/app/strategy_qt.py:2846 src/emerit/app/strategy_qt.py:3195
 msgid "Seule la partie affichée est envoyée ou copiée."
 msgstr "Only the part shown is sent or copied."
 
@@ -15641,7 +15641,7 @@ msgstr "The existing report is updated; if it is missing, a new one is published
 msgid "rapport personnel non signé"
 msgstr "personal report unsigned"
 
-#: src/emerit/app/settings_qt.py:2038 src/emerit/app/strategy_qt.py:3076 src/emerit/app/strategy_qt.py:3079 src/emerit/app/strategy_qt.py:3095
+#: src/emerit/app/settings_qt.py:2038 src/emerit/app/strategy_qt.py:3077 src/emerit/app/strategy_qt.py:3080 src/emerit/app/strategy_qt.py:3096
 msgid "Message non envoyé."
 msgstr "Message not sent."
 
@@ -15653,7 +15653,7 @@ msgstr "Clearing…"
 msgid "État du lien indisponible."
 msgstr "Link status unavailable."
 
-#: src/emerit/app/settings_qt.py:2075 src/emerit/app/strategy_qt.py:3337
+#: src/emerit/app/settings_qt.py:2075 src/emerit/app/strategy_qt.py:3358
 msgid "Envoi du message en cours"
 msgstr "Sending the message"
 
@@ -15967,11 +15967,11 @@ msgstr "This copy has no installer: download it from {0}."
 msgid "rappel"
 msgstr "reminder"
 
-#: src/emerit/app/settings_qt.py:1671 src/emerit/app/strategy_qt.py:1252
+#: src/emerit/app/settings_qt.py:1671 src/emerit/app/strategy_qt.py:1253
 msgid "Rayon"
 msgstr "Radius"
 
-#: src/emerit/app/settings_qt.py:1674 src/emerit/app/strategy_qt.py:173
+#: src/emerit/app/settings_qt.py:1674 src/emerit/app/strategy_qt.py:174
 msgid "Rythme mesuré sur"
 msgstr "Pace measured over"
 
@@ -16999,7 +16999,7 @@ msgstr "uncertain origin"
 msgid "Aujourd'hui : depuis minuit à ton heure. Depuis le tick : le cycle Powerplay en cours (jeudi 07:00 UTC)."
 msgstr "Today: since midnight in your time zone. Since the tick: the current Powerplay cycle (Thursday 07:00 UTC)."
 
-#: src/emerit/app/squad_qt.py:656 src/emerit/app/strategy_qt.py:2576
+#: src/emerit/app/squad_qt.py:656 src/emerit/app/strategy_qt.py:2577
 msgid "calcul impossible : {0}"
 msgstr "couldn't compute: {0}"
 
@@ -17061,7 +17061,7 @@ msgstr "no followed faction"
 msgid "Gain local à {0}"
 msgstr "Earned locally in {0}"
 
-#: src/emerit/app/squad_qt.py:905 src/emerit/app/strategy_qt.py:2841 src/emerit/app/strategy_qt.py:2907 src/emerit/app/strategy_qt.py:3095
+#: src/emerit/app/squad_qt.py:905 src/emerit/app/strategy_qt.py:2842 src/emerit/app/strategy_qt.py:2908 src/emerit/app/strategy_qt.py:3096
 msgid "Destination : {0}"
 msgstr "Destination: {0}"
 
@@ -17209,7 +17209,7 @@ msgstr "☆ personal (private)"
 msgid "Cibler"
 msgstr "Target"
 
-#: src/emerit/app/strategy_bar.py:232 src/emerit/app/strategy_qt.py:581
+#: src/emerit/app/strategy_bar.py:232 src/emerit/app/strategy_qt.py:582
 msgid "Suivie par Emerit, jamais partagée"
 msgstr "Tracked by Emerit, never shared"
 
@@ -17227,7 +17227,7 @@ msgstr[1] "View {0} critical cards not shown here"
 msgid "rien à signaler ✓"
 msgstr "nothing to report ✓"
 
-#: src/emerit/app/strategy_board.py:127 src/emerit/app/strategy_qt.py:1385 src/emerit/app/strategy_qt.py:1793
+#: src/emerit/app/strategy_board.py:127 src/emerit/app/strategy_qt.py:1386 src/emerit/app/strategy_qt.py:1794
 msgid "Calcul du tableau de bord…"
 msgstr "Computing the dashboard…"
 
@@ -17239,515 +17239,523 @@ msgstr "Opens the section's page: all its cards in a table you can sort"
 msgid "Mène à la section « {0} », plus bas"
 msgstr "Leads to the “{0}” section, further down"
 
-#: src/emerit/app/strategy_qt.py:105
+#: src/emerit/app/strategy_qt.py:106
 msgid "Rouvre l’aperçu pour confirmer le salon {0} et sa langue avant d’envoyer."
 msgstr "Reopen the preview to confirm the {0} channel and its language before sending."
 
-#: src/emerit/app/strategy_qt.py:107
+#: src/emerit/app/strategy_qt.py:108
 msgid "présente dans {0} systèmes, en contrôle {1}"
 msgstr "present in {0} systems, in control in {1}"
 
-#: src/emerit/app/strategy_qt.py:108
+#: src/emerit/app/strategy_qt.py:109
 msgid "conflits : {0} en cours ({1}–{2} jours), {3} en attente"
 msgstr "conflicts: {0} under way ({1}–{2} days), {3} pending"
 
-#: src/emerit/app/strategy_qt.py:109
+#: src/emerit/app/strategy_qt.py:110
 msgid "proches de la retraite : {0} ; sources d'expansion : {1}"
 msgstr "close to retreat: {0}; expansion sources: {1}"
 
-#: src/emerit/app/strategy_qt.py:110
+#: src/emerit/app/strategy_qt.py:111
 msgid "influence moyenne : {0}"
 msgstr "mean influence: {0}"
 
-#: src/emerit/app/strategy_qt.py:111
+#: src/emerit/app/strategy_qt.py:112
 msgid "historique : {0} j"
 msgstr "history: {0} d"
 
-#: src/emerit/app/strategy_qt.py:112
+#: src/emerit/app/strategy_qt.py:113
 msgid "historique en cours de constitution"
 msgstr "history being built"
 
-#: src/emerit/app/strategy_qt.py:113
+#: src/emerit/app/strategy_qt.py:114
 msgid "{0} urgence"
 msgid_plural "{0} urgences"
 msgstr[0] "{0} emergency"
 msgstr[1] "{0} emergencies"
 
-#: src/emerit/app/strategy_qt.py:114
+#: src/emerit/app/strategy_qt.py:115
 msgid "rien d'urgent"
 msgstr "nothing urgent"
 
-#: src/emerit/app/strategy_qt.py:115
+#: src/emerit/app/strategy_qt.py:116
 msgid "Renseigne la faction de ton escadron ({0}) ou tape-la ici en haut."
 msgstr "Fill in your squadron's faction ({0}) or type it above."
 
-#: src/emerit/app/strategy_qt.py:118
+#: src/emerit/app/strategy_qt.py:119
 msgid "Cible un système : « + Cible… », ou « ★ ▾ » sur une carte."
 msgstr "Target a system: “+ Target…”, or “★ ▾” on a card."
 
-#: src/emerit/app/strategy_qt.py:120
+#: src/emerit/app/strategy_qt.py:121
 msgid "Tes cibles ★ ☆"
 msgstr "Your targets ★ ☆"
 
-#: src/emerit/app/strategy_qt.py:121
+#: src/emerit/app/strategy_qt.py:122
 msgid "Toutes ({0}) ›"
 msgstr "All ({0}) ›"
 
-#: src/emerit/app/strategy_qt.py:122
+#: src/emerit/app/strategy_qt.py:123
 msgid "toi, {0} : {1}"
 msgstr "you, {0}: {1}"
 
-#: src/emerit/app/strategy_qt.py:123
+#: src/emerit/app/strategy_qt.py:124
 msgid "toi, {0} : rien ici"
 msgstr "you, {0}: nothing here"
 
-#: src/emerit/app/strategy_qt.py:129
+#: src/emerit/app/strategy_qt.py:130
 msgid "Le menu du système : cible d'escadron ★ ou perso ☆, copier le nom, partager sur Discord"
 msgstr "The system's menu: squadron target ★ or personal ☆, copy the name, share on Discord"
 
-#: src/emerit/app/strategy_qt.py:130
+#: src/emerit/app/strategy_qt.py:131
 msgid "copie le nom du système, à coller dans la carte de la galaxie"
 msgstr "copies the system's name, to paste into the galaxy map"
 
-#: src/emerit/app/strategy_qt.py:131
+#: src/emerit/app/strategy_qt.py:132
 msgid "Clic : fiche du système. Clic droit : le menu du système (cible, copier, partager)."
 msgstr "Click: the system's sheet. Right click: the system's menu (target, copy, share)."
 
-#: src/emerit/app/strategy_qt.py:152
+#: src/emerit/app/strategy_qt.py:153
 msgid "Les alertes et rapports Discord ont leur propre réglage ({0})."
 msgstr "Discord alerts and reports have their own setting ({0})."
 
-#: src/emerit/app/strategy_qt.py:155
+#: src/emerit/app/strategy_qt.py:156
 msgid "Aucun escadron reconnu : renseigne-le dans {0} ; une cible d'escadron n'a de sens que partagée dans les messages Discord Powerplay"
 msgstr "No squadron recognised: fill it in under {0}; a squadron target only makes sense shared in the Powerplay Discord messages"
 
-#: src/emerit/app/strategy_qt.py:159
+#: src/emerit/app/strategy_qt.py:160
 msgid "Cible d'escadron : partagée dans les messages Discord Powerplay"
 msgstr "Squadron target: shared in the Powerplay Discord messages"
 
-#: src/emerit/app/strategy_qt.py:161
+#: src/emerit/app/strategy_qt.py:162
 msgid "Alertes et rapports Discord : {0} · rythme de la déstabilisation mesuré sur {1} h ({2})."
 msgstr "Discord alerts and reports: {0} · undermining pace measured over {1} h ({2})."
 
-#: src/emerit/app/strategy_qt.py:162
+#: src/emerit/app/strategy_qt.py:163
 msgid "{0} est une cible perso (☆). Renseigne ton escadron dans {1} pour créer des cibles ★ par défaut."
 msgstr "{0} is a personal target (☆). Enter your squadron under {1} to create squadron targets (★) by default."
 
-#: src/emerit/app/strategy_qt.py:165
+#: src/emerit/app/strategy_qt.py:166
 msgid "{0} puissances"
 msgstr "{0} powers"
 
-#: src/emerit/app/strategy_qt.py:167
+#: src/emerit/app/strategy_qt.py:168
 msgid "Le périmètre de l'écran : la faction mineure suivie (BGS, celle de ton escadron par défaut) et les adversaires dont les listes d'attaque montrent les systèmes (aucun coché : tous). Clic : l'encart, rien ne change avant « Appliquer »."
 msgstr "The screen's scope: the followed minor faction (BGS, your squadron's by default) and the rivals whose systems the attack lists show (none ticked: all). Click: the panel; nothing changes before “Apply”."
 
-#: src/emerit/app/strategy_qt.py:172
+#: src/emerit/app/strategy_qt.py:173
 msgid "Il change ce que l'écran calcule, jamais ce qui part sur Discord ({0})."
 msgstr "It changes what the screen computes, never what goes to Discord ({0})."
 
-#: src/emerit/app/strategy_qt.py:174
+#: src/emerit/app/strategy_qt.py:175
 msgid "+ Cible…"
 msgstr "+ Target…"
 
-#: src/emerit/app/strategy_qt.py:175
+#: src/emerit/app/strategy_qt.py:176
 msgid "Une cible est toujours montrée, relevée en priorité auprès de Spansh et suivie par l'historique des factions, où qu'elle soit. Cible d'escadron (★) : partagée dans les messages Discord Powerplay. Cible perso (☆) : jamais partagée."
 msgstr "A target is always shown, read first from Spansh and tracked by the faction history, wherever it is. Squadron target (★): shared in the Powerplay Discord messages. Personal target (☆): never shared."
 
-#: src/emerit/app/strategy_qt.py:180
+#: src/emerit/app/strategy_qt.py:181
 msgid "Point de situation {0}…"
 msgstr "{0} status report…"
 
-#: src/emerit/app/strategy_qt.py:181
+#: src/emerit/app/strategy_qt.py:182
 msgid "Ton rapport personnel…"
 msgstr "Your personal report…"
 
-#: src/emerit/app/strategy_qt.py:182
+#: src/emerit/app/strategy_qt.py:183
 msgid "calculé {0}"
 msgstr "computed {0}"
 
-#: src/emerit/app/strategy_qt.py:206
+#: src/emerit/app/strategy_qt.py:207
 msgid "Cycle {0} · tick PP jeudi {1} UTC ({2} chez toi), dans {3}"
 msgstr "Cycle {0} · PP tick Thursday {1} UTC ({2} your time), in {3}"
 
-#: src/emerit/app/strategy_qt.py:207
+#: src/emerit/app/strategy_qt.py:208
 msgid "données : {0} systèmes sur {1} observés ce cycle, {2} depuis 24 h"
 msgstr "data: {0} systems out of {1} observed this cycle, {2} in the last 24 h"
 
-#: src/emerit/app/strategy_qt.py:208
+#: src/emerit/app/strategy_qt.py:209
 msgid "données : {0} systèmes sur {1} observés ce cycle, aucun depuis 24 h"
 msgstr "data: {0} systems out of {1} observed this cycle, none in the last 24 h"
 
-#: src/emerit/app/strategy_qt.py:209
+#: src/emerit/app/strategy_qt.py:210
 msgid "distances depuis {0}"
 msgstr "distances from {0}"
 
-#: src/emerit/app/strategy_qt.py:211
+#: src/emerit/app/strategy_qt.py:212
 msgid "Tous tes systèmes ›"
 msgstr "All your systems ›"
 
-#: src/emerit/app/strategy_qt.py:212
+#: src/emerit/app/strategy_qt.py:213
 msgid "Puissance non renseignée"
 msgstr "Power not set"
 
-#: src/emerit/app/strategy_qt.py:214
+#: src/emerit/app/strategy_qt.py:215
 msgid "Tous ses systèmes ›"
 msgstr "All its systems ›"
 
-#: src/emerit/app/strategy_qt.py:215
+#: src/emerit/app/strategy_qt.py:216
 msgid "Ton bilan ›"
 msgstr "Your recap ›"
 
-#: src/emerit/app/strategy_qt.py:219
+#: src/emerit/app/strategy_qt.py:220
 msgid "Tableau de bord Powerplay et BGS : ce qui presse avant le tick du jeudi (07:00 UTC), puis ce qui se prépare. Clique une carte pour sa fiche. Les seuils sont des hypothèses de travail tirées des sources communautaires, dans [powerplay.control] et [strategy] du fichier de règles."
 msgstr "Powerplay and BGS dashboard: what is pressing before Thursday's tick (07:00 UTC), then what is being prepared. Click a card for its sheet. The thresholds are working assumptions drawn from community sources, in [powerplay.control] and [strategy] of the rules file."
 
-#: src/emerit/app/strategy_qt.py:189
+#: src/emerit/app/strategy_qt.py:190
 msgid "Maintenant"
 msgstr "Now"
 
-#: src/emerit/app/strategy_qt.py:197
+#: src/emerit/app/strategy_qt.py:198
 msgid "Ce qui presse avant le tick du jeudi : à défendre, à vérifier sur place, à faire tomber, à acquérir"
 msgstr "What is pressing before Thursday's tick: to defend, to verify on site, to bring down, to acquire"
 
-#: src/emerit/app/strategy_qt.py:198
+#: src/emerit/app/strategy_qt.py:199
 msgid "Ce qui se prépare : à consolider, les attaques à préparer, la faction à consolider ou à étendre"
 msgstr "What is being prepared: to consolidate, the attacks to prepare, the faction to consolidate or extend"
 
-#: src/emerit/app/strategy_qt.py:199
+#: src/emerit/app/strategy_qt.py:200
 msgid "Tes cibles d'escadron ★ et perso ☆, la plus grave d'abord"
 msgstr "Your squadron ★ and personal ☆ targets, the most severe first"
 
-#: src/emerit/app/strategy_qt.py:200
+#: src/emerit/app/strategy_qt.py:201
 msgid "Ce qui changerait jeudi au rythme actuel"
 msgstr "What would change on Thursday at the current pace"
 
-#: src/emerit/app/strategy_qt.py:201
+#: src/emerit/app/strategy_qt.py:202
 msgid "Tous les systèmes de ta puissance relevés depuis le tick"
 msgstr "All your power's systems read since the tick"
 
-#: src/emerit/app/strategy_qt.py:202
+#: src/emerit/app/strategy_qt.py:203
 msgid "Tous les systèmes de la faction suivie"
 msgstr "All the followed faction's systems"
 
-#: src/emerit/app/strategy_qt.py:3153
+#: src/emerit/app/strategy_qt.py:3154
 msgid "Toutes les données"
 msgstr "All data"
 
-#: src/emerit/app/strategy_qt.py:3154
+#: src/emerit/app/strategy_qt.py:3155
 msgid "cibles de l'escadron seulement"
 msgstr "squadron targets only"
 
-#: src/emerit/app/strategy_qt.py:3156
+#: src/emerit/app/strategy_qt.py:3157
 msgid "Powerplay seulement"
 msgstr "Powerplay only"
 
-#: src/emerit/app/strategy_qt.py:3156
+#: src/emerit/app/strategy_qt.py:3157
 msgid "BGS seulement"
 msgstr "BGS only"
 
-#: src/emerit/app/strategy_qt.py:598
+#: src/emerit/app/strategy_qt.py:599
 msgid "Suivre cette consigne jusqu’au tick BGS"
 msgstr "Track this instruction until the BGS tick"
 
-#: src/emerit/app/strategy_qt.py:600
+#: src/emerit/app/strategy_qt.py:601
 msgid "Suivre cette consigne jusqu’au tick Powerplay"
 msgstr "Track this instruction until the Powerplay tick"
 
-#: src/emerit/app/strategy_qt.py:3159
+#: src/emerit/app/strategy_qt.py:3160
 msgid "Aperçu des rapports personnels…"
 msgstr "Preview personal reports…"
 
-#: src/emerit/app/strategy_qt.py:3160
+#: src/emerit/app/strategy_qt.py:3161
 msgid "Aperçu : cibles de l'escadron seulement…"
 msgstr "Preview: squadron targets only…"
 
-#: src/emerit/app/strategy_qt.py:3161
+#: src/emerit/app/strategy_qt.py:3162
 msgid "Aperçu du rapport personnel BGS…"
 msgstr "Preview the personal BGS report…"
 
-#: src/emerit/app/strategy_qt.py:3162
+#: src/emerit/app/strategy_qt.py:3163
 msgid "Aperçu du rapport personnel Powerplay…"
 msgstr "Preview the personal Powerplay report…"
 
-#: src/emerit/app/strategy_qt.py:3408 src/emerit/app/strategy_qt.py:2927 src/emerit/app/strategy_qt.py:3105 src/emerit/app/strategy_qt.py:3275
+#: src/emerit/app/strategy_qt.py:3430 src/emerit/app/strategy_qt.py:2928 src/emerit/app/strategy_qt.py:3106 src/emerit/app/strategy_qt.py:3275
 msgid "Le bilan a changé. Réouvre l'aperçu pour recalculer."
 msgstr "The recap has changed. Reopen the preview to recalculate."
 
-#: src/emerit/app/strategy_qt.py:579
+#: src/emerit/app/strategy_qt.py:580
 msgid "Partagée avec l'escadron dans les messages Discord Powerplay"
 msgstr "Shared with the squadron in the Powerplay Discord messages"
 
-#: src/emerit/app/strategy_qt.py:1271
+#: src/emerit/app/strategy_qt.py:1272
 msgid "Recalcule le tableau de bord maintenant (F5)"
 msgstr "Recomputes the dashboard now (F5)"
 
-#: src/emerit/app/strategy_qt.py:1282
+#: src/emerit/app/strategy_qt.py:1283
 msgid "Partage une synthèse sur le webhook Discord de ton escadron (écran Réglages), après un aperçu ; une carte se partage depuis son menu (clic droit) ou sa fiche"
 msgstr "Shares a digest on your squadron's Discord webhook (Settings screen), after a preview; a card is shared from its menu (right-click) or its sheet"
 
-#: src/emerit/app/strategy_qt.py:1301
+#: src/emerit/app/strategy_qt.py:1302
 msgid "L’aperçu reprend la période de l’écran Bilan. Tu peux modifier la période et le contenu pour ce message seulement, puis confirmer l’envoi."
 msgstr "The preview uses the period from the Recap screen. You can change the period and content for this message only, then confirm to send."
 
-#: src/emerit/app/strategy_qt.py:1394
+#: src/emerit/app/strategy_qt.py:1395
 msgid "Chaque nombre ouvre sa section, plus bas : « à défendre » ou « à vérifier sur place ». La tuile elle-même ouvre tous tes systèmes relevés depuis le tick (sous-onglet Puissance)."
 msgstr "Each count opens its section below: “to defend” or “to verify on site”. The tile itself opens all your systems recorded since the tick (Power sub-tab)."
 
-#: src/emerit/app/strategy_qt.py:1404
+#: src/emerit/app/strategy_qt.py:1405
 msgid "Clic : tous les systèmes de la faction suivie (sous-onglet Faction)"
 msgstr "Click: all the followed faction's systems (Faction sub-tab)"
 
-#: src/emerit/app/strategy_qt.py:1410
+#: src/emerit/app/strategy_qt.py:1411
 msgid "Clic : l'écran Bilan, ton bilan système par système et le rapport à partager (tes journaux)"
 msgstr "Click: the Recap screen, your recap system by system and the report to share (your journals)"
 
-#: src/emerit/app/strategy_qt.py:1438
+#: src/emerit/app/strategy_qt.py:1439
 msgid "Le sous-onglet Cibles : toutes tes cibles en tableau"
 msgstr "The Targets sub-tab: all your targets in a table"
 
-#: src/emerit/app/strategy_qt.py:1550 src/emerit/app/strategy_qt.py:1413 src/emerit/app/strategy_qt.py:2484 src/emerit/app/strategy_qt.py:1570
+#: src/emerit/app/strategy_qt.py:1551 src/emerit/app/strategy_qt.py:1414 src/emerit/app/strategy_qt.py:2485 src/emerit/app/strategy_qt.py:1571
 msgid "calcul de ton bilan"
 msgstr "computing your recap"
 
-#: src/emerit/app/strategy_qt.py:2656 src/emerit/app/system_sheet.py:8574
+#: src/emerit/app/strategy_qt.py:2657 src/emerit/app/system_sheet.py:8574
 msgid "retiré des cibles"
 msgstr "removed from targets"
 
-#: src/emerit/app/strategy_qt.py:2704
+#: src/emerit/app/strategy_qt.py:2705
 msgid "périmètre appliqué ; tableau de bord en calcul"
 msgstr "scope applied; dashboard being computed"
 
-#: src/emerit/app/strategy_qt.py:2873
+#: src/emerit/app/strategy_qt.py:2874
 msgid "Copier pour Discord"
 msgstr "Copy for Discord"
 
-#: src/emerit/app/strategy_qt.py:2874
+#: src/emerit/app/strategy_qt.py:2875
 msgid "Met le message au presse-papiers en texte Discord, sans rien envoyer"
 msgstr "Puts the message on the clipboard as Discord text, without sending anything"
 
-#: src/emerit/app/strategy_qt.py:2876
+#: src/emerit/app/strategy_qt.py:2877
 msgid "Relier un salon"
 msgstr "Link a channel"
 
-#: src/emerit/app/strategy_qt.py:3001
+#: src/emerit/app/strategy_qt.py:3002
 msgid "envoi…"
 msgstr "sending…"
 
-#: src/emerit/app/strategy_qt.py:3147
+#: src/emerit/app/strategy_qt.py:3148
 msgid "Message copié : colle-le dans Discord."
 msgstr "Message copied: paste it into Discord."
 
-#: src/emerit/app/strategy_qt.py:3189
+#: src/emerit/app/strategy_qt.py:3190
 msgid "La période de ce message seulement : celle de l'écran Bilan ne change pas"
 msgstr "The period of this message only: the Recap screen's period does not change"
 
-#: src/emerit/app/strategy_qt.py:3200
+#: src/emerit/app/strategy_qt.py:3201
 msgid "pour ce message seulement"
 msgstr "for this message only"
 
-#: src/emerit/app/strategy_qt.py:3203
+#: src/emerit/app/strategy_qt.py:3204
 msgid "L'écran Bilan, sa tuile dans Stratégie et la page « Ton bilan » gardent leur période"
 msgstr "The Recap screen, its Strategy tile and the \"Your recap\" page keep their period"
 
-#: src/emerit/app/strategy_qt.py:3220
-msgid "Envoyer séparément"
-msgstr "Send separately"
+#: src/emerit/app/strategy_qt.py:3221
+msgid "Créer un message séparé"
+msgstr "Create a separate message"
 
 #: src/emerit/app/strategy_qt.py:3222
 msgid "Crée un autre message sans modifier le rapport du jour."
 msgstr "Send a new message and leave today’s report unchanged."
 
-#: src/emerit/app/strategy_qt.py:3364
-msgid "Calcul du rapport : {0}, {1}…"
-msgstr "Computing the report: {0}, {1}…"
-
-#: src/emerit/app/strategy_qt.py:3364
-msgid "Recalcul du rapport : {0}, {1}…"
-msgstr "Recomputing the report: {0}, {1}…"
-
-#: src/emerit/app/strategy_qt.py:1280 src/emerit/app/system_sheet.py:1022
-msgid "Partager"
-msgstr "Share"
-
-#: src/emerit/app/strategy_qt.py:2373 src/emerit/app/strategy_tables.py:119
-msgid "calcul de la page"
-msgstr "computing the page"
-
-#: src/emerit/app/strategy_qt.py:3293
+#: src/emerit/app/strategy_qt.py:3303
 msgid "Mettre à jour"
 msgstr "Update"
 
-#: src/emerit/app/strategy_qt.py:3293
+#: src/emerit/app/strategy_qt.py:3303
 msgid "Publier"
 msgstr "Publish"
 
-#: src/emerit/app/strategy_qt.py:3319
-msgid "L’envoi séparé laisse le rapport du jour intact."
-msgstr "Sending separately leaves today’s report unchanged."
+#: src/emerit/app/strategy_qt.py:3386
+msgid "Calcul du rapport : {0}, {1}…"
+msgstr "Computing the report: {0}, {1}…"
 
-#: src/emerit/app/strategy_qt.py:3335
-msgid "Calcul du message en cours. Tu pourras envoyer ou copier le message quand l’aperçu sera prêt."
-msgstr "You can send or copy the message once the preview is ready."
+#: src/emerit/app/strategy_qt.py:3386
+msgid "Recalcul du rapport : {0}, {1}…"
+msgstr "Recomputing the report: {0}, {1}…"
 
-#: src/emerit/app/strategy_qt.py:541 src/emerit/app/system_menu.py:25
-msgid "Partager sur Discord ({0})…"
-msgstr "Share on Discord ({0})…"
+#: src/emerit/app/strategy_qt.py:1281 src/emerit/app/system_sheet.py:1022
+msgid "Partager"
+msgstr "Share"
 
-#: src/emerit/app/strategy_qt.py:1245
-msgid "Distance maximale au lieu de départ (« Départ des distances », dans « Ce que j'évalue » de l'écran Destinations, sinon ta position). Tes cibles, d'escadron ou perso, restent toujours affichées."
-msgstr "Maximum distance from the starting point (“Distances from”, in “What I evaluate” of the Destinations screen, otherwise your position). Your targets, squadron or personal, are always shown."
+#: src/emerit/app/strategy_qt.py:2374 src/emerit/app/strategy_tables.py:119
+msgid "calcul de la page"
+msgstr "computing the page"
 
-#: src/emerit/app/strategy_qt.py:1257
-msgid "Fenêtre qui mesure la déstabilisation et le renforcement récents, et le rythme dont Emerit tire ses projections"
-msgstr "Window that measures the recent undermining and reinforcement, and the pace Emerit projects from"
+#: src/emerit/app/strategy_qt.py:3304
+msgid "Envoyer séparément"
+msgstr "Send separately"
 
-#: src/emerit/app/strategy_qt.py:1670
-msgid "Fermer le suivi"
-msgstr "Dismiss tracking summary"
-
-#: src/emerit/app/strategy_qt.py:1933
-msgid "Efforts du classement indisponibles : date ou source non confirmée."
-msgstr "Effort estimates from the ranking are unavailable: date or source unconfirmed."
-
-#: src/emerit/app/strategy_qt.py:2414
-msgid "synthèse {0} en calcul…"
-msgstr "computing the {0} digest…"
-
-#: src/emerit/app/strategy_qt.py:2643
-msgid "{0} : {1}, relevée en priorité et suivie par l'historique"
-msgstr "{0}: {1}, refreshed first and tracked by the history"
-
-#: src/emerit/app/strategy_qt.py:2827 src/emerit/app/strategy_qt.py:2906
-msgid "Partager sur Discord — webhook {0}"
-msgstr "Share on Discord — {0} webhook"
-
-#: src/emerit/app/strategy_qt.py:2871
-msgid "Envoyer sur le webhook {0}"
-msgstr "Send to the {0} webhook"
-
-#: src/emerit/app/strategy_qt.py:2908
-msgid "Envoyer vers {0}"
-msgstr "Send to {0}"
-
-#: src/emerit/app/strategy_qt.py:3093
-msgid "Envoi non effectué ({0}) : le bilan a changé. Réouvre l'aperçu."
-msgstr "Message not sent ({0}): the recap has changed. Reopen the preview."
-
-#: src/emerit/app/strategy_qt.py:3123
-msgid "Discord a confirmé la mise à jour du rapport du jour « {0} »."
-msgstr "Discord confirmed the update to today’s report for “{0}”."
-
-#: src/emerit/app/strategy_qt.py:3125
-msgid "Discord a confirmé l’envoi depuis l’aperçu « {0} »."
-msgstr "Discord confirmed the message sent from the “{0}” preview."
-
-#: src/emerit/app/strategy_qt.py:3207
-msgid "Contenu"
-msgstr "Content"
-
-#: src/emerit/app/strategy_qt.py:3208
-msgid "Partie affichée"
-msgstr "Displayed part"
-
-#: src/emerit/app/strategy_qt.py:3297
-msgid "« Publier » crée un nouveau message aujourd’hui, le {0} (date locale), dans ce salon."
-msgstr "“Publish” posts a new report in this channel today ({0}, local date)."
-
-#: src/emerit/app/strategy_qt.py:3305
-msgid "Commandant non identifié. Tu peux envoyer ce bilan séparément ou le copier."
-msgstr "Emerit cannot identify your commander. You can send this report separately or copy it."
-
-#: src/emerit/app/strategy_qt.py:1929
-msgid "Efforts : classement du {0} à {1} UTC · actualité non garantie"
-msgstr "Effort: ranking from {0} at {1} UTC · freshness not guaranteed"
-
-#: src/emerit/app/strategy_qt.py:2073
-msgid "tableau de bord impossible : {0}"
-msgstr "dashboard impossible: {0}"
-
-#: src/emerit/app/strategy_qt.py:2249
-msgid "relevés ce cycle : {0} ; angles morts : {1}"
-msgstr "read this cycle: {0}; blind spots: {1}"
-
-#: src/emerit/app/strategy_qt.py:2253
-msgid "cycle : {0}"
-msgstr "cycle: {0}"
-
-#: src/emerit/app/strategy_qt.py:2254
-msgid "acquisitions en jeu : {0}, acquises si l'avance tient : {1}"
-msgstr "acquisitions in play: {0}, acquired if the lead holds: {1}"
-
-#: src/emerit/app/strategy_qt.py:2392
-msgid "page impossible : {0}"
-msgstr "page impossible: {0}"
-
-#: src/emerit/app/strategy_qt.py:2639 src/emerit/app/strategy_qt.py:2654 src/emerit/app/system_sheet.py:8572
-msgid "cible impossible : {0}"
-msgstr "target impossible: {0}"
-
-#: src/emerit/app/strategy_qt.py:2703
-msgid "périmètre non changé : {0}"
-msgstr "scope not changed: {0}"
-
-#: src/emerit/app/strategy_qt.py:2831 src/emerit/app/strategy_qt.py:2910
-msgid "Aperçu du message pour le webhook {0}. Rien ne part avant « Envoyer »."
-msgstr "Preview of the message for the {0} webhook. Nothing is sent until you click \"Send\"."
-
-#: src/emerit/app/strategy_qt.py:2833 src/emerit/app/strategy_qt.py:2912
-msgid "Aucun webhook {0} : renseigne-le dans l'écran Réglages, ou copie le message pour le coller."
-msgstr "No {0} webhook: set it in the Settings screen, or copy the message to paste it."
-
-#: src/emerit/app/strategy_qt.py:3097
-msgid "Envoi non confirmé ({0}). Vérifie dans Discord avant de renvoyer."
-msgstr "Send not confirmed ({0}). Check Discord before sending again."
-
-#: src/emerit/app/strategy_qt.py:3301
-msgid "Le message publié le {0} a été supprimé. Clique sur « Publier » pour en créer un nouveau."
-msgstr "The report posted on {0} was deleted. Choose “Publish” to post a new one."
-
-#: src/emerit/app/strategy_qt.py:3307
+#: src/emerit/app/strategy_qt.py:3309
 msgid "Envoi du jour en cours ou non confirmé. Vérifie le salon avant tout envoi séparé."
 msgstr "Today’s report is still being sent or has not been confirmed. Check the channel before sending separately."
 
-#: src/emerit/app/strategy_qt.py:3423
+#: src/emerit/app/strategy_qt.py:3334
+msgid "La dernière modification reste incertaine. Vérifie le salon."
+msgstr "The last update is unconfirmed. Check the channel."
+
+#: src/emerit/app/strategy_qt.py:3356
+msgid "Calcul du message en cours. Tu pourras envoyer ou copier le message quand l’aperçu sera prêt."
+msgstr "You can send or copy the message once the preview is ready."
+
+#: src/emerit/app/strategy_qt.py:542 src/emerit/app/system_menu.py:25
+msgid "Partager sur Discord ({0})…"
+msgstr "Share on Discord ({0})…"
+
+#: src/emerit/app/strategy_qt.py:1246
+msgid "Distance maximale au lieu de départ (« Départ des distances », dans « Ce que j'évalue » de l'écran Destinations, sinon ta position). Tes cibles, d'escadron ou perso, restent toujours affichées."
+msgstr "Maximum distance from the starting point (“Distances from”, in “What I evaluate” of the Destinations screen, otherwise your position). Your targets, squadron or personal, are always shown."
+
+#: src/emerit/app/strategy_qt.py:1258
+msgid "Fenêtre qui mesure la déstabilisation et le renforcement récents, et le rythme dont Emerit tire ses projections"
+msgstr "Window that measures the recent undermining and reinforcement, and the pace Emerit projects from"
+
+#: src/emerit/app/strategy_qt.py:1671
+msgid "Fermer le suivi"
+msgstr "Dismiss tracking summary"
+
+#: src/emerit/app/strategy_qt.py:1934
+msgid "Efforts du classement indisponibles : date ou source non confirmée."
+msgstr "Effort estimates from the ranking are unavailable: date or source unconfirmed."
+
+#: src/emerit/app/strategy_qt.py:2415
+msgid "synthèse {0} en calcul…"
+msgstr "computing the {0} digest…"
+
+#: src/emerit/app/strategy_qt.py:2644
+msgid "{0} : {1}, relevée en priorité et suivie par l'historique"
+msgstr "{0}: {1}, refreshed first and tracked by the history"
+
+#: src/emerit/app/strategy_qt.py:2828 src/emerit/app/strategy_qt.py:2907
+msgid "Partager sur Discord — webhook {0}"
+msgstr "Share on Discord — {0} webhook"
+
+#: src/emerit/app/strategy_qt.py:2872
+msgid "Envoyer sur le webhook {0}"
+msgstr "Send to the {0} webhook"
+
+#: src/emerit/app/strategy_qt.py:2909
+msgid "Envoyer vers {0}"
+msgstr "Send to {0}"
+
+#: src/emerit/app/strategy_qt.py:3094
+msgid "Envoi non effectué ({0}) : le bilan a changé. Réouvre l'aperçu."
+msgstr "Message not sent ({0}): the recap has changed. Reopen the preview."
+
+#: src/emerit/app/strategy_qt.py:3124
+msgid "Discord a confirmé la mise à jour du rapport du jour « {0} »."
+msgstr "Discord confirmed the update to today’s report for “{0}”."
+
+#: src/emerit/app/strategy_qt.py:3126
+msgid "Discord a confirmé l’envoi depuis l’aperçu « {0} »."
+msgstr "Discord confirmed the message sent from the “{0}” preview."
+
+#: src/emerit/app/strategy_qt.py:3208
+msgid "Contenu"
+msgstr "Content"
+
+#: src/emerit/app/strategy_qt.py:3209
+msgid "Partie affichée"
+msgstr "Displayed part"
+
+#: src/emerit/app/strategy_qt.py:3311
+msgid "Cet envoi crée un message séparé. Les mises à jour du rapport du jour ne le modifieront pas."
+msgstr "This sends a separate message. Updating today’s report will leave it unchanged."
+
+#: src/emerit/app/strategy_qt.py:1930
+msgid "Efforts : classement du {0} à {1} UTC · actualité non garantie"
+msgstr "Effort: ranking from {0} at {1} UTC · freshness not guaranteed"
+
+#: src/emerit/app/strategy_qt.py:2074
+msgid "tableau de bord impossible : {0}"
+msgstr "dashboard impossible: {0}"
+
+#: src/emerit/app/strategy_qt.py:2250
+msgid "relevés ce cycle : {0} ; angles morts : {1}"
+msgstr "read this cycle: {0}; blind spots: {1}"
+
+#: src/emerit/app/strategy_qt.py:2254
+msgid "cycle : {0}"
+msgstr "cycle: {0}"
+
+#: src/emerit/app/strategy_qt.py:2255
+msgid "acquisitions en jeu : {0}, acquises si l'avance tient : {1}"
+msgstr "acquisitions in play: {0}, acquired if the lead holds: {1}"
+
+#: src/emerit/app/strategy_qt.py:2393
+msgid "page impossible : {0}"
+msgstr "page impossible: {0}"
+
+#: src/emerit/app/strategy_qt.py:2640 src/emerit/app/strategy_qt.py:2655 src/emerit/app/system_sheet.py:8572
+msgid "cible impossible : {0}"
+msgstr "target impossible: {0}"
+
+#: src/emerit/app/strategy_qt.py:2704
+msgid "périmètre non changé : {0}"
+msgstr "scope not changed: {0}"
+
+#: src/emerit/app/strategy_qt.py:2832 src/emerit/app/strategy_qt.py:2911
+msgid "Aperçu du message pour le webhook {0}. Rien ne part avant « Envoyer »."
+msgstr "Preview of the message for the {0} webhook. Nothing is sent until you click \"Send\"."
+
+#: src/emerit/app/strategy_qt.py:2834 src/emerit/app/strategy_qt.py:2913
+msgid "Aucun webhook {0} : renseigne-le dans l'écran Réglages, ou copie le message pour le coller."
+msgstr "No {0} webhook: set it in the Settings screen, or copy the message to paste it."
+
+#: src/emerit/app/strategy_qt.py:3098
+msgid "Envoi non confirmé ({0}). Vérifie dans Discord avant de renvoyer."
+msgstr "Send not confirmed ({0}). Check Discord before sending again."
+
+#: src/emerit/app/strategy_qt.py:3318
+msgid "Commandant non identifié. Coche « Créer un message séparé », puis clique sur « Envoyer séparément », ou copie ce bilan."
+msgstr "Emerit cannot identify your commander. Tick “Create a separate message”, then choose “Send separately”, or copy the report."
+
+#: src/emerit/app/strategy_qt.py:3445
 msgid "Aucun message pour ce choix."
 msgstr "No message for this choice."
 
-#: src/emerit/app/strategy_qt.py:2419
+#: src/emerit/app/strategy_qt.py:2420
 msgid "synthèse impossible : {0}"
 msgstr "digest impossible: {0}"
 
-#: src/emerit/app/strategy_qt.py:2716
+#: src/emerit/app/strategy_qt.py:2717
 msgid "filtres non enregistrés : {0}"
 msgstr "filters not saved: {0}"
 
-#: src/emerit/app/strategy_qt.py:2991
+#: src/emerit/app/strategy_qt.py:2992
 msgid "Aucun webhook pour ce sujet : {0}."
 msgstr "No webhook for this topic: {0}."
 
-#: src/emerit/app/strategy_qt.py:3110
+#: src/emerit/app/strategy_qt.py:3111
 msgid "Mise à jour non confirmée. Vérifie le salon avant de rouvrir l’aperçu."
 msgstr "Update unconfirmed. Check the channel before reopening the preview."
 
-#: src/emerit/app/strategy_qt.py:3290 src/emerit/share.py:234
+#: src/emerit/app/strategy_qt.py:3296 src/emerit/share.py:234
 msgid "webhook n° {0}"
 msgstr "webhook no. {0}"
 
-#: src/emerit/app/strategy_qt.py:3424
+#: src/emerit/app/strategy_qt.py:3323
+msgid "Après publication, tu pourras mettre à jour ce même message Discord jusqu’à minuit (heure locale)."
+msgstr "After you publish, you can update the same Discord message until midnight local time."
+
+#: src/emerit/app/strategy_qt.py:3446
 msgid "rapport impossible : {0}"
 msgstr "could not build the report: {0}"
 
-#: src/emerit/app/strategy_qt.py:3291
+#: src/emerit/app/strategy_qt.py:3297
 msgid "fil n° {0}"
 msgstr "thread no. {0}"
 
-#: src/emerit/app/strategy_qt.py:3310
+#: src/emerit/app/strategy_qt.py:3314
+msgid "Le message confirmé le {0} à {1} (heure locale) restera intact."
+msgstr "The message confirmed on {0} at {1} local time will remain unchanged."
+
+#: src/emerit/app/strategy_qt.py:3330
 msgid "« Mettre à jour » remplace le message confirmé le {0} à {1} (heure locale) par cet aperçu."
 msgstr "“Update” replaces the message last confirmed on {0} at {1} local time with the message shown here."
 
-#: src/emerit/app/strategy_qt.py:3314
-msgid "La dernière modification reste incertaine. Vérifie le salon."
-msgstr "The last update is unconfirmed. Check the channel."
+#: src/emerit/app/strategy_qt.py:3327
+msgid "Le message publié le {0} a été supprimé."
+msgstr "The message posted on {0} was deleted."
 
 #: src/emerit/app/strategy_tables.py:39
 msgid "Clic ou Entrée : la fiche du système ; Ctrl+C : copier son nom ; clic droit : le menu du système ; clic sur un en-tête : trier ; clic droit sur un en-tête : les colonnes"

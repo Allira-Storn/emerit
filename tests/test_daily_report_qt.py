@@ -55,14 +55,27 @@ def test_publish_update_and_separate_in_the_real_preview(settings, monkeypatch, 
         assert "…5678" in dialog.destination.text() and "678" in dialog.destination.text()
         assert TOKEN not in dialog.destination.text() and "123456789" not in dialog.destination.text()
         assert [dialog.period_box.itemData(i) for i in range(dialog.period_box.count())] == list(contribution.PERIODS)
-        assert dialog.separate_button.text() == ("Envoyer séparément" if language == "fr" else "Send separately")
-        assert not dialog.separate_button.autoDefault()
-        assert not dialog.separate_button.isDefault()
+        assert dialog.separate_box.text() == (
+            "Créer un message séparé" if language == "fr" else "Create a separate message"
+        )
+        assert not dialog.separate_box.isChecked()
+        assert not dialog.send_button.autoDefault() and not dialog.send_button.isDefault()
         assert dialog.choice() == ("today", "all", "bgs")
-        dialog.send_button.setFocus()
+        first_note = dialog.note.text()
+        assert (
+            "mettre à jour ce même message Discord" if language == "fr" else "update the same Discord message"
+        ) in first_note
+        assert ("minuit" if language == "fr" else "midnight") in first_note
+        separate = "Envoyer séparément" if language == "fr" else "Send separately"
+        dialog.separate_box.setFocus()
+        QTest.keyClick(dialog.separate_box, Qt.Key.Key_Space)
+        assert dialog.separate_box.isChecked() and dialog.send_button.text() == separate
+        assert dialog.note.text() != first_note and not discord.calls
+        QTest.keyClick(dialog.separate_box, Qt.Key.Key_Space)
+        assert dialog.note.text() == first_note
+        QTest.keyClick(dialog.separate_box, Qt.Key.Key_Tab)
+        assert dialog.send_button.hasFocus()
         QTest.keyClick(dialog.send_button, Qt.Key.Key_Tab)
-        assert dialog.separate_button.hasFocus()
-        QTest.keyClick(dialog.separate_button, Qt.Key.Key_Tab)
         assert dialog.copy_button.hasFocus()
         QTest.keyClick(dialog.copy_button, Qt.Key.Key_Space)
         assert QApplication.clipboard().text() == share.to_markdown(dialog.payload, lang=dialog.lang)
@@ -71,9 +84,10 @@ def test_publish_update_and_separate_in_the_real_preview(settings, monkeypatch, 
         monkeypatch.setattr(window, "_request_view", deferred)
         QTest.keyClick(dialog.send_button, Qt.Key.Key_Space)
         dialog.send_button.click()
-        dialog.separate_button.click()
+        dialog.separate_box.click()
+        assert not dialog.separate_box.isChecked()
         assert len(deferred.waiting) == 1 and not discord.calls
-        assert not dialog.send_button.isEnabled() and not dialog.separate_button.isEnabled()
+        assert not dialog.send_button.isEnabled() and not dialog.separate_box.isEnabled()
         assert dialog.copy_button.isEnabled()
         deferred.run(0)
         assert discord.calls == [("POST", THREAD + "&wait=true", dialog.payload)]
@@ -86,7 +100,7 @@ def test_publish_update_and_separate_in_the_real_preview(settings, monkeypatch, 
             assert dialog.width() <= width and 0 < dialog.height() <= 768
             assert dialog.preview.height() > 100
             assert dialog.choice_hint.width() >= dialog.choice_hint.sizeHint().width()
-            buttons = [dialog.send_button, dialog.separate_button, dialog.copy_button]
+            buttons = [dialog.separate_box, dialog.send_button, dialog.copy_button]
             for i, button in enumerate(buttons):
                 assert dialog.rect().contains(button.geometry())
                 assert button.width() >= button.sizeHint().width()
@@ -100,12 +114,17 @@ def test_publish_update_and_separate_in_the_real_preview(settings, monkeypatch, 
         dialog.scope_box.setCurrentIndex(dialog.scope_box.findData("targets"))
         assert dialog.choice() == ("7d", "targets", "bgs")
         discord.body = b'{"id":"55"}'
-        QTest.mouseClick(dialog.separate_button, Qt.MouseButton.LeftButton)
+        QTest.mouseClick(dialog.separate_box, Qt.MouseButton.LeftButton)
+        assert dialog.send_button.text() == separate and "15:00" in dialog.note.text()
+        assert len(deferred.waiting) == 1 and len(discord.calls) == 1
+        QTest.mouseClick(dialog.send_button, Qt.MouseButton.LeftButton)
+        assert not dialog.separate_box.isEnabled() and dialog.separate_box.isChecked()
         deferred.run(1)
         assert discord.calls[-1] == ("POST", THREAD + "&wait=true", dialog.payload) and receipts(settings) == first
         discord.body = b'{"id":"42"}'
         dialog = open_preview(window)
         assert "15:00" in dialog.note.text()
+        assert not dialog.separate_box.isChecked()
         dialog.send_button.click()
         deferred.run(2)
         assert discord.calls[-1][:2] == ("PATCH", HOOK + "/messages/42?thread_id=678")
@@ -118,7 +137,8 @@ def test_publish_update_and_separate_in_the_real_preview(settings, monkeypatch, 
         assert "22:00" in dialog.note.text()
         discord.now += timedelta(hours=2)
         dialog._expire()
-        assert not dialog.send_button.isEnabled() and not dialog.separate_button.isEnabled()
+        assert not dialog.send_button.isEnabled() and not dialog.separate_box.isEnabled()
+        assert not dialog.note.text() and dialog.status.text()
         dialog.send()
         assert len(deferred.waiting) == 3
         dialog.reject()
@@ -135,11 +155,14 @@ def test_unidentified_commander_can_copy_or_send_separately_only(settings, monke
         configure(window, discord, monkeypatch)
         dialog = open_preview(window)
         assert "Commandant non identifié" in dialog.note.text()
-        assert dialog.copy_button.isEnabled() and dialog.separate_button.isEnabled()
+        assert "Envoyer séparément" in dialog.note.text()
+        assert dialog.copy_button.isEnabled() and dialog.separate_box.isEnabled()
         assert not dialog.send_button.isEnabled()
         dialog.send()
         assert not discord.calls
-        dialog.separate_button.click()
+        dialog.separate_box.click()
+        assert not discord.calls and dialog.send_button.isEnabled()
+        dialog.send_button.click()
         assert len(discord.calls) == 1 and not receipts(settings)
 
 
@@ -165,4 +188,28 @@ def test_a_failed_daily_click_never_causes_an_implicit_publication(settings, mon
         assert len(discord.calls) == count
         assert dialog.send_button.isEnabled() is (failure == "deleted")
         assert ("supprimé" if failure == "deleted" else "Vérifie") in dialog.note.text()
+        dialog.reject()
+
+
+def test_separate_choice_cannot_send_on_toggle_or_change_a_held_action(settings, monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    discord = Discord()
+    with _window(settings, monkeypatch) as window:
+        configure(window, discord, monkeypatch)
+        dialog = open_preview(window)
+        QTest.keyPress(dialog.send_button, Qt.Key.Key_Space)
+        dialog.separate_box.click()
+        QTest.keyRelease(dialog.send_button, Qt.Key.Key_Space)
+        assert not discord.calls and dialog.separate_box.isChecked()
+        dialog.period_box.setCurrentIndex(dialog.period_box.findData("7d"))
+        assert dialog.separate_box.isChecked() and dialog.send_button.text() == "Envoyer séparément"
+        dialog.send_button.click()
+        assert len(discord.calls) == 1 and not receipts(settings)
+        dialog = open_preview(window)
+        assert dialog.send_button.text() == "Publier" and not dialog.separate_box.isChecked()
+        dialog.separate_box.click()
+        dialog.part_box.setCurrentIndex(dialog.part_box.findData("powerplay"))
+        assert not dialog.separate_box.isChecked() and not dialog.send_button.isEnabled()
         dialog.reject()

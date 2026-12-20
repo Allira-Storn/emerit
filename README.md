@@ -169,8 +169,9 @@ the address field is cleared; the connected status confirms that the saved link 
 In the personal report preview, **Publish** creates today’s message. **Update** replaces it with the
 entire preview, even if you changed the period, filter or language. Each commander has a separate daily
 message for each recap destination, including its Discord thread. A new day starts at local midnight.
-Choose **Send separately** for an extra message that leaves today’s report unchanged. If Emerit cannot
-identify your commander, you can still copy the preview or send it separately.
+For a one-off message, tick **Create a separate message** and choose **Send separately**. This leaves
+today’s report unchanged. Each new preview opens with the box unticked. If Emerit cannot identify your
+commander, you can still copy the preview or send it separately.
 See [Sharing on Discord](docs/strategy.md#sharing-on-discord) for confirmations and recovery.
 
 ## Install

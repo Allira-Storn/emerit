@@ -30,6 +30,7 @@ from PySide6.QtGui import QAction, QColor, QFont, QHelpEvent, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
+    QCheckBox,
     QComboBox,
     QDialog,
     QFrame,
@@ -3217,12 +3218,11 @@ class ReportPreview(SharePreview):
         self.busy.setRange(0, 0)
         self.busy.setTextVisible(False)
         self.busy.setFixedSize(BUSY_WIDTH, BUSY_HEIGHT)
-        self.separate_button = QPushButton(tr("Envoyer séparément"))
-        self.separate_button.setAutoDefault(False)
-        self.separate_button.setToolTip(tr("Crée un autre message sans modifier le rapport du jour."))
-        self.separate_button.clicked.connect(lambda: self._send(separate=True))
+        self.separate_box = QCheckBox(tr("Créer un message séparé"))
+        self.separate_box.setToolTip(tr("Crée un autre message sans modifier le rapport du jour."))
+        self.separate_box.toggled.connect(self._change_send_mode)
         actions = FlowLayout(spacing=8, line_spacing=4)
-        for button in (self.send_button, self.separate_button, self.copy_button, self.link_button, self.busy):
+        for button in (self.separate_box, self.send_button, self.copy_button, self.link_button, self.busy):
             self.button_row.removeWidget(button)
             actions.addWidget(button)
         self.button_row.insertLayout(0, actions, 1)
@@ -3232,8 +3232,8 @@ class ReportPreview(SharePreview):
             self.scope_box,
             self.part_box,
             self.preview,
+            self.separate_box,
             self.send_button,
-            self.separate_button,
             self.copy_button,
             self.link_button,
         )
@@ -3277,9 +3277,15 @@ class ReportPreview(SharePreview):
             return False
         return True
 
-    def _show_publication(self, plan: daily_report.Plan) -> None:
-        receipt = plan.receipt
+    def send(self) -> None:
+        self._send(separate=self.separate_box.isChecked())
 
+    def _change_send_mode(self) -> None:
+        # A press begun on one action must not dispatch the other on release.
+        self.send_button.setDown(False)
+        self._sync_buttons()
+
+    def _show_publication(self, plan: daily_report.Plan) -> None:
         def suffix(number: str) -> str:
             return "…" + number[-4:] if len(number) > 4 else number
 
@@ -3290,42 +3296,57 @@ class ReportPreview(SharePreview):
             + tr("webhook n° {0}").format(suffix(webhook))
             + (" · " + tr("fil n° {0}").format(suffix(thread)) if thread else "")
         )
-        self.send_button.setText(tr("Mettre à jour") if receipt.message_id else tr("Publier"))
-        self.send_button.setAccessibleDescription(self.destination.text())
+
+    def _sync_publication(self, plan: daily_report.Plan) -> None:
+        receipt = plan.receipt
+        separate = self.separate_box.isChecked()
+        action = tr("Mettre à jour") if receipt.message_id else tr("Publier")
+        self.send_button.setText(tr("Envoyer séparément") if separate else action)
         day = plan.day.strftime("%d/%m")
-        if receipt.state == "new":
-            text = tr("« Publier » crée un nouveau message aujourd’hui, le {0} (date locale), dans ce salon.").format(
-                day
-            )
-        elif receipt.state == "gone":
-            text = tr(
-                "Le message publié le {0} a été supprimé. Clique sur « Publier » pour en créer un nouveau."
-            ).format(day)
-        elif receipt.state == "unknown":
-            text = tr("Commandant non identifié. Tu peux envoyer ce bilan séparément ou le copier.")
+        if self._daily_blocked or self.payload is None:
+            text = ""  # The action no longer matches the original receipt. Keep the error visible.
         elif receipt.state in ("pending", "invalid"):
             text = tr("Envoi du jour en cours ou non confirmé. Vérifie le salon avant tout envoi séparé.")
+        elif separate:
+            text = tr("Cet envoi crée un message séparé. Les mises à jour du rapport du jour ne le modifieront pas.")
+            if receipt.message_id:
+                local = parse_timestamp(receipt.confirmed).astimezone()
+                text = tr("Le message confirmé le {0} à {1} (heure locale) restera intact.").format(
+                    day, local.strftime("%H:%M")
+                )
+        elif receipt.state == "unknown":
+            text = tr(
+                "Commandant non identifié. Coche « Créer un message séparé », "
+                "puis clique sur « Envoyer séparément », ou copie ce bilan."
+            )
+        elif receipt.state in ("new", "gone"):
+            text = tr(
+                "Après publication, tu pourras mettre à jour ce même message Discord jusqu’à minuit (heure locale)."
+            )
+            if receipt.state == "gone":
+                text = tr("Le message publié le {0} a été supprimé.").format(day) + " " + text
         else:
             local = parse_timestamp(receipt.confirmed).astimezone()
             text = tr(
                 "« Mettre à jour » remplace le message confirmé le {0} à {1} (heure locale) par cet aperçu."
             ).format(day, local.strftime("%H:%M"))
-            if receipt.state == "uncertain":
-                text += " " + tr("La dernière modification reste incertaine. Vérifie le salon.")
+        if text and receipt.state == "uncertain":
+            text += " " + tr("La dernière modification reste incertaine. Vérifie le salon.")
         self.note.setText(text)
-        self.part_note.setText(
-            tr("Seule la partie affichée est envoyée ou copiée.")
-            + " "
-            + tr("L’envoi séparé laisse le rapport du jour intact.")
-        )
+        self.send_button.setAccessibleDescription(self.destination.text() + " " + text)
 
     def _sync_buttons(self) -> None:
         super()._sync_buttons()
         if hasattr(self, "busy"):
             available = self.send_button.isEnabled() and self.publication is not None
-            self.separate_button.setVisible(self.publication is not None)
-            self.separate_button.setEnabled(available)
-            self.send_button.setEnabled(available and self.publication.receipt.allowed and not self._daily_blocked)
+            self.separate_box.setVisible(self.publication is not None)
+            self.separate_box.setEnabled(available)
+            if self.publication is not None:
+                self._sync_publication(self.publication)
+                daily = self.publication.receipt.allowed and not self._daily_blocked
+                self.send_button.setEnabled(available and (daily or self.separate_box.isChecked()))
+            else:
+                self.send_button.setEnabled(False)
             # pendant un envoi, le message affiché est celui qui part : ses choix ne bougent plus
             self.period_box.setEnabled(not self.sending)
             self.scope_box.setEnabled(not self.sending)
@@ -3352,7 +3373,8 @@ class ReportPreview(SharePreview):
         self.computing = True
         self.publication = None
         self._daily_blocked = False
-        self.part_note.setText(tr("Seule la partie affichée est envoyée ou copiée."))
+        if self.kind != share.PERSONAL_KINDS[part]:
+            self.separate_box.setChecked(False)
         self.payload = None
         self.personal_context = None
         self.personal_engine = self.page.engine

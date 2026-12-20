@@ -7,10 +7,11 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [1.7.0] - 2026-12-20
 
-- In the personal Recap preview, **Publish** starts today’s Discord report. Later, **Update**
-  replaces that message with the preview, even after restarting Emerit or changing the period.
-  Powerplay and BGS have separate reports for each commander and destination. **Send separately**
-  posts an extra message and leaves the daily report intact. Every action still needs your click.
+- In the personal Recap preview, **Publish** starts today’s Discord report. Until local midnight,
+  **Update** replaces that message with the preview, even after restarting Emerit or changing the
+  period. Powerplay and BGS have separate reports for each commander and destination. For a one-off
+  post, tick **Create a separate message** and choose **Send separately**. This leaves the daily
+  report intact.
 
 ## [1.6.0] - 2026-12-18
 

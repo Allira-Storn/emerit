@@ -661,10 +661,14 @@ The inline report pane of the Recap screen shows both received personal document
 title, destination and language. It does not add a part selector or combine them into a mixed outgoing message.
 Only the dialog selects a part for a particular copy or send.
 
-**One personal report per local day.** Choose **Publish** to start a report. On your next visit the preview
-shows the last confirmed time. **Update** replaces the whole message with the preview. For example, publish
-a BGS report at 15:00, restart Emerit and update it at 22:00. Choose **Send separately** for a seven-day
-summary to keep both messages. The next **Update** still edits the original BGS message. Changing the period,
+**One personal report per local day.** Choose **Publish** to start a report. You can update that same Discord
+message until midnight local time. On your next visit the preview shows the last confirmed time. **Update**
+replaces the whole message with the preview. For example, publish a BGS report at 15:00, restart Emerit and
+update it at 22:00.
+
+To share a seven-day summary separately, tick **Create a separate message**. This changes the button to
+**Send separately**. Only pressing the button sends the message. The box resets when you reopen the preview
+or switch between Powerplay and BGS. The next **Update** still edits the original BGS message. Changing the period,
 filter or language changes the contents of the preview. After local midnight, the next time you choose **Publish**,
 Emerit creates a new message for that commander, Powerplay or BGS part, webhook and thread.
 Specialised faction and mission previews remain one-off sends.
