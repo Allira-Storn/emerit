@@ -5,6 +5,8 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-30
+
 - **Before updating**, close other copies of Emerit and stop any data collection
   still running. Emerit 1.7.1 opens version 82 databases and upgrades older
   profiles on first launch. If another copy is using an older profile, close it
