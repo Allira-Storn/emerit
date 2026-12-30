@@ -574,10 +574,11 @@ class PowerplayGauge(QWidget):
         for index, label in enumerate(self.marker_labels):
             label.setText(markers[index] if index < len(markers) else "")
             label.setVisible(index < len(markers))
-        unavailable = (
-            track_view.ACQUISITION_SEPARATE if context.get("key") == "Unoccupied" else track_view.BAND_UNAVAILABLE
-        )
-        self.unavailable_label.setText(tr(unavailable))
+        if context.get("key") == "Unoccupied":
+            unavailable = tr(track_view.ACQUISITION_SEPARATE)
+        else:
+            unavailable = (view or {}).get("position_label") or tr(track_view.BAND_UNAVAILABLE)
+        self.unavailable_label.setText(unavailable)
         self.unavailable_label.setVisible(view is not None and not quantitative)
         self.unavailable_label.setStyleSheet(theme.muted_style())
         self.setToolTip(str((view or {}).get("tip") or ""))

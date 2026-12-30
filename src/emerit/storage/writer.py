@@ -11,10 +11,11 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable, Sequence
+from concurrent.futures import CancelledError
 from pathlib import Path
 from typing import Any
 
-from emerit.storage import db, repo, schema
+from emerit.storage import db, repo
 
 log = logging.getLogger(__name__)
 lock_log = logging.getLogger("emerit.diagnostics.collection")
@@ -81,6 +82,7 @@ class Writer(threading.Thread):
         self._submission_lock = threading.Lock()
         self._stopping = threading.Event()
         self._ready = threading.Event()
+        self._startup_cancelled = threading.Event()
         self.applied = self.failures = 0
         self.startup_error: BaseException | None = None
         self._slow_lock: tuple[int, int, int, int] | None = None
@@ -166,6 +168,15 @@ class Writer(threading.Thread):
     def wait_ready(self, timeout: float = 10.0) -> bool:
         return self._ready.wait(timeout)
 
+    def cancel_startup(self) -> None:
+        """Abandon an unpublished writer, even if it just signalled readiness."""
+        self._startup_cancelled.set()
+        self._stopping.set()
+
+    def _check_startup(self) -> None:
+        if self._startup_cancelled.is_set():
+            raise CancelledError
+
     def stop(self, timeout: float = 60.0) -> None:
         self._stopping.set()
         self.join(timeout)
@@ -245,15 +256,25 @@ class Writer(threading.Thread):
                 item.event.set()
 
     def run(self) -> None:
+        conn = None
         try:
-            conn = db.connect(self.db_path)
-            schema.initialize(conn)
+            self._check_startup()
+            conn = db.connect_initialized(self.db_path)
             from emerit.fleet import initialize_dataset
 
+            self._check_startup()
             conn.execute("BEGIN IMMEDIATE")
+            self._check_startup()
             initialize_dataset(conn)
+            self._check_startup()
             conn.execute("COMMIT")
         except BaseException as exc:  # noqa: BLE001 - reported to the starter
+            # The caller can retain the traceback. Release SQLite and the lease here.
+            if conn is not None:
+                try:
+                    conn.close()
+                except BaseException as cleanup:
+                    exc.add_note(f"Writer cleanup failed: {type(cleanup).__name__}")
             self.startup_error = exc
             self._stopping.set()
             self._reject_queue()

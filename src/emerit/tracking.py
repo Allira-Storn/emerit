@@ -340,7 +340,7 @@ class Point:
     (`ControlRules.settle`)."""
 
     at: datetime
-    reinforcement: float | None  # None : le relevé ne porte pas les compteurs (système inoccupé)
+    reinforcement: float | None  # None when this particular counter is missing
     undermining: float | None  # sape réelle : le compteur moins l'érosion du tick du cycle, jamais négative
     counter: float | None  # le compteur de sape tel que relevé, érosion comprise
     progress: float | None  # progression dans la bande, décodée ou recalculée ; None absente ou illisible
@@ -364,7 +364,7 @@ class Cycle:
     state: str | None
     power: str | None
     band: float | None
-    erosion: float
+    erosion: float | None
     points: list[Point] = field(default_factory=list)
 
     def count(self, status: str, since: datetime | None = None) -> int:
@@ -438,7 +438,7 @@ def erosion_of(
     control: ControlRules,
     rows: Sequence[tuple[str | None, float | None, float | None]],
     judged: Sequence[tuple[float | None, str]],
-) -> float:
+) -> float | None:
     """L'érosion du tick d'un cycle (`ControlRules.tick_erosion_cp`), lue sur son dernier relevé dont la progression se
     lit (lue, décodée ou recalculée : `rules.PROGRESS_KNOWN`) ; `rows` : (état, renforcement, déstabilisation) de chaque
     relevé, `judged` : leurs progressions (`ControlRules.settle`). Elle est constante sur le cycle : un dernier relevé
@@ -446,9 +446,20 @@ def erosion_of(
     comptait toute l'érosion comme une déstabilisation (55 systèmes-cycles des cycles 2957 à 2959, relevé du
     29/09/2026)."""
     for (state, reinforcement, undermining), (progress, status) in zip(reversed(rows), reversed(judged), strict=True):
-        if status in PROGRESS_KNOWN and progress is not None:
-            return control.tick_erosion_cp(state, progress, float(reinforcement or 0), float(undermining or 0))
-    return 0.0
+        if status in PROGRESS_KNOWN and progress is not None and reinforcement is not None and undermining is not None:
+            return control.tick_erosion_cp(state, progress, reinforcement, undermining)
+    # Keep the historical fallback for complete counters with unreadable progress.
+    # Without a pair we cannot attribute a positive raw counter to undermining.
+    return 0.0 if rows and all(r is not None and u is not None for _, r, u in rows) else None
+
+
+def real_undermining(counter: float | None, erosion: float | None) -> float | None:
+    """A measured zero needs no estimate. A positive counter includes an unknown share of erosion until anchored."""
+    if counter == 0:
+        return 0.0
+    if counter is None or erosion is None:
+        return None
+    return max(0.0, counter - erosion)
 
 
 ARRIVAL_EVENTS = ("Location", "FSDJump", "CarrierJump")  # ceux de tes journaux qui portent les compteurs d'un système
@@ -571,13 +582,12 @@ def load_cycles(
             erosion=eroded,
         )
         for row, (progress, status) in zip(entries, judged, strict=True):
-            counted = row[1] is not None or row[2] is not None
-            counter = float(row[2] or 0) if counted else None
+            counter = float(row[2]) if row[2] is not None else None
             cycle.points.append(
                 Point(
                     at=parse_timestamp(str(row[0])),
-                    reinforcement=float(row[1] or 0) if counted else None,
-                    undermining=max(0.0, counter - eroded) if counter is not None else None,
+                    reinforcement=float(row[1]) if row[1] is not None else None,
+                    undermining=real_undermining(counter, eroded),
                     counter=counter,
                     progress=progress,
                     status=status,
@@ -625,7 +635,7 @@ def cycle_dict(cycle: Cycle) -> dict[str, Any]:
         "state": cycle.state,
         "power": cycle.power,
         "band": cycle.band,
-        "erosion": round(cycle.erosion, 1),
+        "erosion": round(cycle.erosion, 1) if cycle.erosion is not None else None,
         "unreadable": cycle.unreadable,
         "decoded": cycle.decoded,
         "recomputed": cycle.count(PROGRESS_RECOMPUTED),
@@ -993,7 +1003,7 @@ def system_share(
         # Game counters can lag behind earned points. Compare reported samples before the most recent observation,
         # or use a measured opening counter when no sample precedes the first gain. The raw undermining difference
         # cancels tick erosion within the cycle.
-        shift = cycle.erosion if kind == "undermining" else 0.0
+        shift = cycle.erosion if kind == "undermining" and cycle.erosion is not None else 0.0
 
         def raw(point: Point, shown: float) -> float:
             return float(point.counter) if kind == "undermining" and point.counter is not None else shown
@@ -1221,7 +1231,9 @@ def lag_text(minutes: float | None, translate: Any = _same) -> str:
     return str(translate(LAG_MINUTES)).format(whole)
 
 
-def share_text(share: Mapping[str, Any], translate: Any = _same, *, control_units: bool = False) -> str:
+def share_text(
+    share: Mapping[str, Any], translate: Any = _same, *, control_units: bool = False, dated: bool = False
+) -> str:
     """Compare personal points with the measured total, accounting for timing and denominator uncertainty."""
     kind = str(share.get("kind") or "")
     status = share.get("status")
@@ -1233,6 +1245,13 @@ def share_text(share: Mapping[str, Any], translate: Any = _same, *, control_unit
     late = float(share.get("late_cp") or 0) >= 0.5  # des points d'avant le dernier relevé, pas encore inscrits
     lag = lag_text(share.get("lag_minutes"), translate)
     if status == STATUS_PENDING:
+        if dated and control_units and not closed:
+            words = (
+                N_("ce relevé ne compte pas encore tes points de contrôle (le jeu met jusqu'à {0} à les inscrire)")
+                if late
+                else N_("tes points de contrôle ont été gagnés après ce relevé")
+            )
+            return str(translate(words)).format(lag)
         if late:
             words = PENDING_LATE_CLOSED_CONTROL_WORDS if closed else PENDING_LATE_CONTROL_WORDS
             if not control_units:
@@ -1250,7 +1269,13 @@ def share_text(share: Mapping[str, Any], translate: Any = _same, *, control_unit
     if status == STATUS_OVER:
         parts.append(over_text(share, translate))
     if float(share.get("pending_cp") or 0) >= 0.5:
-        if late:
+        if dated and control_units and not closed:
+            words = (
+                N_("≈ {0} PC de plus que ce relevé ne compte pas encore (le jeu met jusqu'à {1} à les inscrire)")
+                if late
+                else N_("≈ {0} PC de plus après ce relevé, pas encore comptés")
+            )
+        elif late:
             words = (
                 (LATER_LATE_CLOSED_CONTROL_WORDS if closed else LATER_LATE_CONTROL_WORDS)
                 if control_units
@@ -1312,9 +1337,13 @@ def over_text(share: Mapping[str, Any], translate: Any = _same) -> str:
     return str(translate(OVER_WORDS.get(kind, OVER_LATE_WORDS))).format(target)
 
 
-def part_text(share: Mapping[str, Any], translate: Any = _same, *, control_units: bool = False) -> str:
+def part_text(
+    share: Mapping[str, Any], translate: Any = _same, *, control_units: bool = False, dated: bool = False
+) -> str:
     """Format one component of a period’s control-point share."""
-    text = share_text(share, translate, control_units=control_units) if control_units else share_text(share, translate)
+    text = (
+        share_text(share, translate, control_units=True, dated=dated) if control_units else share_text(share, translate)
+    )
     if text and share.get("status") in (STATUS_OK, STATUS_OVER):
         return str(translate(PART_WORDS)).format(text)
     return text

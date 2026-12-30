@@ -1,11 +1,12 @@
 """Synthetic read-only spatial coverage and owner-derived extraction evidence."""
 
 import json
+from datetime import datetime, timedelta
 from threading import Event
 
 import pytest
 
-from emerit import ground, sheet, trials
+from emerit import candidates, ground, sheet, trials
 from emerit import mineral_search_reader as reader
 from emerit.app import mineral_search_view as view
 from emerit.i18n import interface
@@ -17,6 +18,40 @@ from emerit.storage import db, repo
 RULES = load_rules()
 STAMP = "2026-10-11T12:00:00Z"
 CONTEXT = Context(frozenset({"laser", "planetary"}))
+
+
+def test_active_profile_uses_native_order_across_kinds_and_preserves_cross_file_ties(conn):
+    assert repo.active_journal_scope(conn) is None
+    with db.write_transaction(conn):
+        for name, entries in (
+            ("earlier", [("LoadGame", "before")]),
+            ("same-file", [("NewCommander", "first"), ("LoadGame", "second"), ("Commander", "ignored")]),
+            ("other-file", [("ClearSavedGame", "third")]),
+        ):
+            stamp = "2026-10-10T12:00:00Z" if name == "earlier" else STAMP
+            rows = [
+                EventRow(i, 0, stamp, event, 1, "Center", None, None, "{}", commander_scope=scope)
+                for i, (event, scope) in enumerate(entries, 1)
+            ]
+            repo.insert_journal_rows(conn, name, rows)
+            assert (
+                repo.active_journal_scope(conn)
+                == {"earlier": "before", "same-file": "second", "other-file": None}[name]
+            )
+
+
+def test_two_profile_events_cannot_hide_a_concurrent_login_in_another_file(conn):
+    with db.write_transaction(conn):
+        for name, events, scope in (("first", ["LoadGame"], "a"), ("second", ["NewCommander", "LoadGame"], "b")):
+            repo.insert_journal_rows(
+                conn,
+                name,
+                [
+                    EventRow(i, 0, STAMP, event, 1, "Center", None, None, "{}", commander_scope=scope)
+                    for i, event in enumerate(events, 1)
+                ],
+            )
+    assert repo.active_journal_scope(conn) is None
 
 
 def setup_system(conn, address, name, x=0, y=0, z=0):
@@ -587,3 +622,230 @@ def test_unscanned_historical_ring_preserves_full_native_display_name(conn, sett
     assert option.references[0].target_tons == 1 and option.references[0].duration_s == 3600
     assert native_name in view.table_rows(result.leads, interface())[0]["cells"][2][0]
     assert native_name in sheet.render_text(view.detail(result, 1, interface(), "fr"))
+
+
+def test_mixed_harvest_confirms_both_ores_without_inventing_a_deposit_or_a_rig(conn, settings):
+    with db.write_transaction(conn):
+        setup_system(conn, 1, "Center")
+        repo.upsert_body(
+            conn, 1, "Center", 1, "Center 1", "High metal content body", "Planet", True, 30, 0.1, STAMP, "synthetic"
+        )
+        conn.execute(
+            "INSERT INTO ground_samples(at,reason,system_address,body_name,latitude,longitude,radius,tonnes,mineral_tonnes)"
+            " VALUES(?,'harvest',1,'Center 1',1,2,1000000,4,?)",
+            (STAMP, '{"iridium":2,"platinum":1}'),
+        )
+    assert candidates.ground_seen_by_body(conn, 1) == {"center 1": {"iridium", "platinum"}}
+    assert candidates._ground_rigs(conn, 1, RULES, [], [], None) == {"center 1": {"iridium": 0, "platinum": 0}}
+    for ore in ("iridium", "platinum"):
+        body = next(option.site for option in search(settings, ore).leads if option.site.kind == "ground")
+        assert body.availability == "possible" and body.exploitation == "unlocated"
+        assert "unlocated_ore" in dict(body.facts) and "deposit" not in dict(body.facts)
+
+
+def _ground_option(settings, ore):
+    result = search(settings, ore)
+    return next(
+        option
+        for option in (*result.leads, *result.comparable, *result.rejected)
+        if option.site.kind == "ground" and option.site.name == "Center 1"
+    )
+
+
+def test_conflicting_body_identifier_does_not_create_deposits_or_rigs(conn, settings):
+    with db.write_transaction(conn):
+        setup_system(conn, 1, "Center")
+        repo.upsert_body(
+            conn, 1, "Center", 1, "Center 1", "High metal content body", "Planet", True, 30, 0.1, STAMP, "synthetic"
+        )
+        for ordinal, ore in enumerate(("iridium", "monazite")):
+            conn.execute(
+                "INSERT INTO ground_samples(at,reason,system_address,body_name,body_id,latitude,longitude,radius,tonnes,ordinal,commodity)"
+                " VALUES(?,'harvest',1,'Center 1',?,1,2,1000000,1,?,?)",
+                (STAMP, ordinal + 1, ordinal, ore),
+            )
+    assert _ground_option(settings, "iridium").site.availability == "observed"
+    assert "deposit" not in dict(_ground_option(settings, "monazite").site.facts)
+    assert candidates.ground_seen_by_body(conn, 1) == {"center 1": {"iridium"}}
+    (body,) = candidates._bodies(conn, 1, "Center", RULES)
+    assert body["rigs_by_commodity"] == {"iridium": 1}
+
+
+@pytest.mark.parametrize("unidentified", [False, True])
+def test_ambiguous_harvests_remain_separate_until_identified(conn, unidentified):
+    with db.write_transaction(conn):
+        repo.upsert_system(conn, 1, "Center", 0, 0, 0, STAMP)
+        for ordinal, ore in enumerate(("iridium", "monazite")):
+            conn.execute(
+                "INSERT INTO ground_samples(at,reason,system_address,body_name,body_id,latitude,longitude,radius,tonnes,ordinal,commodity)"
+                " VALUES(?,'harvest',1,'Center 1',?,1,2,1000000,1,?,?)",
+                (STAMP, ordinal + 1, ordinal, ore),
+            )
+        if unidentified:
+            conn.execute(
+                "INSERT INTO ground_samples(at,reason,system_address,body_name,latitude,longitude,radius,tonnes,ordinal,commodity)"
+                " VALUES(?,'harvest',1,'Center 1',1,2,1000000,1,2,'platinum')",
+                (STAMP,),
+            )
+    assert len(repo.ground_samples(conn, 1, all_scopes=True)) == 2 + unidentified
+    assert not candidates.ground_seen_by_body(conn, 1)
+    assert not candidates._ground_rigs(conn, 1, RULES, [], [], None)
+    assert not candidates._bodies(conn, 1, "Center", RULES)
+    with db.write_transaction(conn):
+        repo.upsert_body(
+            conn, 1, "Center", 1, "Center 1", "High metal content body", "Planet", True, 30, 0.1, STAMP, "synthetic"
+        )
+    assert candidates.ground_seen_by_body(conn, 1) == {"center 1": {"iridium"}}
+
+
+def _surface_session(conn, profile, minute, ore, body_id=1, *, measured=False, refined=None, launch=None):
+    events = [
+        ("LoadGame", {"Ship": "LakonMiner"}),
+        (
+            "Location",
+            {"StarSystem": "Center", "SystemAddress": 1, "Body": "Center 1", "BodyType": "Planet", "BodyID": body_id},
+        ),
+        ("LaunchSRV", {"SRVType": "mev_rhino"}),
+        ("MiningRefined", {"Type": ore}),
+        ("MiningRefined", {"Type": ore}),
+        ("DockSRV", {}),
+    ]
+    if measured:
+        events = events[:3] + [("MiningRefined", {"Type": ore})] * 36 + events[-1:]
+        seconds = [0, 1, 2] + [30 + burst * 177 + offset for burst in range(3) for offset in range(12)] + [420]
+    else:
+        seconds = list(range(len(events)))
+    if launch:
+        events[2][1].update(launch)
+    if refined:
+        events = [(kind, dict(data, **refined) if kind == "MiningRefined" else data) for kind, data in events]
+    rows = []
+    for index, (second, (kind, data)) in enumerate(zip(seconds, events, strict=True)):
+        stamp = (datetime(2026, 10, 11, 11, minute) + timedelta(seconds=second)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        rows.append(
+            EventRow(
+                index + 1,
+                index,
+                stamp,
+                kind,
+                1,
+                "Center",
+                None,
+                data.get("BodyID"),
+                json.dumps(dict(data, timestamp=stamp, event=kind)),
+                commander_scope=profile,
+            )
+        )
+    repo.insert_journal_rows(conn, f"Synthetic.Surface.{minute}.log", rows)
+
+
+@pytest.mark.parametrize("origin", ["previous_profile", "other_body"])
+def test_rebuilt_surface_sessions_only_supply_the_matching_profile_and_body(conn, settings, origin):
+    with db.write_transaction(conn):
+        setup_system(conn, 1, "Center")
+        repo.upsert_body(
+            conn, 1, "Center", 1, "Center 1", "High metal content body", "Planet", True, 30, 0.1, STAMP, "synthetic"
+        )
+        if origin == "previous_profile":
+            _surface_session(conn, "first", 1, "iridium")
+        else:
+            _surface_session(conn, "second", 1, "iridium", body_id=2)
+        _surface_session(conn, "second", 2, "monazite")
+    trials.rebuild(conn, settings, RULES)
+    assert [row[0] for row in conn.execute("SELECT tons FROM mining_sessions ORDER BY session_id")] == [2, 2]
+    assert repo.active_journal_scope(conn) == "second"
+    assert [ref.target_tons for ref in _ground_option(settings, "monazite").references] == [2]
+    assert not _ground_option(settings, "iridium").references
+    (body,) = candidates._bodies(conn, 1, "Center", RULES)
+    assert body["refined"] == {"monazite": 2}
+    assert candidates.ground_seen_by_body(conn, 1) == {"center 1": {"monazite"}}
+
+
+@pytest.mark.parametrize("origin", ["previous_profile", "other_body"])
+def test_sortie_rates_and_measured_rigs_are_personal_even_for_the_same_ore(conn, settings, origin):
+    with db.write_transaction(conn):
+        setup_system(conn, 1, "Center")
+        repo.upsert_body(
+            conn, 1, "Center", 1, "Center 1", "High metal content body", "Planet", True, 30, 0.1, STAMP, "synthetic"
+        )
+        if origin == "previous_profile":
+            _surface_session(conn, "first", 1, "iridium", measured=True)
+        else:
+            _surface_session(conn, "second", 1, "iridium", body_id=2, measured=True)
+        _surface_session(conn, "second", 11, "iridium", measured=True)
+    trials.rebuild(conn, settings, RULES)
+    assert [row[0] for row in conn.execute("SELECT rigs FROM mining_sessions ORDER BY session_id")] == [2, 2]
+    summary = candidates._family_summary(conn, 1, True, RULES, {}, "Center 1")
+    assert summary.tons == summary.rig_tons == 36
+    assert summary.vehicle_sessions == 1
+    assert [ref.target_tons for ref in _ground_option(settings, "iridium").references] == [36]
+
+
+@pytest.mark.parametrize("detail", [{"BodyID": 2}, {"Body": "Center 2"}, {"BodyName": "Center 2"}])
+def test_conflicting_native_refinement_cannot_supply_a_body_measurement(conn, settings, detail):
+    with db.write_transaction(conn):
+        setup_system(conn, 1, "Center")
+        repo.upsert_body(
+            conn, 1, "Center", 1, "Center 1", "High metal content body", "Planet", True, 30, 0.1, STAMP, "synthetic"
+        )
+        _surface_session(conn, "second", 1, "iridium", body_id=None, measured=True, refined=detail)
+    trials.rebuild(conn, settings, RULES)
+    assert conn.execute("SELECT tons FROM mining_sessions").fetchone()[0] == 36
+    assert not candidates.ground_seen_by_body(conn, 1)
+    assert not _ground_option(settings, "iridium").references
+    summary = candidates._family_summary(conn, 1, True, RULES, {}, "Center 1")
+    assert summary.tons == summary.rig_tons == summary.vehicle_sessions == 0
+
+
+def test_launch_and_refining_must_agree_even_before_a_scan(conn, settings):
+    with db.write_transaction(conn):
+        repo.upsert_system(conn, 1, "Center", 0, 0, 0, STAMP)
+        _surface_session(
+            conn,
+            "second",
+            1,
+            "iridium",
+            body_id=None,
+            measured=True,
+            launch={"BodyID": 1, "Body": "Center 1"},
+            refined={"BodyID": 2},
+        )
+    trials.rebuild(conn, settings, RULES)
+    assert conn.execute("SELECT tons FROM mining_sessions").fetchone()[0] == 36
+    assert not candidates.ground_seen_by_body(conn, 1)
+    assert not candidates._bodies(conn, 1, "Center", RULES)
+    assert not candidates._family_summary(conn, 1, True, RULES, {}, "Center 1").rig_tons
+
+
+def test_only_admitted_surface_evidence_introduces_unscanned_systems(conn, settings):
+    with db.write_transaction(conn):
+        for address, name in [(1, "Center"), (2, "Other"), (3, "Mixed")]:
+            repo.upsert_system(conn, address, name, 0, 0, 0, STAMP)
+        _surface_session(conn, "first", 1, "iridium")
+        repo.insert_journal_rows(
+            conn,
+            "NewProfile",
+            [EventRow(1, 0, STAMP, "LoadGame", 2, "Other", None, None, "{}", commander_scope="second")],
+        )
+        for address, profile in [(2, "first"), (3, "second")]:
+            conn.execute(
+                "INSERT INTO ground_samples(at,reason,system_address,body_name,latitude,longitude,radius,tonnes,ordinal,commander_scope,mineral_tonnes)"
+                " VALUES(?,'harvest',?,'Example 1',1,2,1000000,2,?,?,?)",
+                (STAMP, address, address, profile, '{"iridium":1,"monazite":1}'),
+            )
+    trials.rebuild(conn, settings, RULES)
+    assert candidates._universe(conn, frozenset({"planetary"})) == {3: "Mixed"}
+
+
+def test_inconsistent_owner_within_one_session_never_supplies_personal_tonnage(conn, settings):
+    with db.write_transaction(conn):
+        setup_system(conn, 1, "Center")
+        repo.upsert_body(
+            conn, 1, "Center", 1, "Center 1", "High metal content body", "Planet", True, 30, 0.1, STAMP, "synthetic"
+        )
+        _surface_session(conn, "second", 1, "iridium")
+        conn.execute("UPDATE journal_events SET commander_scope='first' WHERE event='MiningRefined' AND line_no=4")
+    trials.rebuild(conn, settings, RULES)
+    assert conn.execute("SELECT tons FROM mining_sessions").fetchone()[0] == 2
+    assert not _ground_option(settings, "iridium").references
+    assert not candidates.ground_seen_by_body(conn, 1)

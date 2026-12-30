@@ -370,14 +370,26 @@ def ingest_journal_batch(
 
 
 def active_journal_scope(conn: sqlite3.Connection) -> str | None:
+    """Use the last native event in each file at the latest login time."""
+    # A separate maximum per kind uses the event/time index. Only the tied
+    # events need ordering. Line numbers establish order within one file only.
     rows = conn.execute(
-        "SELECT commander_scope,timestamp,file_id FROM journal_events"
-        " WHERE event IN ('LoadGame','NewCommander','ClearSavedGame')"
-        " ORDER BY timestamp DESC,file_id DESC,line_no DESC LIMIT 2"
-    ).fetchall()
-    if len(rows) == 2 and rows[0][1] == rows[1][1] and rows[0][2] != rows[1][2] and rows[0][0] != rows[1][0]:
-        return None
-    return rows[0][0] if rows else None
+        """SELECT commander_scope, file_id FROM journal_events
+           WHERE event IN ('LoadGame','NewCommander','ClearSavedGame')
+             AND timestamp = (
+                 SELECT max(stamp) FROM (
+                     SELECT max(timestamp) AS stamp FROM journal_events WHERE event='LoadGame'
+                     UNION ALL SELECT max(timestamp) FROM journal_events WHERE event='NewCommander'
+                     UNION ALL SELECT max(timestamp) FROM journal_events WHERE event='ClearSavedGame'
+                 )
+             )
+           ORDER BY file_id DESC,line_no DESC"""
+    )
+    latest: dict[int, str | None] = {}
+    for scope, file_id in rows:
+        latest.setdefault(file_id, scope)
+    owners = set(latest.values())
+    return owners.pop() if len(owners) == 1 else None
 
 
 def load_journal_scopes(conn: sqlite3.Connection) -> dict[str, str | None]:
@@ -2599,7 +2611,9 @@ def mining_session_timings(
         "s.session_id, s.tons, s.duration_s, s.ship, s.tools, s.refined, s.system_address, s.body_name, s.started_at,"
         " s.ended_at, s.end_reason, s.vehicle, s.rigs, s.first_tonne_at, s.last_tonne_at"
     )
-    source = " FROM mining_sessions s"
+    admitted, owners = ground_evidence_filter(conn, sessions=True)
+    source = f" FROM (SELECT * FROM mining_sessions WHERE vehicle IS NULL OR ({admitted})) s"
+    params = (*owners, *params)
     if ring_signals:
         columns += ", r.signals"
         source += " LEFT JOIN ring_signals r ON r.system_address=s.system_address AND r.body_name=s.body_name"
@@ -3034,24 +3048,96 @@ def _insert_ground_reading(
     conn.execute(f"INSERT OR IGNORE INTO {table} ({columns}) VALUES ({placeholders})", values)
 
 
-def add_ground_harvest_tonne(conn: sqlite3.Connection, started_at: str) -> None:
-    """Une tonne de plus à la récolte commencée à `started_at` (les tonnes suivantes d'une même rafale)."""
-    conn.execute(
-        "UPDATE ground_samples SET tonnes = tonnes + 1 WHERE at = ? AND reason = 'harvest'",
-        (started_at,),
+def ground_evidence_filter(conn: sqlite3.Connection, *, sessions: bool) -> tuple[str, tuple[Any, ...]]:
+    """SQL shared by the survey, destination discovery and the bounded mineral search.
+
+    A name alone is useful until contradicted by a known body ID. Derived sessions have no
+    commander column. Check the owners of the native tonnes in their time window, not the
+    current owner of the file or the last event of the visit (which may be the next login).
+    Conflicting owners in the same second cannot establish a personal measurement.
+    """
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version < 50 or (not sessions and version < 82):
+        return "1", ()
+    table = "mining_sessions" if sessions else "ground_samples"
+    # If two identifiers share a name before the first scan, keep the raw
+    # observations separate. A catalogue match can resolve the ambiguity later.
+    same_kind = (
+        "other.vehicle IS NOT NULL AND other.tons>0"
+        if sessions
+        else "other.reason='harvest' AND other.commander_scope IS ground_samples.commander_scope"
     )
+    # Only the endpoints of the indexed range are needed to detect conflicting IDs.
+    # A pair of lookups avoids re-reading every sample for every other sample.
+    limits = f"""FROM {table} other WHERE other.system_address={table}.system_address
+        AND other.body_name={table}.body_name COLLATE NOCASE
+        AND other.body_id IS NOT NULL AND {same_kind}"""
+    same_body = f"""((SELECT min(other.body_id) {limits}) IS (SELECT max(other.body_id) {limits}))"""
+    body = f"""(
+        NOT EXISTS (
+            SELECT 1 FROM bodies b WHERE b.system_address={table}.system_address
+            AND {table}.body_id IS NOT NULL AND b.body_name IS NOT NULL AND b.body_name!=''
+            AND ((b.body_name={table}.body_name COLLATE NOCASE AND b.body_id!={table}.body_id)
+              OR (b.body_id={table}.body_id AND b.body_name!={table}.body_name COLLATE NOCASE))
+        )
+        AND (EXISTS (
+            SELECT 1 FROM bodies b WHERE b.system_address={table}.system_address
+            AND b.body_id={table}.body_id AND b.body_name={table}.body_name COLLATE NOCASE
+        ) OR {same_body})
+    )"""
+    owner = active_journal_scope(conn)
+    if not sessions:
+        return f"{body} AND (commander_scope IS NULL OR commander_scope=?)", (owner or "",)
+    # Native timestamps may have fractions. Prefix bounds keep the event/time index usable.
+    # An explicit body in a refinement can contradict the session's inherited
+    # location even when one side has no identifier. Keep the unassigned totals.
+    launch = "vehicle_launched_at" if version >= 59 else "started_at"
+    owned = f"""COALESCE((
+        SELECT min(e.commander_scope IS ? AND
+            (e.body_id IS NULL OR mining_sessions.body_id IS NULL OR e.body_id=mining_sessions.body_id)
+            AND (e.body_id IS NULL OR mining_sessions.body_id IS NOT NULL OR NOT EXISTS (
+                SELECT 1 FROM bodies b WHERE b.system_address=e.system_address AND b.body_name!=''
+                AND ((b.body_name=mining_sessions.body_name COLLATE NOCASE AND b.body_id!=e.body_id)
+                  OR (b.body_id=e.body_id AND b.body_name!=mining_sessions.body_name COLLATE NOCASE))
+            ))
+            AND CASE WHEN json_valid(e.payload) THEN
+                (json_extract(e.payload,'$.Body') IS NULL OR
+                 json_extract(e.payload,'$.Body') IS mining_sessions.body_name COLLATE NOCASE)
+            AND (json_extract(e.payload,'$.BodyName') IS NULL OR
+                 json_extract(e.payload,'$.BodyName') IS mining_sessions.body_name COLLATE NOCASE)
+            ELSE 0 END
+        ) AND count(DISTINCT e.body_id)<=1
+        FROM (
+            SELECT commander_scope,body_id,payload,system_address FROM journal_events INDEXED BY ix_journal_events_event
+             WHERE event='MiningRefined' AND system_address=mining_sessions.system_address
+             AND timestamp>=substr(mining_sessions.first_tonne_at,1,19)
+             AND timestamp<substr(mining_sessions.last_tonne_at,1,19)||'~'
+            UNION ALL
+            SELECT commander_scope,body_id,payload,system_address FROM journal_events INDEXED BY ix_journal_events_event
+             WHERE event='LaunchSRV' AND system_address=mining_sessions.system_address
+             AND timestamp=mining_sessions.{launch}
+        ) e
+    ), ? IS NULL)"""
+    return f"{body} AND {owned}", (owner, owner)
 
 
-def ground_samples(conn: sqlite3.Connection, system_address: int, body_name: str | None = None) -> list[sqlite3.Row]:
-    """Les positions notées dans un système (sur un corps), de la plus ancienne à la plus récente."""
-    if body_name is None:
-        return conn.execute(
-            "SELECT * FROM ground_samples WHERE system_address = ? ORDER BY at", (system_address,)
-        ).fetchall()
-    return conn.execute(
-        "SELECT * FROM ground_samples WHERE system_address = ? AND body_name = ? ORDER BY at",
-        (system_address, body_name),
-    ).fetchall()
+def ground_samples(
+    conn: sqlite3.Connection, system_address: int, body_name: str | None = None, *, all_scopes: bool = False
+) -> list[sqlite3.Row]:
+    """Read legacy positions and the current commander's harvests. Letter allocation spans the whole archive."""
+    query = "SELECT * FROM ground_samples WHERE system_address = ?"
+    args: tuple[Any, ...] = (system_address,)
+    if body_name is not None:
+        query += " AND body_name = ?"
+        args += (body_name,)
+    # Old snapshots still have a unique (at, reason) key.
+    scoped = conn.execute("PRAGMA user_version").fetchone()[0] >= 82
+    order = "at,ordinal" if scoped else "at"
+    if not all_scopes and scoped:
+        admitted, parameters = ground_evidence_filter(conn, sessions=False)
+        query += f" AND {admitted}"
+        args += parameters
+    return conn.execute(f"{query} ORDER BY {order}", args).fetchall()
 
 
 def ground_spots(conn: sqlite3.Connection, system_address: int, body_name: str | None = None) -> list[sqlite3.Row]:
@@ -3390,7 +3476,10 @@ def freeze_ground_letters(
         try:
             rows = ground.body_rows(
                 [ground.spot_from_row(dict(row)) for row in ground_spots(conn, int(system_address), body)],
-                [ground.sample_from_row(dict(row)) for row in ground_samples(conn, int(system_address), body)],
+                [
+                    ground.sample_from_row(dict(row))
+                    for row in ground_samples(conn, int(system_address), body, all_scopes=True)
+                ],
                 deposits=[
                     ground.ground_deposit_from_row(dict(row))
                     for row in ground_deposits(conn, int(system_address), body)

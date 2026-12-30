@@ -78,13 +78,18 @@ def _read_table(
 ) -> list[dict[str, Any]]:
     """Identifiers are internal constants; values and the sentinel limit are bound."""
     rows = []
+    condition, parameters = "", ()
+    if table in {"ground_samples", "mining_sessions"}:
+        sessions = table == "mining_sessions"
+        admitted, parameters = repo.ground_evidence_filter(conn, sessions=sessions)
+        condition = f" AND (vehicle IS NULL OR ({admitted}))" if sessions else f" AND {admitted}"
     for start in range(0, len(addresses), CHUNK):
         budget.check()
         chunk = addresses[start : start + CHUNK]
         placeholders = ",".join("?" for _ in chunk)
         cursor = conn.execute(
-            f"SELECT {columns} FROM {table} WHERE system_address IN ({placeholders}) LIMIT ?",
-            (*chunk, MAX_ROWS - budget.rows + 1),
+            f"SELECT {columns} FROM {table} WHERE system_address IN ({placeholders}){condition} LIMIT ?",
+            (*chunk, *parameters, MAX_ROWS - budget.rows + 1),
         )
         for raw in cursor:
             row = dict(raw)
@@ -282,7 +287,10 @@ def _snapshot(
             "tons, refined, tools, vehicle, rigs"
         ),
     }
-    intervals_available = conn.execute("PRAGMA user_version").fetchone()[0] >= 61
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version >= 82:
+        tables["ground_samples"] += ", ordinal, commander_scope, body_id, mineral_tonnes"
+    intervals_available = version >= 61
     if intervals_available:
         tables["ground_samples"] += ", sortie_interval"
         tables["ground_deposits"] += ", sortie_interval"
@@ -573,6 +581,9 @@ def _ground_sites(
             children = entry.get("children") or []
             for child in children:
                 if child.get("commodity") != request.commodity:
+                    if any(ore == request.commodity for ore, _ in (child.get("harvest") or {}).get("commodities", ())):
+                        target_seen = unlocated = True
+                        facts.append(("unlocated_ore", str(entry.get("key"))))
                     continue
                 if ground.is_capture(child):
                     facts.append(("capture_association", str(child.get("key"))))

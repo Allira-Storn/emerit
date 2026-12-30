@@ -28,7 +28,7 @@ from emerit.collector import prepare_database
 from emerit.config import Settings
 from emerit.msg import FRENCH, say
 from emerit.powerplay import cycle_id, cycle_start, iso_utc
-from emerit.rules import load_rules
+from emerit.rules import load_rules, parse_rules
 from emerit.storage import db, repo
 from tests.strategy_text import french
 
@@ -445,7 +445,7 @@ def test_the_followed_faction_gets_its_urgencies_and_opportunities(settings: Set
     home = now["Maison"]
     assert home["severity"] == "élevée"
     assert home["headline"] == "−3,0 pt infl. au dernier tick"
-    assert any("Toutes les autres factions montent" in reason for reason in home["reasons"])
+    assert any("Plusieurs rivales gagnent" in reason for reason in home["reasons"])
     # la rivale est nommée avec son allégeance et son gouvernement, qui disent la nature d'un conflit
     assert any(
         reason.startswith(
@@ -460,7 +460,7 @@ def test_the_followed_faction_gets_its_urgencies_and_opportunities(settings: Set
         and front["headline"] == f"{terms.term('war_type', 'war', 'fr')} contre Pirates : 1–3 (en cours)"
     )
     assert any("Port M.A." in reason for reason in front["reasons"])
-    assert now["Minuscule"]["headline"].startswith("retraite")
+    assert now["Minuscule"]["headline"].startswith("risque de retrait")
     later = french(_cards(view, "faction_later"))
     assert later["Fragile"]["severity"] == "opportunité"
     assert later["Fragile"]["headline"].startswith("contrôle à portée")
@@ -475,11 +475,404 @@ def test_the_followed_faction_gets_its_urgencies_and_opportunities(settings: Set
     conn.close()
 
 
+@pytest.mark.parametrize(
+    "first, second, expected",
+    [
+        ("Democracy", "Communism", "election"),
+        ("Confederacy", "Cooperative", "election"),
+        ("Dictatorship", "Feudal", "election"),
+        ("Patronage", "Prison Colony", "election"),
+        ("$government_PrisonColony;", "Société féodale", "election"),
+        ("Corporate", "$government_Corporate;", "election"),
+        ("Corporate", "Democracy", "war"),
+        ("Confederacy", "Patronage", "war"),
+        ("Anarchy", "Feudal", "war"),
+        ("Anarchy", "Anarchy", "war"),
+        ("Theocracy", "Democracy", "either"),
+        ("Theocracy", "Patronage", "either"),
+        ("Theocracy", "Theocracy", "either"),
+        ("Prison", "Patronage", "either"),
+        ("Criminal", "Anarchy", "either"),
+        ("Unknown", "Anarchy", "either"),
+        (None, "Corporate", "either"),
+    ],
+)
+def test_government_forecast_is_symmetric(first, second, expected):
+    for left, right in ((first, second), (second, first)):
+        assert strategy._conflict_kind(left, right, RULES.strategy.bgs) == expected
+
+
+def test_private_conflict_rules_do_not_inherit_missing_groups():
+    legacy = parse_rules({"strategy": {"bgs": {"margin_alert": 0.04}}}).strategy.bgs
+    assert legacy.margin_alert == 0.04
+    assert strategy._conflict_kind("Corporate", "Corporate", legacy) == "either"
+    assert strategy._conflict_kind("Anarchy", "Anarchy", legacy) == "either"
+    custom = parse_rules({"strategy": {"bgs": {"election_groups": [["Patronage", "Corporate"]]}}}).strategy.bgs
+    assert strategy._conflict_kind("Patronage", "Corporate", custom) == "election"
+    assert strategy._conflict_kind("Patronage", "Democracy", custom) == "either"
+    with pytest.raises(ValueError, match="government"):
+        parse_rules({"strategy": {"bgs": {"election_groups": [["NotInCatalogue"]]}}})
+    with pytest.raises(ValueError, match="combat_only"):
+        parse_rules({"strategy": {"bgs": {"election_groups": [["Corporate"]], "combat_only": ["Corporate"]}}})
+
+
+def test_conflict_forecast_agrees_on_the_card_and_in_the_approach(settings, monkeypatch):
+    monkeypatch.setitem(DETAILS, VALE, ("Independent", "Democracy"))
+    monkeypatch.setitem(DETAILS, "Rivale", ("Empire", "Cooperative"))
+    conn = _universe(settings)
+    try:
+        _history(conn)
+        view = strategy.build(conn, RULES, _prefs(conn), NOW)
+        home = _cards(view, "faction_now")["Maison"]
+        (approach,) = strategy.approaches(conn, RULES, VALE, NOW, gap=0.10, trend_days=3)
+        assert approach["conflict"] == "election"
+        for code, forecast in (("fr", "élection"), ("en", "election")):
+            lang = i18n.lang(code)
+            assert any(forecast in say(r.text, lang) for r in home["reasons"])
+            assert forecast in share.approach_alert([approach], NOW, lang=lang)["embeds"][0]["description"]
+            assert all(forecast not in say(action, lang).lower() for action in home["actions"])
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("phase", ["active", "pending"])
+def test_received_election_overrides_the_war_forecast_without_losing_the_gap(settings, phase):
+    conn = _universe(settings)
+    try:
+        _history(conn)
+        with db.write_transaction(conn):
+            repo.record_faction_history(
+                conn,
+                HOME,
+                [],
+                VALE,
+                [{"war_type": "election", "status": phase, "faction1": "Rivale", "faction2": VALE}],
+                _at(1),
+                "eddn",
+                True,
+            )
+        view = strategy.build(conn, RULES, _prefs(conn), NOW)
+        home = _cards(view, "faction_now")["Maison"]
+        (approach,) = strategy.approaches(conn, RULES, VALE, NOW, gap=0.10, trend_days=3)
+        assert approach["level"] == 2 and approach["gap"] == pytest.approx(0.03)
+        assert approach["conflict"] is None
+        for code in ("fr", "en"):
+            lang = i18n.lang(code)
+            headline = say(home["headline"], lang)
+            assert terms.term("war_type", "election", code) in headline and "Rivale" in headline
+            assert say(strategy._conflict_status(phase == "active"), lang) in headline
+            reasons = [say(r.text, lang) for r in home["reasons"]]
+            assert any("Rivale" in reason and lang.pts(0.03, True) in reason for reason in reasons)
+            assert not any(terms.term("war_type", "war", code) in reason for reason in reasons)
+            message = share.approach_alert([approach], NOW, lang=lang)["embeds"][0]["description"]
+            assert "Rivale" in message and terms.term("war_type", "war", code) not in message
+            assert ("Écart faible" if code == "fr" else "Small gap") in message
+    finally:
+        conn.close()
+
+
+def test_an_engaged_rival_does_not_create_a_conflict_for_the_followed_faction(settings):
+    conn = _universe(settings)
+    try:
+        _history(conn)
+        before = _cards(strategy.build(conn, RULES, _prefs(conn), NOW), "faction_now")["Maison"]
+        with db.write_transaction(conn):
+            repo.record_faction_history(
+                conn,
+                HOME,
+                [],
+                VALE,
+                [{"war_type": "war", "status": "active", "faction1": "Rivale", "faction2": "Tierce"}],
+                _at(1),
+                "eddn",
+                True,
+            )
+        view = strategy.build(conn, RULES, _prefs(conn), NOW)
+        after = _cards(view, "faction_now")["Maison"]
+        for key in ("priority", "headline", "actions", "observed_at"):
+            assert after[key] == before[key]
+        assert any("Rivale" in str(reason.text) for reason in after["reasons"])
+        assert not any("conflit possible" in str(reason.text) for reason in after["reasons"])
+        assert all(conflict["address"] != HOME for conflict in view["bgs_conflicts"])
+        (approach,) = strategy.approaches(conn, RULES, VALE, NOW, gap=0.10, trend_days=3)
+        assert approach["rival"] == "Rivale" and approach["conflict"] is None
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize(
+    ("active", "pending", "headline"),
+    [([], [], "risque de retrait"), (["Retreat"], [], "retrait en cours"), ([], ["Retreat"], "retrait en attente")],
+)
+def test_retreat_requires_a_reported_phase(settings, active, pending, headline):
+    conn = _universe(settings)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(
+            "UPDATE system_factions SET active_states=?, pending_states=? WHERE system_address=? AND faction=?",
+            (json.dumps(active), json.dumps(pending), TINY, VALE),
+        )
+        conn.execute("COMMIT")
+        view = strategy.build(conn, RULES, _prefs(conn), NOW)
+        tiny = french(_cards(view, "faction_now")["Minuscule"])
+        assert tiny["headline"].startswith(headline)
+        assert "conflit possible" not in str(tiny["reasons"]) and "Tierce" in str(tiny["reasons"])
+        assert any("non native" in line for line in tiny["reasons"])
+        assert "cinquième" not in str(tiny["reasons"])
+        assert view["faction_summary"]["retreat_risk"] == 1
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("UPDATE system_factions SET influence=NULL WHERE system_address=? AND faction=?", (TINY, VALE))
+        conn.execute("COMMIT")
+        summary = strategy.build(conn, RULES, _prefs(conn), NOW)["faction_summary"]
+        assert summary["present"] == 4 and summary["retreat_risk"] == 0
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize(
+    ("kind", "status", "hours", "state", "expected"),
+    [
+        ("war", "pending", 1, "War", "attends"),
+        ("unknown", "pending", 1, "War", "vérifie"),
+        ("war", "pending", 3, None, "vérifie"),
+        ("war", "active", 1, "War", "zones de conflit"),
+        ("civilwar", "active", 1, "CivilWar", "zones de conflit"),
+        ("election", "active", 1, "Election", "non combattantes"),
+        ("unknown", "active", 1, "War", "vérifie"),
+        ("war", "active", 25, "War", "vérifie"),
+        ("war", "active", 3, "War", "vérifie"),
+        ("war", "active", 2, "War", "zones de conflit"),
+        ("war", "active", 1, "Election", "vérifie"),
+        ("war", "active", 1, None, "vérifie"),
+    ],
+)
+def test_conflict_advice_requires_current_matching_sides(settings, kind, status, hours, state, expected):
+    conn = _universe(settings)
+    try:
+        _history(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(
+            "UPDATE conflict_history SET war_type=?, status=?, first_seen_at=?, last_seen_at=? WHERE system_address=?",
+            (kind, status, _at(hours), _at(hours), WARZONE),
+        )
+        conn.execute(
+            "UPDATE system_factions SET active_states=?,pending_states=?,recovering_states=?,observed_at=? "
+            "WHERE system_address=? AND faction IN (?,?)",
+            (
+                json.dumps([state] if state and status == "active" else []),
+                json.dumps([state] if state and status == "pending" else []),
+                json.dumps([] if state else ["War"]),
+                _at(2),
+                WARZONE,
+                VALE,
+                "Pirates",
+            ),
+        )
+        conn.execute("COMMIT")
+        view = strategy.build(conn, RULES, _prefs(conn), NOW)
+        card = french(_cards(view, "faction_now")["Front"])
+        assert "Pirates" in card["headline"] and "1–3" in card["headline"]
+        assert expected in card["actions"][0].lower()
+        assert ("zones de conflit" in str(card["actions"])) == (expected == "zones de conflit")
+        assert "premier à quatre" not in str(card["reasons"])
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize(("percent", "forecast"), [(0.0699, False), (0.07, False), (0.0701, True)])
+def test_low_influence_keeps_the_gap_without_announcing_a_conflict(settings, percent, forecast):
+    conn = _universe(settings)
+    try:
+        with db.write_transaction(conn):
+            conn.execute(
+                "UPDATE system_factions SET influence=? WHERE system_address=? AND faction=?", (percent, TINY, VALE)
+            )
+        systems = strategy._faction_systems(conn, VALE, NOW, days=14)
+        system = systems[TINY]
+        rows = {row.faction: row for row in system.rows}
+        for left, right in ((VALE, "Tierce"), ("Tierce", VALE)):
+            assert (
+                strategy._conflict_forecast(system, rows[left], rows[right], None, RULES.strategy.bgs) is not None
+            ) == forecast
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("hour", [1, 2, 3])
+@pytest.mark.parametrize("both", [True, False])
+def test_a_recovery_supersedes_the_unpaired_pending_state(settings, hour, both):
+    conn = _universe(settings)
+    try:
+        with db.write_transaction(conn):
+            conn.execute(
+                "UPDATE system_factions SET pending_states=active_states, active_states=? WHERE system_address=?",
+                (json.dumps(["Boom"]), WARZONE),
+            )
+            if not both:
+                conn.execute(
+                    "UPDATE system_factions SET pending_states='[]' WHERE system_address=? AND faction=?",
+                    (WARZONE, "Pirates"),
+                )
+            repo.record_faction_history(
+                conn,
+                WARZONE,
+                [],
+                "Pirates",
+                [{"war_type": "war", "status": "recovering", "faction1": "Pirates", "faction2": VALE}],
+                _at(hour),
+                "eddn",
+                True,
+            )
+        view = strategy.build(conn, RULES, _prefs(conn), NOW)
+        front = _cards(view, "faction_now")["Front"]
+        row = next(r for r in strategy.faction_rows(conn, RULES, _prefs(conn), NOW) if r["name"] == "Front")
+        assert not view["bgs_conflicts"]
+        assert row["active"] == ["Boom"]
+        archived = conn.execute(
+            "SELECT pending_states FROM system_factions WHERE system_address=? AND faction=?", (WARZONE, VALE)
+        ).fetchone()
+        assert json.loads(archived[0]) == ["War"]
+        for code, warning, pending in (
+            ("fr", "Conflit à vérifier", "en attente"),
+            ("en", "Conflict phase unconfirmed", "pending"),
+        ):
+            lang = i18n.lang(code)
+            title = say(front["headline"], lang)
+            field = share._bgs_field(front, NOW, lang)["value"]
+            forecast = "conflit possible" if code == "fr" else "Possible conflict"
+            assert all(forecast not in say(reason.text, lang) for reason in front["reasons"])
+            if hour <= 2:
+                assert warning in title and warning in field and warning in say(row["conflict"], lang)
+                assert pending not in title and pending not in field
+                assert "War" not in row["pending"]
+                assert "vérifie" in french(front)["actions"][0].lower()
+            else:
+                assert warning not in title and pending in title
+                assert "War" in row["pending"]
+                assert "attends" in french(front)["actions"][0].lower()
+    finally:
+        conn.close()
+
+
+def test_no_battle_advice_from_a_pending_state_alone(settings):
+    conn = _universe(settings)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(
+            "UPDATE system_factions SET pending_states=active_states, active_states='[]' WHERE system_address=?",
+            (WARZONE,),
+        )
+        conn.execute("COMMIT")
+        view = strategy.build(conn, RULES, _prefs(conn), NOW)
+        front = french(_cards(view, "faction_now")["Front"])
+        assert "attends" in front["actions"][0].lower()
+        assert "zones de conflit" not in str(front["actions"])
+    finally:
+        conn.close()
+
+
+def test_several_expansion_candidates_are_not_a_guaranteed_departure(settings):
+    conn = _universe(settings)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        for address, influence in ((HOME, 0.75), (TINY, 0.81)):
+            conn.execute("UPDATE systems SET controlling_faction=? WHERE system_address=?", (VALE, address))
+            conn.execute(
+                "UPDATE system_factions SET influence=CASE WHEN faction=? THEN ? ELSE ? END WHERE system_address=?",
+                (VALE, influence, (1 - influence) / 2, address),
+            )
+        conn.execute("COMMIT")
+        view = strategy.build(conn, RULES, _prefs(conn), NOW)
+        assert view["faction_summary"]["expansion_sources"] == 2
+        for name in ("Maison", "Minuscule"):
+            text = " ".join(french(_cards(view, "faction_later")[name])["reasons"])
+            assert "2 systèmes candidats" in text
+            assert "au hasard" not in text and "taxe" not in text
+    finally:
+        conn.close()
+
+
+def test_tied_conflict_reports_do_not_restore_a_government_forecast(settings):
+    conn = _universe(settings)
+    try:
+        _history(conn)
+        with db.write_transaction(conn):
+            for kind in ("war", "election"):
+                repo.record_faction_history(
+                    conn,
+                    HOME,
+                    [],
+                    VALE,
+                    [{"war_type": kind, "status": "active", "faction1": "Rivale", "faction2": VALE}],
+                    _at(1),
+                    "eddn",
+                    True,
+                )
+        view = strategy.build(conn, RULES, _prefs(conn), NOW)
+        home = french(_cards(view, "faction_now")["Maison"])
+        assert not any("conflit possible" in text for text in home["reasons"])
+        assert "vérifie" in home["actions"][0].lower()
+        (approach,) = strategy.approaches(conn, RULES, VALE, NOW, gap=0.10, trend_days=3)
+        assert approach["conflict"] is None
+    finally:
+        conn.close()
+
+
+def test_simultaneous_states_without_a_pair_require_verification(settings):
+    conn = _universe(settings)
+    try:
+        with db.write_transaction(conn):
+            conn.execute(
+                "UPDATE system_factions SET pending_states=? WHERE system_address=?",
+                (json.dumps(["Election"]), WARZONE),
+            )
+        view = strategy.build(conn, RULES, _prefs(conn), NOW)
+        front = french(_cards(view, "faction_now")["Front"])
+        assert "vérifie" in front["actions"][0].lower()
+        assert "attends" not in front["actions"][0].lower()
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("value", [0.02, 0.61])
+def test_no_assumption_of_non_control_when_controller_unknown(settings, value):
+    conn = _universe(settings)
+    try:
+        with db.write_transaction(conn):
+            conn.execute("UPDATE systems SET controlling_faction=NULL WHERE system_address=?", (TINY,))
+            conn.execute(
+                "UPDATE system_factions SET influence=? WHERE system_address=? AND faction=?", (value, TINY, VALE)
+            )
+        view = strategy.build(conn, RULES, _prefs(conn), NOW)
+        assert view["faction_summary"]["retreat_risk"] == 0
+        assert view["faction_summary"]["present"] == 4
+        for section in ("faction_now", "faction_later"):
+            assert "Minuscule" not in _cards(view, section)
+    finally:
+        conn.close()
+
+
+def test_faction_government_does_not_break_ties_by_row_order(settings):
+    conn = _universe(settings)
+    try:
+        systems = strategy._faction_systems(conn, VALE, NOW, days=14)
+        governments = iter(("Democracy", "Corporate", "Democracy", "Corporate"))
+        for system in systems.values():
+            for row in system.rows:
+                if row.faction == VALE:
+                    row.government = next(governments)
+        for ordered in (systems, dict(reversed(list(systems.items())))):
+            assert strategy._faction_government(ordered, VALE) is None
+    finally:
+        conn.close()
+
+
 def test_a_conflict_without_history_is_read_from_the_states(settings: Settings) -> None:
     conn = _universe(settings)
     view = strategy.build(conn, RULES, _prefs(conn), NOW)
     front = french(_cards(view, "faction_now")["Front"])
     assert front["headline"] == f"{terms.term('war_type', 'war', 'fr')} en cours, score inconnu"
+    assert not any("conflit possible" in text for text in front["reasons"])
     conn.close()
 
 
@@ -658,11 +1051,54 @@ def test_the_tick_is_read_on_thirty_days_without_touching_the_trends(settings: S
         for c in s["cards"]
         if c["key"].startswith("bgs:") and c["name"] == "Maison"
     )
-    assert card["bgs_tick"] == "14:00" and any("Rendre avant 13:00 UTC" in action for action in card["actions"])
+    assert card["bgs_tick"] == "14:00" and any(
+        "Rends tes missions avant 13:00 UTC" in action for action in card["actions"]
+    )
     # sur 14 jours seulement, ces changements sont hors de la fenêtre : pas d'heure
     short = replace(RULES, strategy=replace(RULES.strategy, bgs=replace(RULES.strategy.bgs, tick_history_days=14)))
     assert {row["name"]: row for row in strategy.faction_rows(conn, short, prefs, NOW)}["Maison"]["tick"] is None
     conn.close()
+
+
+@pytest.mark.parametrize(
+    "mine,controller,third,gap,rank",
+    [(33, 40, 27, -7, 2), (33, 27, 40, 6, 2), (33, 33, 34, 0, 2), (40, 33, 27, 7, 1)],
+)
+def test_influence_gap_and_control_are_independent(settings, mine, controller, third, gap, rank):
+    from emerit import i18n, share
+
+    conn = _universe(settings)
+    try:
+        with db.write_transaction(conn):
+            for name, value in ((VALE, mine), ("Autre", controller), ("Tierce", third)):
+                conn.execute(
+                    "UPDATE system_factions SET influence=? WHERE system_address=? AND faction=?",
+                    (value / 100, FRAGILE, name),
+                )
+        prefs = _prefs(conn, target_systems=frozenset({FRAGILE}))
+        row = next(r for r in strategy.faction_rows(conn, RULES, prefs, NOW) if r["address"] == FRAGILE)
+        assert not row["controlling"] and row["rival"] == "Autre" and row["rank"] == rank
+        assert row["gap"] == pytest.approx(gap / 100)
+        card = _cards(strategy.build(conn, RULES, prefs, NOW), "faction_later")["Fragile"]
+        for code, points, comparison, headline in (
+            ("fr", f"{abs(gap)},0 pt infl.", "à {0} du contrôleur Autre", "contrôle à portée, écart de {0} avec Autre"),
+            (
+                "en",
+                f"{abs(gap)}.0 inf. pts",
+                "gap to the controlling faction Autre",
+                "control within reach · gap to Autre — {0}",
+            ),
+        ):
+            lang = i18n.lang(code, strict=True)
+            assert any(
+                comparison.format(points) in say(r.text, lang) and points in say(r.text, lang) for r in card["reasons"]
+            )
+            if rank == 2:
+                assert say(card["headline"], lang) == headline.format(points)
+            table = share.faction_table([row], lang=lang)
+            assert lang.decimal(gap, signed=True).replace("-", "−") in table
+    finally:
+        conn.close()
 
 
 def test_the_detail_explains_a_system(settings: Settings) -> None:

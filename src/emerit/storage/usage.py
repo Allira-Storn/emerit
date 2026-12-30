@@ -23,6 +23,20 @@ class LeaseBusy(UsageError):
     """Another holder currently has an incompatible operating-system lease."""
 
 
+class DatabaseChanged(UsageError):
+    """The database changed during an opening handoff."""
+
+
+def database_identity(path: Path) -> tuple[int, int] | None:
+    try:
+        info = canonical(path).stat(follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+    if not info.st_ino:
+        raise UsageError("The database identity is unavailable")
+    return info.st_dev, info.st_ino
+
+
 def canonical(path: Path) -> Path:
     absolute = Path(os.path.abspath(path))
     for part in (absolute, *absolute.parents):
@@ -204,6 +218,8 @@ class NativeGuard:
         )
         if self.handle == _INVALID:
             self.handle = None
+            if ctypes.get_last_error() in (32, 33):
+                raise LeaseBusy("The database is in use")
             raise UsageError("The database is in use")
         try:
             self.identity = _handle_identity(self.handle, self.path)

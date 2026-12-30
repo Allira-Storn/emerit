@@ -151,6 +151,27 @@ NEEDS = {
 }
 
 
+MINING_NEEDS = {
+    **NEEDS,
+    "rings": i18n.N_("un anneau ou un gisement de surface"),
+}
+ACQUISITION_MINING_NEEDS = {
+    **MINING_NEEDS,
+    "rings": i18n.N_("un anneau ou un gisement de surface dans ton système d’appui"),
+    "market": i18n.N_("marché du système à acquérir"),
+}
+
+
+def _needs_text(activity: Activity, lang: i18n.Lang | None, effect: str | None = None) -> str:
+    """The legacy rings requirement covers both mining methods for mined resources only."""
+    labels = NEEDS
+    if activity.key == MINING_ACTIVITY:
+        labels = ACQUISITION_MINING_NEEDS if effect == "acquisition" else MINING_NEEDS
+    if lang is None:
+        return ", ".join(labels.get(key, key) for key in activity.needs)
+    return ", ".join(lang.tr(labels[key]) if key in labels else key for key in activity.needs)
+
+
 def _effect(effect: str | None, *, lang: i18n.Lang | None = None) -> str:
     """Keep the marked client term, translating only the absent-effect label."""
     if effect:
@@ -1926,8 +1947,7 @@ def _activity_section(
     rows.append(
         [
             translate(i18n.N_("Ce qu'il faut sur place")),
-            ", ".join(translate(NEEDS[need]) if need in NEEDS else need for need in activity.needs)
-            or translate(i18n.N_("rien de particulier")),
+            _needs_text(activity, lang) or translate(i18n.N_("rien de particulier")),
             translate(i18n.N_("ce qu'Emerit sait voir dans un système")),
         ]
     )
@@ -2164,12 +2184,7 @@ def _catalogue_section(
         [
             _activity_name(activity.key),
             _targets(activity, lang=lang),
-            (
-                ", ".join(NEEDS.get(need, need) for need in activity.needs) or "rien de particulier"
-                if lang is None
-                else ", ".join(lang.tr(NEEDS[need]) if need in NEEDS else need for need in activity.needs)
-                or lang.tr("rien de particulier")
-            ),
+            _needs_text(activity, lang) or ("rien de particulier" if lang is None else lang.tr("rien de particulier")),
             _ethos(activity, rules, power, lang=lang),
             _range_text(ranges, activity.key, lang=lang),
             _measured(activity, calibration, lang=lang),
@@ -2417,12 +2432,6 @@ SITUATION_TITLES = {
     "undermining": i18n.N_("Déstabiliser un système adverse"),
 }
 
-ACQUISITION_MINING_NEEDS = {
-    **NEEDS,
-    "rings": i18n.N_("anneaux de ton système d’appui"),
-    "market": i18n.N_("marché du système à acquérir"),
-}
-
 
 def _situation_condition(activity: Activity, effect: str, lang: i18n.Lang) -> tuple[int, str]:
     """Order general target eligibility without inventing a target power or a local observation."""
@@ -2471,10 +2480,7 @@ def situation_sections(rules: GameRules, lang: i18n.Lang) -> list[Section]:
                 [],
             )
             for index, ((order, condition), activity) in enumerate(groups):
-                labels = (
-                    ACQUISITION_MINING_NEEDS if activity.key == MINING_ACTIVITY and effect == "acquisition" else NEEDS
-                )
-                needs = ", ".join(lang.tr(labels[key]) if key in labels else key for key in activity.needs)
+                needs = _needs_text(activity, lang, effect)
                 table.rows.append([_activity_name(activity.key), condition, needs if order != 3 and needs else "—"])
                 table.section_links[index, 0] = activity_section_key(activity.key)
             table.muted = frozenset(i for i, ((order, _), _) in enumerate(groups) if order == 3)
@@ -2766,6 +2772,17 @@ def rules_document(
                 lang.tr("fil « Powerplay 2.0 Activities » des forums Frontier et carte de référence d'Ian Doncaster"),
             ),
         ]
+
+        if rules.pledge_cooldown_days is not None:
+            delays = [lang.ntr("{0} jour", "{0} jours", n).format(n) for n in rules.pledge_cooldown_days]
+            facts.insert(
+                1,
+                Fact(
+                    "pledge",
+                    lang.tr("Changement de puissance"),
+                    lang.tr("Le délai initial est de {0}, puis de {1} par changement. Vérifie en jeu.").format(*delays),
+                ),
+            )
 
     sections: list[Section] = []
     sections.append(combat_present.rules_section())

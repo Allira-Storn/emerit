@@ -179,6 +179,20 @@ class Job:
         }
 
 
+def _never_started(worker: threading.Thread) -> bool:
+    """A failed start can still leave a registered worker waiting for its ident."""
+    try:
+        # Check registration first. Even a worker that finishes during this
+        # check keeps its ident after leaving the live thread list.
+        return (
+            all(active is not worker for active in threading.enumerate())
+            and worker.ident is None
+            and worker.is_alive() is False
+        )
+    except BaseException:  # noqa: BLE001 - retain ownership and the original start error
+        return False
+
+
 @dataclass(slots=True)
 class Scheduler:
     """Boucle de tâches ; `tick()` est appelé par le thread, ou directement par les tests."""
@@ -196,6 +210,7 @@ class Scheduler:
     _wake: threading.Event = field(default_factory=threading.Event)
     _stop: threading.Event = field(default_factory=threading.Event)
     _thread: threading.Thread | None = None
+    _loop_joinable: threading.Event = field(default_factory=threading.Event, init=False)
     _ranking_thread: threading.Thread | None = None
 
     def add(
@@ -598,6 +613,7 @@ class Scheduler:
         return count
 
     def _loop(self) -> None:
+        self._loop_joinable.set()
         while not self._stop.is_set():
             try:
                 self.tick(background_ranking=True)
@@ -610,8 +626,15 @@ class Scheduler:
         with self._lock:
             if self._thread is not None or self._stop.is_set():
                 return
-            self._thread = threading.Thread(target=self._loop, name="emerit-jobs", daemon=True)
-            self._thread.start()
+            worker = threading.Thread(target=self._loop, name="emerit-jobs", daemon=True)
+            try:
+                self._thread = worker
+                worker.start()
+                self._loop_joinable.set()
+            except BaseException:
+                if _never_started(worker):
+                    self._thread = None
+                raise
 
     def stop(self, timeout: float | None = 30.0) -> bool:
         """Return whether all scheduled work, including its receipts, has stopped."""
@@ -622,6 +645,11 @@ class Scheduler:
         self._wake.set()
         for worker in workers:
             if worker is not None and worker is not threading.current_thread():
+                if worker is workers[0] and not self._loop_joinable.is_set():
+                    # Only the deferred closer waits for an interrupted launch.
+                    if deadline is not None:
+                        return False
+                    self._loop_joinable.wait()
                 worker.join(timeout=None if deadline is None else max(0.0, deadline - time.monotonic()))
         with self._lock:
             if self._thread is not None and not self._thread.is_alive():

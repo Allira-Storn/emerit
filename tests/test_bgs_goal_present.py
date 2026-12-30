@@ -192,12 +192,12 @@ def test_sources_keep_publication_reading_status_and_locator_distinct():
     goal = bgs_goals.Goal(ADDRESS, FACTION, "avoid_conflict", opponent=HIGH)
     context, rules = _context(goal, _faction(), _faction(HIGH, 0.4))
     text = _render(context, rules)
-    assert "Guide communautaire reçu auparavant" in text
-    assert "Publication : Date inconnue · Lecture : 2026-10-11" in text
-    assert "dernière réouverture de ce guide a échoué" in text
+    assert "Guide communautaire" in text
+    assert "Publication : Date inconnue · Lecture : 2026-12-30" in text
+    assert "égalité après arrondi" in text
     assert rules.bgs_goals.claim("BGO-R01").locator in text
     assert "Guide communautaire provisoire" in text
-    assert "Publication : Date inconnue · Lecture : 2026-10-12" in text
+    assert "2027 v4.0 draft (2026-12-29)" in text
     economy, _ = _context(bgs_goals.Goal(ADDRESS, FACTION, "favor_state", state_key="Boom"), _faction(active=("Boom",)))
     economic_text = _render(economy, rules)
     assert "Source officielle historique" in economic_text

@@ -347,13 +347,14 @@ def cmd_status(settings: Settings) -> int:
 
 
 def cmd_prune(settings: Settings, market_days: int | None, vacuum: bool) -> int:
-    from emerit.storage import db, repo
+    from emerit.storage import db, repo, usage
 
     days = market_days if market_days is not None else settings.market_history_days
-    if not settings.db_path.is_file():
+    identity = usage.database_identity(settings.db_path)
+    if identity is None:
         print(f"aucune base à {settings.db_path}")
         return 1
-    conn = db.connect(settings.db_path)
+    conn = db.connect_initialized(settings.db_path, expected_identity=identity)
     try:
         conn.execute("BEGIN IMMEDIATE")
         removed = repo.prune_market_observations(conn, days)
@@ -370,11 +371,9 @@ def cmd_prune(settings: Settings, market_days: int | None, vacuum: bool) -> int:
 
 
 def _open_database(settings: Settings) -> sqlite3.Connection:
-    from emerit.collector import prepare_database
     from emerit.storage import db
 
-    prepare_database(settings)
-    return db.connect(settings.db_path)
+    return db.connect_initialized(settings.db_path)
 
 
 def _client(
@@ -1733,6 +1732,16 @@ def cmd_seed(settings: Settings, args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from emerit.storage.db import MigrationBusy
+
+    try:
+        return _dispatch(argv)
+    except MigrationBusy as exc:
+        print(str(exc))
+        return 4
+
+
+def _dispatch(argv: list[str] | None) -> int:
     _tolerant_console()
     parser = build_parser()
     args = parser.parse_args(argv)

@@ -344,7 +344,7 @@ def test_hourly_winner_can_come_after_six_higher_priced_sales(conn, settings):
     _system(conn, 3200, "Rates", "Zemina Torval", "Exploited")
     repo.upsert_body(conn, 3200, "Rates", 4, "Rates 4", "Rocky body", "rocky", True, 850, 0.31, _ago(4), "journal")
     _session(conn, 30, "Rates 4", "carrier", 100, {"monazite": 100})
-    conn.execute("UPDATE mining_sessions SET vehicle='mev_rhino', rigs=2 WHERE session_id=30")
+    conn.execute("UPDATE mining_sessions SET body_id=4, vehicle='mev_rhino', rigs=2 WHERE session_id=30")
     for market_id in range(32001, 32008):
         _station(conn, market_id, 3200, f"Buyer {market_id}", "L")
         _market(conn, market_id, "monazite", 500_000, 5000, 2)
@@ -366,6 +366,12 @@ def test_hourly_winner_can_come_after_six_higher_priced_sales(conn, settings):
     assert (planetary.best_method, planetary.best_commodity) == ("planetary", "monazite")
     assert planetary.merit_score["merits_per_hour"] > laser.merit_score["merits_per_hour"]
     assert planetary.evidence["mining_basket_receipt"]["selected"]["method"] == "planetary"
+
+    # Matching names alone cannot justify applying this high rate to a different body.
+    conn.execute("UPDATE mining_sessions SET body_id=6 WHERE session_id=30")
+    conflicted = evaluate()
+    assert (conflicted.best_method, conflicted.best_commodity) == ("laser", "platinum")
+    assert conflicted.merit_score["merits_per_hour"] == laser.merit_score["merits_per_hour"]
 
 
 def test_a_ground_target_never_takes_your_ship_sessions(conn: sqlite3.Connection, settings: Settings) -> None:

@@ -4,6 +4,9 @@ schema_version = 1
 reference_date = "2026-09-14"
 
 [powerplay]
+# Frontier, Law & Disorder Update 1, 2026-12-15. Initial cooldown, then each subsequent change.
+# https://steamcommunity.com/games/elitedangerous/announcements/detail/672888073616361997
+pledge_cooldown_days = [3, 7]
 activity_targets_source = "Conditions de cible d’après « Powerplay 2.0 Activities » de Nowski (17 décembre 2025) et la carte des activités d’Ian Doncaster, consultées le 22 septembre 2026."
 # Ligne de front : états d'un système de ta puissance qui la définissent. Source : wiki Elite Dangerous,
 # page « Powerplay », section des facteurs de difficulté, lue le 16 septembre 2026 : « How far away from the
@@ -1305,10 +1308,10 @@ Exploited = 1.0
 Fortified = 2.0
 Stronghold = 3.0
 # BGS de la faction suivie. Guide BGS 2025, p. 28–35 (priorités de défense), 56–69 (conflits, expansion, retraite) :
-# un conflit éclate entre deux factions au-dessus de ~7 % qui se rejoignent ; une non contrôlante au-delà de 55 à
-# 60 % fait un coup ; au-dessus de 75 % une faction s'étend, sous 2,5 % elle se retire ; une variation de 1 à 3
-# points par jour n'est que du bruit ; une marge de 15 à 20 points sur la deuxième faction est la défense la moins
-# coûteuse.
+# The ~7% influence floor is a monitoring policy. Meeting it does not establish conflict eligibility.
+# Une non contrôlante au-delà de 55 à 60 % fait un coup ; au-dessus de 75 % une faction s'étend, sous 2,5 % elle
+# se retire ; une variation de 1 à 3 points par jour n'est que du bruit ; une marge de 15 à 20 points sur la deuxième
+# faction est la défense la moins coûteuse.
 [strategy.bgs]
 margin_alert = 0.05
 margin_watch = 0.10
@@ -1328,6 +1331,17 @@ approach_min_closing = 0.01
 approach_min_hours = 20
 # Use dated influence changes to narrow each system's BGS tick window within the retained history.
 tick_history_days = 30
+
+# Community forecast only. Andrew van der Stock, BGS guide v4.0 draft (2026-12-29),
+# printed p. 69, tables 13–14 (PDF p. 72), and https://novaforce.com/guides/bgs/
+# These families predict neither eligibility nor the start of a conflict.
+# Theocracy overlaps two families. Anarchy can fight even another Anarchy.
+election_groups = [
+  ["Communism", "Confederacy", "Cooperative", "Democracy", "Theocracy"],
+  ["Dictatorship", "Feudal", "Patronage", "PrisonColony", "Theocracy"],
+  ["Corporate"],
+]
+combat_only = ["Anarchy"]
 
 [combat]
 # Local bounded read policy, selected on 2026-10-10; these are not game rewards.
@@ -1380,36 +1394,36 @@ warning_margin_is_trigger = false
 source_specific_freshness_required = true
 
 [bgs.goals.claims.BGO-R01]
-source_id = "NF_PRIOR"
+source_id = "NF"
 url = "https://novaforce.com/guides/bgs/"
 published_on = ""
-read_on = "2026-10-11"
+read_on = "2026-12-30"
 status = "community_original"
 locator = "War / Civil War / Election"
-scope_limit = "Original community guide received on 2026-10-11; reopening failed on 2026-10-12. Eligible factions meeting influence is reported without a numeric tolerance; rounded equality is not proof."
+scope_limit = "A meeting of eligible factions' influences is reported. The exact tolerance is unknown and equal rounded values do not prove a trigger."
 comparison = "meeting_reported_no_numeric_tolerance"
 confirmed = false
 
 [bgs.goals.claims.BGO-R02]
-source_id = "SINC2025"
+source_id = "SINC2027"
 url = "https://sinc.science/bgsguide.pdf"
 published_on = ""
-read_on = "2026-10-12"
+read_on = "2026-12-30"
 status = "community_draft"
-locator = "2025 v3.0 DRAFT, printed page 56"
-scope_limit = "The reported floor concerns each faction's influence, not their gap. The exact boundary, eligibility and hidden exceptions are unconfirmed; this is not a sufficient transition test."
+locator = "2027 v4.0 draft (2026-12-29), printed page 69"
+scope_limit = "The guide reports a floor for each faction. Eligibility, the exact boundary and any exceptions remain uncertain. A small gap alone cannot establish a conflict."
 value = 0.07
 comparison = "community_above"
 confirmed = false
 
 [bgs.goals.claims.BGO-R03]
-source_id = "SINC2025"
+source_id = "SINC2027"
 url = "https://sinc.science/bgsguide.pdf"
 published_on = ""
-read_on = "2026-10-12"
+read_on = "2026-12-30"
 status = "community_draft"
-locator = "2025 v3.0 DRAFT, printed pages 56 and 60"
-scope_limit = "Received conflict type and phase take precedence over prediction. Ethos, native origin and hidden exceptions are not established; government alone does not provide a complete eligibility matrix."
+locator = "2027 v4.0 draft (2026-12-29), printed pages 69–71, 75–76"
+scope_limit = "The observed type and phase take priority. Hidden or overlapping government groups and exceptions make a forecast uncertain."
 comparison = "received_type_priority"
 confirmed = false
 
@@ -1447,37 +1461,37 @@ comparison = "phase_limits"
 confirmed = false
 
 [bgs.goals.claims.BGO-R07]
-source_id = "SINC2025"
+source_id = "SINC2027"
 url = "https://sinc.science/bgsguide.pdf"
 published_on = ""
-read_on = "2026-10-12"
+read_on = "2026-12-30"
 status = "community_draft"
-locator = "2025 v3.0 DRAFT, printed pages 65-68"
-scope_limit = "Reported expansion influence is a qualified hypothesis, not a confirmed trigger. Pending or active expansion has no guaranteed cancellation action; local influence does not establish faction-wide context, source or destination."
+locator = "2027 v4.0 draft (2026-12-29), printed pages 77–81, 101–102"
+scope_limit = "The community threshold indicates candidates. The guide gives conflicting accounts of source selection. A local reading guarantees neither expansion nor cancellation, destination or influence cost."
 value = 0.75
 comparison = "expansion_reported"
 confirmed = false
 
 [bgs.goals.claims.BGO-R08]
-source_id = "SINC2025"
+source_id = "SINC2027"
 url = "https://sinc.science/bgsguide.pdf"
 published_on = ""
-read_on = "2026-10-12"
+read_on = "2026-12-30"
 status = "community_draft"
-locator = "2025 v3.0 DRAFT, printed pages 65-68"
-scope_limit = "Reported retreat influence is a qualified hypothesis, not a confirmed trigger. Native eligibility and the decisive day may be unknown; supporting the faction establishes no exit date."
+locator = "2027 v4.0 draft (2026-12-29), printed pages 86–88, 104"
+scope_limit = "A low reading alone cannot establish retreat. Check whether the faction is native and which phase is reported. The accounts of the decisive day differ."
 value = 0.025
 comparison = "retreat_reported"
 confirmed = false
 
 [bgs.goals.claims.BGO-R09]
-source_id = "SINC2025"
+source_id = "SINC2027"
 url = "https://sinc.science/bgsguide.pdf"
 published_on = ""
-read_on = "2026-10-12"
+read_on = "2026-12-30"
 status = "community_draft"
-locator = "2025 v3.0 DRAFT, printed page 60"
-scope_limit = "A coup against the controller is reported above this influence; its exact trigger is unconfirmed. The legacy strategy.bgs value remains local policy. Neither the legacy nor this reported value is a universal trigger."
+locator = "2027 v4.0 draft (2026-12-29), printed pages 75, 81"
+scope_limit = "The guide suggests a coup above this influence for a faction without control. The trigger and conflict type are uncertain. The earlier strategy warning is local policy."
 value = 0.60
 comparison = "coup_reported"
 confirmed = false
@@ -1495,13 +1509,13 @@ comparison = "blight_response"
 confirmed = false
 
 [bgs.goals.claims.BGO-R11]
-source_id = "SINC2025"
+source_id = "SINC2027"
 url = "https://sinc.science/bgsguide.pdf"
 published_on = ""
-read_on = "2026-10-12"
+read_on = "2026-12-30"
 status = "community_draft"
-locator = "2025 v3.0 DRAFT, printed pages 83-89"
-scope_limit = "Water, restoration missions and relevant anti-pirate responses are community-qualified directions. Verify the affected faction, phase, receiving service, demand and effect; no machinery-sale cure, arbitrary kill recipe, duration or reward multiplier is established."
+locator = "2027 v4.0 draft (2026-12-29), printed pages 101–104"
+scope_limit = "Water deliveries, restoration missions and anti-piracy work are possible responses. Check the faction, phase, service and demand. Outcomes, duration and reward multipliers are uncertain."
 comparison = "state_responses"
 confirmed = false
 

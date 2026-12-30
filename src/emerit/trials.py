@@ -3883,8 +3883,12 @@ def summarize(
     if body_name is not None:
         # The legacy link is the last session that refined the mineral. A mixed
         # or oversold lot is still a system sale, with no established body payment.
-        sale_where.append(f"session_id IN (SELECT session_id FROM mining_sessions{clause})")
-        sale_params.extend(session_params)
+        # A payment attributed to a body must follow the same ownership checks as its extraction.
+        admitted, owners = repo.ground_evidence_filter(conn, sessions=True)
+        sale_where.append(
+            f"session_id IN (SELECT session_id FROM mining_sessions{clause} AND (vehicle IS NULL OR ({admitted})))"
+        )
+        sale_params.extend((*session_params, *owners))
         if body_payments is None:
             body_payments = body_sale_ids(conn)
     if activity is not None:

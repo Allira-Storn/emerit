@@ -259,8 +259,8 @@ def test_explicit_choices_share_the_post_seed_lot_and_canonical_serializers(acti
         writes.append((key, raw))
         return original_write(conn, key, raw)
 
-    def connect(path):
-        conn = original_connect(path)
+    def connect(path, **kwargs):
+        conn = original_connect(path, **kwargs)
         conn.set_trace_callback(sql.append)
         return conn
 

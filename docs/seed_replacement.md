@@ -31,6 +31,22 @@ exchange, late cancellation or cleanup cannot turn that installation into a
 reported failure. No network refresh control or new automatic download is
 introduced; the player's existing installation choices still control downloads.
 
+## Opening an older local database
+
+Emerit needs exclusive use of an older database while it upgrades the schema.
+For example, a collector still using schema 81 must stop before Emerit can
+upgrade that file to schema 82. If the database is busy, close other instances
+of Emerit, stop any running collection and try again. The welcome screen keeps
+your draft while you do this.
+
+Emerit checks the file identity and schema version again when it resumes shared
+access. If the file changed or disappeared during the handoff, opening stops.
+Instances using the current format can still share the database. The upgrade
+guard applies to connections that participate in Emerit's usage leases.
+Windows also checks for other clients that already have the file open. Keep
+external SQLite tools closed throughout the upgrade, as this initial check
+cannot prevent an unrelated program from opening the file later.
+
 ## Preparing a public price snapshot
 
 From a local copy of the Spansh populated-galaxy dump and an Emerit database, run

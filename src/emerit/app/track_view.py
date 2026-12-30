@@ -42,6 +42,8 @@ STATE_JOURNALS = N_("journaux")
 STATE_OLD_CYCLE = N_("relevé d'un cycle précédent")
 BAND_TITLE = N_("Progression du cycle actuel — bande {0}")
 BAND_UNAVAILABLE = N_("Progression du cycle indisponible ; le dernier état reçu reste indiqué.")
+BAND_INCOMPLETE = N_("Position {0} · compteurs incomplets, détail indisponible")
+BAND_NO_BASIS = N_("Position {0} · aucune référence pour l'érosion")
 ACQUISITION_SEPARATE = N_("Pas de bande de contrôle : la course d'acquisition est suivie séparément.")
 MARK_READING = N_("Progression au relevé : {0}")
 MARK_ESTIMATE = N_("Estimation depuis le relevé : {0}")
@@ -58,6 +60,7 @@ BOX_HELP = N_(
 )
 CYCLE_WORDS = N_("Cycle {0} · tick le {1} UTC, dans {2} · dernier relevé {3}")
 COUNTERS_WORDS = N_("Renforcement {0} PC ({1}) · déstabilisation réelle {2} PC (les autres puissances)")
+RAW_COUNTER = N_("Compteur brut de déstabilisation : {0} PC · part hors érosion inconnue")
 EROSION_WORDS = N_("érosion du tick {0} PC, pas une déstabilisation")
 DEFENDS_WORDS = N_("{0} défend")
 DEFENDS_MINE_WORDS = N_("{0} défend : ta puissance")
@@ -83,13 +86,16 @@ PACE_WINDOW = N_("des {0}")
 PACE_CYCLE = N_("du cycle")
 PACE_UNDERMINING = N_("déstabilisation nette {0} PC/h")
 PACE_REINFORCEMENT = N_("renforcement net {0} PC/h")
-PACE_NONE = N_("Au tick : rythme inconnu, un seul relevé ce cycle ; pas de projection")
+PACE_NONE = N_("Rythme inconnu, trop peu de temps depuis le tick PP")
+PACE_INCOMPLETE = N_("Rythme inconnu, relevé incomplet")
+PACE_NO_BASIS = N_("Rythme inconnu, aucune référence pour l'érosion")
 OUTCOME_UNOCCUPIED = N_("redevient inoccupé")
 OUTCOME_FALL = N_("descend en {0}")
 OUTCOME_RISE = N_("monte en {0}")
 OUTCOME_HOLD = N_("reste {0}")
 OUTCOME_HQ = N_("capitale de sa puissance : ne se renforce ni ne se déstabilise")
 YOU_WORDS = N_("Toi : {0} · {1}")
+COMPARISON_WORDS = N_("Comparaison avec le relevé du {0} UTC · {1}")
 YOU_NONE_WORDS = N_("Toi : aucun mérite ici depuis le tick ; les tiens y compteraient en {0}")
 FACTION_WORDS = N_("{0} ici depuis le tick : {1}")
 FACTION_NONE_WORDS = N_("{0} : rien fait pour elle ici depuis le tick")
@@ -643,10 +649,10 @@ def track_box(
     tick = _parse(cycle.get("tick_at"))
     live = live_view(data, colors, my_power=my_power, on_site=on_site)
     live_lines = [line for line in (live["line"], _advice_line(live, colors)) if line] if live else []
+    observed = _parse(data.get("observed_at"))
     if tick is not None:
         left = (tick - now).total_seconds() / 3600.0 if now is not None else None
         hours = reading.get("age_hours")
-        observed = _parse(data.get("observed_at"))
         if hours is None and now is not None and observed is not None:
             hours = (now - observed).total_seconds() / 3600.0
         said = age_fine(float(hours)) if hours is not None else "?"
@@ -681,8 +687,8 @@ def track_box(
         lines.append(html.escape(text, quote=False))
         lines.extend(live_lines)  # sans relevé du cycle : au moins tes points depuis le tick
     else:
-        reinforcement = float(data.get("reinforcement") or 0.0)
-        undermining = float(reading.get("undermining") or 0.0)
+        reinforcement = data.get("reinforcement")
+        undermining = reading.get("undermining")
         erosion = float(reading.get("erosion") or 0.0)
         if not defender:
             who = tr(NO_POWER_WORDS)  # un relais EDDN sans la puissance : l'état est contrôlé, jamais « inoccupé »
@@ -695,8 +701,12 @@ def track_box(
         if erosion >= 0.5:
             counters += " · " + html.escape(tr(EROSION_WORDS).format(num(erosion)), quote=False)
         lines.append(counters)
-        gap = reinforcement - undermining
-        if abs(gap) < 0.5:
+        if undermining is None and reading.get("counter") is not None:
+            lines.append(html.escape(tr(RAW_COUNTER).format(num(reading["counter"])), quote=False))
+        gap = reinforcement - undermining if reinforcement is not None and undermining is not None else None
+        if gap is None:
+            lead = "?"
+        elif abs(gap) < 0.5:
             lead = tr(LEAD_EVEN)
         elif gap < 0:
             lead = tr(LEAD_UNDERMINING).format(num(-gap))
@@ -720,7 +730,12 @@ def track_box(
         lines.extend(live_lines)
         tip.extend(_progress_notes(track))
         if reading.get("pace") is None:
-            lines.append(html.escape(tr(PACE_NONE), quote=False))
+            reason = PACE_NONE
+            if reading.get("incomplete"):
+                reason = PACE_INCOMPLETE
+            elif reading.get("erosion") is None:
+                reason = PACE_NO_BASIS
+            lines.append(html.escape(tr(reason), quote=False))
         else:
             band = float(reading.get("band") or 0.0) or None
             end = float(reading.get("projected") or 0.0) / band if band else None
@@ -737,7 +752,7 @@ def track_box(
             text = text.replace("\x00E\x00", html.escape(_position(end, bound), quote=False))
             text = text.replace("\x00O\x00", _paint(outcome, colors.get(tone) if tone != "muted" else None))
             lines.append(text)
-    you = _you_line(track, colors)
+    you = _you_line(track, colors, observed)
     if you:
         lines.append(you)
     faction = _faction_line(data, colors)
@@ -828,7 +843,7 @@ def _race_lines(
     return [head, html.escape(tail, quote=False)]
 
 
-def _you_line(track: Mapping[str, Any], colors: Mapping[str, str]) -> str:
+def _you_line(track: Mapping[str, Any], colors: Mapping[str, str], observed: datetime | None = None) -> str:
     """Format the player’s contributions alongside available system totals."""
     shares = track.get("shares")
     if shares is None:
@@ -840,7 +855,12 @@ def _you_line(track: Mapping[str, Any], colors: Mapping[str, str]) -> str:
         if not entry or not entry.get("merits"):
             continue
         mine = tracking.mine_text(entry, ui, control_units=True)
-        part = tracking.part_text(entry, ui, control_units=True) or tracking.share_text(entry, ui, control_units=True)
+        comparison = _parse(entry.get("observed_at"))
+        older = comparison is not None and observed is not None and comparison < observed
+        part = tracking.part_text(entry, ui, control_units=True, dated=older)
+        if older:
+            when = f"{ui.date(comparison)} {comparison:%H:%M}"
+            part = tr(COMPARISON_WORDS).format(when, part)
         text = tr(YOU_WORDS).format("\x00", part)
         text = html.escape(text, quote=False).replace("\x00", _paint(mine, colors.get("followed")))
         estimate = tracking.estimate_text(entry, ui)
@@ -953,12 +973,17 @@ def gauge_view(
     if not gauge or not reading:
         if not context:
             return None
-        return {
+        view = {
             "state": context["state"],
             "state_context": context,
             "quantitative": False,
             "tip": context["provenance"],
         }
+        if reading.get("current") and data.get("progress") is not None:
+            if reading.get("incomplete") or reading.get("erosion") is None:
+                words = BAND_INCOMPLETE if reading.get("incomplete") else BAND_NO_BASIS
+                view["position_label"] = tr(words).format(_position(data["progress"], bool(reading.get("bound"))))
+        return view
     defender = track.get("defender")
     mine = _mine(defender, my_power)
     band = float(track.get("band") or reading.get("band") or 0.0) or None
@@ -1175,35 +1200,34 @@ def counter_chart(data: Mapping[str, Any], *, my_power: str | None = None) -> di
     last_values: dict[str, float] = {}
     peaks: dict[int, dict[str, float]] = {}
     for cycle in cycles:
-        points = [p for p in cycle.get("points") or [] if p.get("reinforcement") is not None]
-        if not points:
-            continue
+        points = cycle.get("points") or []
         start = str(cycle["start"])
         owner = cycle.get("power")
         finish = _cycle_end(cycle, now)
-        piece, segment = _split_gap(start, [(str(p["at"]), float(p["reinforcement"])) for p in points], finish, gap)
-        by_side.setdefault(owner, []).append(segment)
-        if piece:
-            gaps.setdefault("ally" if my_power and owner == my_power else "rival", []).append(piece)
-        piece, segment = _split_gap(
-            start, [(str(p["at"]), float(p["undermining"] or 0.0)) for p in points], finish, gap
-        )
-        undermining.append(segment)
-        if piece:
-            gaps.setdefault("undermine", []).append(piece)
         eroded = float(cycle.get("erosion") or 0.0)
         if eroded >= 0.5:
-            erosion.append([(start, eroded), (_cycle_end(cycle, now), eroded)])
-        peaks[int(cycle["cycle"])] = {
-            "reinforcement": max(float(p["reinforcement"]) for p in points),
-            "undermining": max(float(p["undermining"] or 0.0) for p in points),
-            "erosion": eroded,
-        }
-        last_values = {
-            "reinforcement": float(points[-1]["reinforcement"]),
-            "undermining": float(points[-1]["undermining"] or 0.0),
-            "erosion": eroded,
-        }
+            erosion.append([(start, eroded), (finish, eroded)])
+        peak: dict[str, float] = {}
+        last_values = {"erosion": eroded}
+        for kind in ("reinforcement", "undermining"):
+            samples = [(str(p["at"]), float(p[kind])) for p in points if p.get(kind) is not None]
+            if not samples:
+                continue
+            # A missing final counter neither extends the line nor labels a previous value as current.
+            if points[-1].get(kind) is not None:
+                last_values[kind] = samples[-1][1]
+            peak[kind] = max(value for _, value in samples)
+            piece, segment = _split_gap(start, samples, finish if kind in last_values else None, gap)
+            if kind == "reinforcement":
+                by_side.setdefault(owner, []).append(segment)
+                color = "ally" if my_power and owner == my_power else "rival"
+            else:
+                undermining.append(segment)
+                color = "undermine"
+            if piece:
+                gaps.setdefault(color, []).append(piece)
+        peak["erosion"] = eroded
+        peaks[int(cycle["cycle"])] = peak
     series = []
     # le camp qui défend aujourd'hui d'abord, puis ceux des cycles d'avant (un système passé d'une puissance à l'autre)
     owners = sorted(by_side, key=lambda owner: (owner != defender, str(owner or "")))
@@ -1217,7 +1241,7 @@ def counter_chart(data: Mapping[str, Any], *, my_power: str | None = None) -> di
                 by_side[owner],
                 width=2.2,
                 end=tr(END_REINFORCEMENT).format(num(last_values.get("reinforcement")))
-                if live and owner == defender and "reinforcement" not in estimated
+                if live and owner == defender and "reinforcement" in last_values and "reinforcement" not in estimated
                 else None,
             )
         )
@@ -1229,7 +1253,7 @@ def counter_chart(data: Mapping[str, Any], *, my_power: str | None = None) -> di
             undermining,
             width=2.2,
             end=tr(END_UNDERMINING).format(num(last_values.get("undermining")))
-            if live and "undermining" not in estimated
+            if live and "undermining" in last_values and "undermining" not in estimated
             else None,
         )
     )

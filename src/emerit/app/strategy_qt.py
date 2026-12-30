@@ -107,7 +107,7 @@ PUBLIC_DESTINATION_CHANGED = N_("Rouvre l’aperçu pour confirmer le salon {0} 
 # les tuiles de la faction et des cibles, dans la langue de la fenêtre
 FACTION_PRESENT_WORDS = N_("présente dans {0} systèmes, en contrôle {1}")
 FACTION_CONFLICTS_WORDS = N_("conflits : {0} en cours ({1}–{2} jours), {3} en attente")
-FACTION_RISKS_WORDS = N_("proches de la retraite : {0} ; sources d'expansion : {1}")
+FACTION_RISKS_WORDS = N_("risques de retrait {0} · sources d’expansion possibles {1}")
 FACTION_MEAN_WORDS = N_("influence moyenne : {0}")
 FACTION_HISTORY_WORDS = N_("historique : {0} j")
 FACTION_NO_HISTORY_WORDS = N_("historique en cours de constitution")

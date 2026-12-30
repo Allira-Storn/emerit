@@ -50,7 +50,7 @@ from emerit.msg import Msg, Num
 from emerit.net import HttpError
 from emerit.powerplay import iso_utc, parse_timestamp
 from emerit.rules import MINING_ACTIVITY
-from emerit.storage import repo
+from emerit.storage import db, repo
 
 if TYPE_CHECKING:
     from emerit.app.engine import AppEngine
@@ -1726,13 +1726,21 @@ class FirstLaunchDialog(QDialog):
             return
         plain = self.seed_page._thread is None and not self.seed_page.cancelled and not self.seed_page.error
 
-        def work() -> None:
+        def work() -> str | None:
             if plain:
-                seed.decline(self.settings)
+                try:
+                    seed.decline(self.settings)
+                except db.MigrationBusy:
+                    return "database_busy"
+            return None
 
-        def done(_result: Any, error: bool) -> None:
-            if error:
-                self._set_status(N_("Impossible d'enregistrer tes choix. Ta saisie est conservée dans cet accueil."))
+        def done(result: Any, error: bool) -> None:
+            if error or result == "database_busy":
+                self._set_status(
+                    db.MigrationBusy.template
+                    if result == "database_busy"
+                    else N_("Impossible d'enregistrer tes choix. Ta saisie est conservée dans cet accueil.")
+                )
                 self.seed_page._enable_sources(True)
                 self.seed_page.skip.setEnabled(True)
                 return
@@ -1779,13 +1787,16 @@ class FirstLaunchDialog(QDialog):
             self._save_choices = choices
         self._set_status(N_("Enregistrement en cours…"))
 
-        def work() -> Any:
+        def retain_usage() -> None:
             from emerit.storage.usage import Lease
 
-            if self.session.settings is not self.settings or self.session.stopped.is_set():
-                return None
+            # The verified choice connection now protects the handoff to the engine.
             if self.session.lease is None:
                 self.session.lease = Lease(self.settings.db_path)
+
+        def work() -> Any:
+            if self.session.settings is not self.settings or self.session.stopped.is_set():
+                return None
             if self._attempt is not None:
                 context, fields = self._attempt.context, self._attempt.baseline
             else:
@@ -1807,6 +1818,7 @@ class FirstLaunchDialog(QDialog):
                 stopped=self.session.stopped.is_set,
                 retry_attempt=self._attempt,
                 journal_choice_allowed=self._journal_allowed(),
+                retain_usage=retain_usage,
             )
 
         def received(result: Any, error: bool) -> None:
@@ -1835,7 +1847,9 @@ class FirstLaunchDialog(QDialog):
                     if result.reason == "changed":
                         self._attempt = None
                         self._save_choices = None
-                if result is not None and result.reason in {"journal_missing", "journal_data", "journal_unknown"}:
+                if result is not None and result.reason == "database_busy":
+                    self._set_status(db.MigrationBusy.template)
+                elif result is not None and result.reason in {"journal_missing", "journal_data", "journal_unknown"}:
                     self._set_status(
                         N_(
                             "Le dossier choisi n'a pas pu être validé. Le choix saisi est conservé ;"

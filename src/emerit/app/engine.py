@@ -116,10 +116,11 @@ from emerit.app.jobs import (
     RoleRetryDeferred,
     RoleRetryPending,
     Scheduler,
+    _never_started,
 )
 from emerit.app.live import SESSION_RECENT, LiveTracker
 from emerit.catalog import PAD_RANK, ship_name
-from emerit.collector import prepare_database, start_writer
+from emerit.collector import start_writer
 from emerit.config import DEFAULT_UPDATE_URL, ENRICH_MAX_PER_RUN, Settings
 from emerit.i18n import N_, Lang, Refusal, tr
 from emerit.journal import identity, power_goods
@@ -882,6 +883,7 @@ class AppEngine:
         self.stop_event = threading.Event()
         self._shutdown_started = False
         self._heartbeat_stop = threading.Event()
+        self._heartbeat_joinable = threading.Event()
         self._heartbeat_thread: threading.Thread | None = None
         self._configuration_term_lock = threading.RLock()
         self._configuration_term_owner = object()
@@ -1433,8 +1435,19 @@ class AppEngine:
 
     def start(self) -> None:
         self._starter_data = None
-        starter_data = None
-        prepare_database(self.settings)
+        # Bridge the handoff to the engine's own job connection without a replacement gap.
+        guard = db.connect_initialized(self.settings.db_path)
+        try:
+            with closing(guard):
+                self._start_prepared()
+        except BaseException as exc:
+            try:
+                self.stop()
+            except BaseException as cleanup:
+                exc.add_note(f"Engine cleanup failed: {type(cleanup).__name__}")
+            raise
+
+    def _start_prepared(self) -> None:
         self.started_at = self.clock()
         other = lock.other_collector(self.settings.data_dir, now=self.clock())
         if other is not None and (self.enable_journal or self.enable_eddn):
@@ -1585,8 +1598,14 @@ class AppEngine:
         self.writer.barrier(30.0)
         lock.write_heartbeat(self.settings.data_dir, "app", now=self.clock())
         heartbeat = threading.Thread(target=self._heartbeat_loop, name="emerit-heartbeat", daemon=True)
-        self._heartbeat_thread = heartbeat
-        heartbeat.start()
+        try:
+            self._heartbeat_thread = heartbeat
+            heartbeat.start()
+            self._heartbeat_joinable.set()
+        except BaseException:
+            if _never_started(heartbeat):
+                self._heartbeat_thread = None
+            raise
         if self.enable_journal:
             self.snapshotter = MarketSnapshotter(
                 self.settings.journal_dir, self.writer, reserve_snapshot=self._rare_local_snapshot_begin
@@ -1677,7 +1696,8 @@ class AppEngine:
                 threads.append(self._prepare_thread)
         draining = [thread for thread in threads if thread.is_alive()]
         remaining = max(0.0, jobs_deadline - time.monotonic())
-        if jobs_stopped and not draining and self._job_lock.acquire(timeout=remaining):
+        heartbeat_ready = self._heartbeat_thread is None or self._heartbeat_joinable.is_set()
+        if jobs_stopped and not draining and heartbeat_ready and self._job_lock.acquire(timeout=remaining):
             self._close_job_writer_and_release()
         else:
             running = ", ".join(job.name for job in self.scheduler.jobs if job.running) or "?"
@@ -1691,7 +1711,11 @@ class AppEngine:
         """Retain collection ownership until the final writer and scheduler callbacks finish."""
         for thread in draining:
             thread.join()
-        self.scheduler.stop(timeout=None)
+        if not self.scheduler.stop(timeout=None):
+            return
+        if self._heartbeat_thread is not None:
+            # An interrupted start may still be between registration and target entry.
+            self._heartbeat_joinable.wait()
         self._job_lock.acquire()
         self._close_job_writer_and_release()
 
@@ -1725,9 +1749,15 @@ class AppEngine:
         self._job_conn_path = None
 
     def _heartbeat_loop(self) -> None:
+        self._heartbeat_joinable.set()
         while not self._heartbeat_stop.wait(HEARTBEAT_SECONDS):
             try:
-                lock.write_heartbeat(self.settings.data_dir, "app", now=self.clock())
+                now = self.clock()
+                if self._shutdown_started:
+                    owner = lock.read_heartbeat(self.settings.data_dir)
+                    if owner is None or owner.get("pid") != os.getpid():
+                        return
+                lock.write_heartbeat(self.settings.data_dir, "app", now=now)
             except OSError:
                 log.warning("battement de cœur impossible à écrire")
 

@@ -18,7 +18,7 @@ from emerit.journal import identity
 from emerit.powerplay import parse_timestamp
 from emerit.rules import METHODS, GameRules, SquadronChange, load_rules, parse_methods, plan_squadron_change
 from emerit.seed_preservation import DEFAULT_LIMITS
-from emerit.storage import db, repo, usage
+from emerit.storage import db, repo, schema, usage
 
 LANGUAGE_META_KEY = f"ui:{i18n.LANGUAGE_KEY}"
 OPENING_ACTIONS = frozenset({"here", "destinations", "discord"})
@@ -551,6 +551,7 @@ def save_initial_choices(
     stopped: Callable[[], bool],
     retry_attempt: InitialAttempt | None = None,
     journal_choice_allowed: bool = True,
+    retain_usage: Callable[[], None] | None = None,
 ) -> InitialSaveResult:
     """Commit only the confirmed local choices; a doubtful commit/cleanup is fatal."""
     conn = None
@@ -623,20 +624,20 @@ def save_initial_choices(
         path = Path(context.db_path)
         # Reuse the maintenance owner; its successful return includes closing its connection.
         preparing = True
-        prepare_database(settings)
+        prepared_identity = prepare_database(settings, expected_identity=context.db_identity)
         preparing = False
         if stopped() or settings.db_path != path:
             raise _Unavailable("changed")
-        conn = db.connect(path)
+        conn = db.connect(path, _expected=(prepared_identity, schema.SCHEMA_VERSION))
         if conn.in_transaction:
             raise _Unavailable("transaction")
         opened = capture_context(settings, owner=context.owner, serial=context.serial)
-        expected_opened = (
-            context if context.db_identity is not None else replace(context, db_identity=opened.db_identity)
-        )
+        expected_opened = replace(context, db_identity=prepared_identity)
         if opened != expected_opened:
             raise _Unavailable("changed")
         context = opened
+        if retain_usage is not None:
+            retain_usage()
         if stopped():
             raise _Unavailable("stopped")
         if choices.journal_dir is not None:
@@ -675,7 +676,11 @@ def save_initial_choices(
         began = False
     except Exception as exc:
         reason = str(exc) if type(exc) is _Unavailable else "save_failed"
-        if preparing:
+        if isinstance(exc, db.MigrationBusy):
+            reason = "database_busy"
+        elif isinstance(exc, usage.DatabaseChanged):
+            reason = "changed"
+        elif preparing:
             # The owner's exception may itself be a failed close, so a safe retry is unproven.
             cleaned = False
         if conn is not None and began:

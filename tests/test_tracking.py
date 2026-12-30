@@ -560,6 +560,124 @@ def test_the_sheet_tracks_reinforcement_real_undermining_erosion_and_progress(se
     conn.close()
 
 
+def test_missing_counter_keeps_the_date_of_the_last_personal_comparison(settings: Settings) -> None:
+    conn = _prepare(settings)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        _system(
+            conn,
+            LHS,
+            "Aster 42",
+            10.0,
+            state="Exploited",
+            power=LYR,
+            progress=0.2,
+            reinforcement=70_000,
+            undermining=None,
+            at=_at(29, 11),
+        )
+        conn.commit()
+        data = strategy.detail(conn, RULES, _prefs(), LHS, NOW)
+        assert data["observed_at"] == _at(29, 11)
+        assert data["reading"]["undermining"] is None
+        mine = data["track"]["mine"]
+        assert mine["observed_at"] == _at(29, 6)
+        assert mine["system_cp"] == 105_000 and mine["pending_cp"] == LHS_LATER
+        assert data["track"]["live"] is None
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("counter,anchor", [(77_917, False), (77_917, True), (0, False)])
+def test_closed_cycle_and_personal_share_require_a_basis_for_positive_undermining(
+    settings: Settings, counter: int, anchor: bool
+) -> None:
+    conn = _prepare(settings)
+    address = 204
+    start = cycle_start(CYCLE - 1)
+    first, last = start + timedelta(hours=1), start + timedelta(hours=26)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        for at, r, u in ((first, 0, counter if anchor else None), (last, None, counter)):
+            _obs(
+                conn,
+                address,
+                iso_utc(at),
+                state="Stronghold",
+                power=LYR,
+                progress=0.522083,
+                reinforcement=r,
+                undermining=u,
+            )
+        conn.commit()
+        past = strategy._load_past(conn, CYCLE, CONTROL, address)[address][CYCLE - 1]
+        cycles = tracking.load_cycles(conn, RULES, address, start, START)
+        point = cycles[0].points[-1]
+        assert point.counter == counter and point.at == last and point.reinforcement is None
+        gains = tracking.merits_from([{"at": iso_utc(first), "kind": "undermining", "merits": 460}], RULES)
+        share = tracking.system_share(RULES, cycles, gains, "undermining", start, START, closed=True)
+        if counter and not anchor:
+            assert past[1:] == (None, None, None)
+            assert cycles[0].erosion is point.undermining is share.system_cp is share.observed_at is None
+            assert share.unmeasured_cp == gains[0].cp
+        else:
+            assert past[2] == point.undermining == share.system_cp == pytest.approx(5_000 if anchor else 0, abs=1)
+            assert share.observed_at == last
+    finally:
+        conn.close()
+
+
+def test_partial_pairs_do_not_join_or_cross_the_tick(settings: Settings) -> None:
+    conn = _prepare(settings)
+    address = 203
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        for day, hour, r, u in (
+            (23, 8, 0, 100_000),
+            (23, 10, None, 100_000),
+            (23, 11, 0, None),
+            (24, 8, 0, None),
+            (24, 9, None, 0),
+            (25, 9, 0, 100_000),
+        ):
+            _obs(
+                conn,
+                address,
+                _at(day, hour),
+                state="Stronghold",
+                power=ALD,
+                progress=0.2,
+                reinforcement=r,
+                undermining=u,
+            )
+        _system(
+            conn,
+            address,
+            "Test",
+            1.0,
+            state="Stronghold",
+            power=ALD,
+            progress=0.2,
+            reinforcement=0,
+            undermining=100_000,
+            at=_at(25, 9),
+        )
+        conn.commit()
+        ctx = strategy._context(conn, RULES, replace(_prefs(), window_hours=24), START + timedelta(hours=26))
+        system = ctx.systems[address]
+        assert ctx.past[address][CYCLE - 1][1:3] == (0, None)
+        data = strategy.detail(conn, RULES, ctx.prefs, address, ctx.now)
+        past = next(section for section in data["document"].sections if section.key == "past_cycles")
+        assert past.blocks[0][1].rows[0][2:] == ["?", "?", "0"]
+        assert strategy._deficits(ctx, system) == (0, 0, 0)
+        value = strategy.reading(ctx, system)
+        assert value.window_estimated and value.window_covered == 24
+        assert value.window_undermining == pytest.approx(value.undermining * 24 / 26)
+        assert value.window_reinforcement == 0
+    finally:
+        conn.close()
+
+
 def test_your_share_of_the_cycle_is_read_at_the_last_reading(settings: Settings) -> None:
     """Count each award separately and keep gains after the latest observation pending."""
     conn = _prepare(settings)

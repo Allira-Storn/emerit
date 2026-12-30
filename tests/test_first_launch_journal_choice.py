@@ -101,8 +101,8 @@ def test_explicit_folder_is_in_the_same_lot_and_only_changes_effective_journal_d
     statements, writes = [], []
     original_connect, original_write = db.connect, repo.set_meta
 
-    def connect(path):
-        conn = original_connect(path)
+    def connect(path, **kwargs):
+        conn = original_connect(path, **kwargs)
         conn.set_trace_callback(statements.append)
         return conn
 
@@ -150,13 +150,13 @@ def test_final_revalidation_refuses_before_prepare_or_begin_without_choice_write
             return refusal
         return None
 
-    def prepare(cfg):
+    def prepare(cfg, **kwargs):
         events.append("prepare")
         assert cfg is journal_cfg
-        return original_prepare(cfg)
+        return original_prepare(cfg, **kwargs)
 
-    def connect(path):
-        conn = original_connect(path)
+    def connect(path, **kwargs):
+        conn = original_connect(path, **kwargs)
         conn.set_trace_callback(statements.append)
         return conn
 
@@ -218,9 +218,9 @@ def test_unconfirmed_commit_or_cleanup_never_transports_effective_settings(journ
     original = db.connect
     calls = []
 
-    def connect(path):
+    def connect(path, **kwargs):
         calls.append(path)
-        conn = original(path)
+        conn = original(path, **kwargs)
         return conn if len(calls) == 1 else ConnectionFault(conn, **{fault: True})
 
     monkeypatch.setattr(db, "connect", connect)

@@ -349,6 +349,189 @@ def test_the_here_screen_reads_the_same_gauge_without_the_dashboard(settings: Se
 # --- les courbes de la fiche ----------------------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("reinforcement,undermining", [(None, 0), (0, None), (None, None), (0, 0)])
+def test_incomplete_counters_keep_their_own_dates_and_the_position(
+    settings: Settings, reinforcement: int | None, undermining: int | None
+) -> None:
+    from emerit import i18n
+
+    conn = _prepare(settings)
+    first, last = iso_utc(START + timedelta(hours=1)), iso_utc(NOW - timedelta(hours=1))
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        _obs(conn, 303, first, state="Stronghold", power=ALD, progress=0.1, reinforcement=15, undermining=25)
+        _system(
+            conn,
+            303,
+            "Test",
+            1.0,
+            state="Stronghold",
+            power=ALD,
+            progress=0.2,
+            reinforcement=reinforcement,
+            undermining=undermining,
+            at=last,
+        )
+        conn.commit()
+        data = strategy.detail(conn, RULES, _prefs(), 303, NOW)
+        point = data["pp_series"][-1]
+        assert (point["at"], point["reinforcement"], point["undermining"]) == (last, reinforcement, undermining)
+        position = track_view.progress_chart(data)["series"][0]
+        assert position["segments"][-1][-1] == (last, 0.2)
+        series = {s["key"]: s for s in track_view.counter_chart(data, my_power=ALD)["series"]}
+        for kind, value, old in (("reinforcement", reinforcement, 15), ("undermining", undermining, 25)):
+            line = series[kind]
+            if value is None:
+                assert line["segments"][-1][-1] == (first, old)
+                assert line["end"] is None
+            else:
+                assert (last, 0) in line["segments"][-1]
+                assert line["end"].endswith(" 0")
+        for code, missing in (("fr", "relevé incomplet"), ("en", "incomplete reading")):
+            i18n.install(code)
+            lines = track_view.track_box(data, my_power=ALD)["lines"]
+            assert "20" in _text(lines[2:3])
+            assert _text(lines[1:2]).count("?") == (reinforcement, undermining).count(None)
+            assert (missing in _text(lines)) == (None in (reinforcement, undermining))
+            assert i18n.lang(code).tr(track_view.PACE_NONE) not in _text(lines)
+    finally:
+        i18n.install("fr")
+        conn.close()
+
+
+def test_personal_share_names_the_older_counter_reading(settings: Settings) -> None:
+    from emerit import i18n
+
+    conn = _prepare(settings)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        _system(
+            conn,
+            LHS,
+            "Aster 42",
+            10.0,
+            state="Exploited",
+            power=LYR,
+            progress=0.2,
+            reinforcement=70_000,
+            undermining=None,
+            at=iso_utc(NOW.replace(hour=11)),
+        )
+        conn.commit()
+        data = strategy.detail(conn, RULES, _prefs(), LHS, NOW)
+        for code, later, ambiguous in (
+            ("fr", "après ce relevé", "après le dernier relevé"),
+            ("en", "after this reading", "after the last reading"),
+        ):
+            i18n.install(code)
+            box = track_view.track_box(data, my_power=ALD)
+            line = next(line for line in _text(box["lines"]).splitlines() if later in line)
+            assert "06:00 UTC" in line and ambiguous not in line
+            assert "11:00 UTC" in track_view.state_context(data)["provenance"]
+    finally:
+        i18n.install("fr")
+        conn.close()
+
+
+def test_sheet_distinguishes_incomplete_readings_from_early_readings(settings: Settings) -> None:
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QApplication
+
+    from emerit import i18n
+    from emerit.app.powerplay_qt import PowerplayPanel
+
+    app = QApplication.instance() or QApplication([])
+    conn = _prepare(settings)
+    engine = SimpleNamespace(clock=lambda: NOW, rules=RULES, live=SimpleNamespace(snapshot=lambda now: {}))
+    panel = PowerplayPanel(engine, lambda decision: False, my_power=lambda: ALD)
+    try:
+        panel.show()
+        for address, r, u, progress, hours in (
+            (304, 0, None, 0.2, 26),
+            (305, None, 77_917, 0.522083, 26),
+            (306, 0, 0, 0.2, 0.1),
+            (307, 1, 100_020, -0.1625, 26),
+        ):
+            missing = r is None or u is None
+            when = START + timedelta(hours=hours)
+            conn.execute("BEGIN IMMEDIATE")
+            if address == 307:
+                _obs(
+                    conn,
+                    address,
+                    iso_utc(START + timedelta(hours=1)),
+                    state="Stronghold",
+                    power=ALD,
+                    progress=progress,
+                    reinforcement=None,
+                    undermining=77_917,
+                )
+            if address == 304:
+                for offset in (1, 2):
+                    _obs(
+                        conn,
+                        address,
+                        iso_utc(START + timedelta(hours=offset)),
+                        state="Stronghold",
+                        power=ALD,
+                        progress=progress,
+                        reinforcement=0,
+                        undermining=100_000,
+                    )
+            _system(
+                conn,
+                address,
+                "Test",
+                1.0,
+                state="Stronghold",
+                power=ALD,
+                progress=progress,
+                reinforcement=r,
+                undermining=u,
+                at=iso_utc(when),
+            )
+            conn.commit()
+            data = strategy.detail(conn, RULES, _prefs(), address, when)
+            for code, expected in (
+                ("fr", "relevé incomplet" if missing else "trop peu de temps"),
+                ("en", "incomplete reading" if missing else "too soon"),
+            ):
+                if address == 307:
+                    expected = "aucune référence pour l'érosion" if code == "fr" else "no baseline for erosion"
+                i18n.install(code)
+                panel.show_detail(data, "")
+                for width in (944, 1520, 1920):
+                    panel.resize(width, 793)
+                    for _ in range(3):
+                        app.processEvents()
+                    box = panel.track_box
+                    text = box.plain_text().replace("\xa0", " ").replace("\u202f", " ")
+                    assert box.isVisible() and expected in text
+                    if missing:
+                        assert box.gauge.band.isHidden()
+                        banner = box.gauge.unavailable_label.text()
+                        assert track_view.pct(progress) in banner
+                        assert ("compteurs incomplets" if code == "fr" else "incomplete counters") in banner
+                        assert "09:00 UTC" in text
+                    if address == 307:
+                        assert box.gauge.band.isHidden()
+                        banner = box.gauge.unavailable_label.text()
+                        assert expected in banner and track_view.pct(progress) in banner
+                        assert ("au plus" if code == "fr" else "at most") in banner
+                    if address == 305:
+                        assert ("Compteur brut" if code == "fr" else "Raw undermining") in text
+                        assert ("77 917" if code == "fr" else "77,917") in text
+                        assert ("réelle ?" if code == "fr" else "real undermining ?") in text
+                        assert not track_view.counter_chart(data)["series"]
+                    assert box.text.height() >= box.text.heightForWidth(box.text.width())
+    finally:
+        panel.close()
+        panel.deleteLater()
+        i18n.install("fr")
+        conn.close()
+
+
 def test_the_counter_chart_resets_at_each_tick_and_keeps_erosion_and_your_part_apart(settings: Settings) -> None:
     conn, data = _detail(settings, HOME)
     chart = track_view.counter_chart(data, my_power=ALD)

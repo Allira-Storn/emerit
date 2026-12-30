@@ -107,6 +107,7 @@ from emerit.rules import (
     PROGRESS_READ,
     PROGRESS_RECOMPUTED,
     PROGRESS_UNREADABLE,
+    BgsStrategyRules,
     ControlRules,
     GameRules,
 )
@@ -555,8 +556,8 @@ class Obs:
     """Un relevé Powerplay du cycle : compteurs cumulés depuis le tick, et progression jugée (`ControlRules.settle`)."""
 
     at: datetime
-    reinforcement: float
-    undermining: float
+    reinforcement: float | None
+    undermining: float | None
     progress: float | None = None
     status: str = ""
     state: str | None = None
@@ -570,8 +571,8 @@ class PPSystem:
     power: str | None
     state: str | None
     progress: float | None
-    reinforcement: float
-    undermining: float
+    reinforcement: float | None
+    undermining: float | None
     observed_at: datetime | None
     cycle: int | None
     state_since: datetime | None
@@ -597,8 +598,8 @@ class Reading:
     margin: float  # CP au-dessus du plancher ; négatif : sous le plancher
     current: bool  # relevé du cycle courant
     age_hours: float
-    undermining: float = 0.0  # sape réelle du cycle, jusqu'au relevé
-    erosion: float = 0.0  # érosion hebdomadaire inscrite au compteur de sape au tick : jamais une sape
+    undermining: float | None = None  # sape réelle du cycle, jusqu'au relevé
+    erosion: float | None = None  # érosion hebdomadaire inscrite au compteur de sape au tick : jamais une sape
     window_undermining: float | None = None
     window_reinforcement: float | None = None
     window_covered: float | None = None  # heures couvertes par la fenêtre
@@ -611,6 +612,19 @@ class Reading:
     # la progression écrite au plus bas que le jeu écrive, sans relevé du cycle pour la recalculer : la marge est un
     # majorant (la vraie est au plus celle-là)
     bound: bool = False
+    incomplete: bool = False
+    counter: float | None = None  # Raw undermining, including any tick erosion.
+
+    @property
+    def can_compare(self) -> bool:
+        return not self.incomplete and self.erosion is not None
+
+    def as_dict(self) -> dict[str, Any]:
+        # The internal margin fallback still ranks risks, but is not a forecast.
+        result = asdict(self)
+        if self.current and not self.can_compare:
+            result["projected"] = None
+        return result
 
 
 class Metric(NamedTuple):
@@ -821,6 +835,10 @@ def undermined_msg(summary: Mapping[str, Any], window_hours: Any) -> Msg:
     puissance (le rayon ne le réduit pas, d'où son libellé), sur les seuls relevés frais (`fresh_hours`, le
     `stale_hours` des règles) ; « non mesuré » quand aucun relevé frais de ta puissance ne mesure de fenêtre : un zéro y
     dirait « personne n'attaque » quand il veut dire « je ne sais pas »."""
+    if not summary.get("measured") and summary.get("missing_basis"):
+        return Msg(N_("déstabilisation sur {0} h non mesurée, aucune référence pour l'érosion"), window_hours)
+    if not summary.get("measured") and summary.get("incomplete"):
+        return Msg(N_("déstabilisation sur {0} h non mesurée, compteurs incomplets"), window_hours)
     if summary.get("restricted"):
         if not summary.get("measured"):
             return Msg(
@@ -931,8 +949,8 @@ def _pp_system(row: sqlite3.Row, control: ControlRules) -> PPSystem:
         power=canonical_power(row["controlling_power"]),
         state=row["powerplay_state"],
         progress=progress,
-        reinforcement=float(row["reinforcement"] or 0),
-        undermining=float(row["undermining"] or 0),
+        reinforcement=row["reinforcement"],
+        undermining=row["undermining"],
         observed_at=_parse(row["pp_observed_at"]),
         cycle=int(row["cycle_id"]) if row["cycle_id"] is not None else None,
         state_since=_parse(row["pp_state_since"]),
@@ -1011,7 +1029,7 @@ def _load_series(
     for key, rows in raw.items():
         judged = control.settle([(state, progress, r, u) for _at, r, u, progress, state in rows])
         series[key] = [
-            Obs(at, float(r or 0), float(u or 0), value, status, state)
+            Obs(at, r, u, value, status, state)
             for (at, r, u, _progress, state), (value, status) in zip(rows, judged, strict=True)
         ]
     return series
@@ -1035,7 +1053,8 @@ def _settle_system(system: PPSystem, series: Sequence[Obs], control: ControlRule
         system.progress, system.progress_status = value, status
 
 
-Past = tuple[str | None, float, float, float]  # (puissance, renfort, sape réelle, érosion du tick) d'un cycle
+# Last observation of a cycle: power, reinforcement, real undermining and tick erosion.
+Past = tuple[str | None, float | None, float | None, float | None]
 PastCycles = Mapping[int, Mapping[int, Past]]
 
 
@@ -1123,22 +1142,26 @@ def _load_past(
         params += (address,)
     rows = conn.execute(query + " GROUP BY system_address, cycle_id", params).fetchall()
     for row in rows:
-        reinforcement, undermining = float(row[3] or 0), float(row[4] or 0)
+        reinforcement, undermining = row[3], row[4]
         progress, status = control.progress_status(row[5], row[6])
-        if status in (PROGRESS_READ, PROGRESS_DECODED) or control.band(row[5]) is None:
+        if undermining is None:
+            erosion = None
+        elif reinforcement is not None and (
+            status in (PROGRESS_READ, PROGRESS_DECODED) or control.band(row[5]) is None
+        ):
             erosion = control.tick_erosion_cp(row[5], progress, reinforcement, undermining)
         else:
             erosion = _past_erosion(conn, control, int(row[0]), int(row[1]))
         past[int(row[0])][int(row[1])] = (
             canonical_power(row[2]),
             reinforcement,
-            max(0.0, undermining - erosion),
+            tracking.real_undermining(undermining, erosion),
             erosion,
         )
     return past
 
 
-def _past_erosion(conn: sqlite3.Connection, control: ControlRules, address: int, cycle: int) -> float:
+def _past_erosion(conn: sqlite3.Connection, control: ControlRules, address: int, cycle: int) -> float | None:
     """L'érosion d'un cycle passé dont le dernier relevé ne dit pas la progression : lue sur tous ses relevés."""
     rows = conn.execute(
         "SELECT powerplay_state, control_progress, reinforcement, undermining FROM pp_observations"
@@ -1356,8 +1379,8 @@ def _value_at(series: Sequence[Obs], moment: datetime, start: datetime, gap: tim
     règle que ta part ; `gap` : l'écart d'échantillonnage des règles). La série porte la déstabilisation réelle :
     l'érosion, inscrite d'un bloc au tick, ne s'étale pas sur les heures qui suivent."""
     undermining, estimated = tracking.counter_at(series, moment, start, lambda obs: obs.undermining, gap=gap)
-    reinforcement, _estimated = tracking.counter_at(series, moment, start, lambda obs: obs.reinforcement, gap=gap)
-    return undermining, reinforcement, estimated
+    reinforcement, estimated_r = tracking.counter_at(series, moment, start, lambda obs: obs.reinforcement, gap=gap)
+    return undermining, reinforcement, estimated or estimated_r
 
 
 def reading(ctx: _Context, system: PPSystem) -> Reading | None:
@@ -1382,22 +1405,29 @@ def reading(ctx: _Context, system: PPSystem) -> Reading | None:
     age = max(0.0, (ctx.now - system.observed_at).total_seconds() / 3600.0)
     margin = progress * band
     erosion = _erosion(ctx, system)
-    real = max(0.0, system.undermining - erosion)
-    if system.cycle != ctx.cycle:
-        return Reading(
-            band=band,
-            margin=margin,
-            current=False,
-            age_hours=age,
-            undermining=real,
-            erosion=erosion,
-            projected=margin,
-            bound=system.progress_status == PROGRESS_CLAMPED,
-        )
+    real = tracking.real_undermining(system.undermining, erosion)
+    result = Reading(
+        band=band,
+        margin=margin,
+        current=system.cycle == ctx.cycle,
+        age_hours=age,
+        incomplete=system.undermining is None or system.reinforcement is None,
+        counter=system.undermining,
+        undermining=real,
+        erosion=erosion,
+        projected=margin,
+        bound=system.progress_status == PROGRESS_CLAMPED,
+    )
+    if not result.current:
+        return result
+    result.hours_left = max(0.0, (ctx.tick - system.observed_at).total_seconds() / 3600.0)
+    if not result.can_compare:
+        return result
+    # A window compares two pairs. Never splice counters from different readings.
     series = [
         Obs(obs.at, obs.reinforcement, max(0.0, obs.undermining - erosion), obs.progress)
         for obs in ctx.series.get(system.address, [])
-        if obs.at <= system.observed_at
+        if obs.at <= system.observed_at and obs.reinforcement is not None and obs.undermining is not None
     ]
     if not series or series[-1].at < system.observed_at:
         series.append(Obs(system.observed_at, system.reinforcement, real, system.progress))
@@ -1405,16 +1435,6 @@ def reading(ctx: _Context, system: PPSystem) -> Reading | None:
     start = max(system.observed_at - timedelta(hours=ctx.prefs.window_hours), ctx.cycle_start)
     undermining0, reinforcement0, estimated = _value_at(series, start, ctx.cycle_start, control.sample_gap)
     covered = (system.observed_at - start).total_seconds() / 3600.0
-    result = Reading(
-        band=band,
-        margin=margin,
-        current=True,
-        age_hours=age,
-        undermining=real,
-        erosion=erosion,
-        hours_left=max(0.0, (ctx.tick - system.observed_at).total_seconds() / 3600.0),
-        bound=system.progress_status == PROGRESS_CLAMPED,
-    )
     if covered > 0.25:
         result.window_undermining = max(0.0, real - undermining0)
         result.window_reinforcement = max(0.0, system.reinforcement - reinforcement0)
@@ -1437,15 +1457,19 @@ def reading(ctx: _Context, system: PPSystem) -> Reading | None:
     return result
 
 
-def _erosion(ctx: _Context, system: PPSystem) -> float:
+def _erosion(ctx: _Context, system: PPSystem) -> float | None:
     """L'érosion du tick du cycle d'un système : lue sur son dernier état quand sa progression se lit, sinon sur le
     dernier relevé du cycle dont la progression se lit (`tracking.erosion_of`, comme la fiche et les cycles passés)."""
     control = ctx.rules.control
-    if system.progress_status in PROGRESS_KNOWN or system.cycle != ctx.cycle or system.observed_at is None:
-        progress = system.progress if system.progress_status in PROGRESS_KNOWN else None
-        return control.tick_erosion_cp(system.state, progress, system.reinforcement, system.undermining)
+    if system.reinforcement is not None and system.undermining is not None and system.progress_status in PROGRESS_KNOWN:
+        return control.tick_erosion_cp(system.state, system.progress, system.reinforcement, system.undermining)
+    if system.cycle != ctx.cycle or system.observed_at is None:
+        return None
     moment = system.observed_at
     same = [obs for obs in ctx.series.get(system.address, []) if obs.at <= moment]
+    same.append(
+        Obs(moment, system.reinforcement, system.undermining, system.progress, system.progress_status, system.state)
+    )
     return tracking.erosion_of(
         control,
         [(obs.state, obs.reinforcement, obs.undermining) for obs in same],
@@ -1460,7 +1484,7 @@ def _deficits(ctx: _Context, system: PPSystem) -> tuple[int, int, float]:
     lost = seen = 0
     net = 0.0
     for power, reinforcement, undermining, _erosion in ctx.past.get(system.address, {}).values():
-        if power != system.power:
+        if power != system.power or reinforcement is None or undermining is None:
             continue
         seen += 1
         net += undermining - reinforcement
@@ -1625,6 +1649,8 @@ def _names_of(ctx: _Context, items: Iterable[tuple[int, float]], limit: int = 3)
 ESTIMATED_START_WORDS = N_("{0} (début estimé)")
 UNTIL_READING_WORDS = N_("{0} (jusqu'au relevé d'{1})")
 RECENT_LABEL = N_("Déstabilisation récente")
+INCOMPLETE_WORDS = N_("relevé incomplet")
+NO_BASIS_WORDS = N_("aucune référence pour l'érosion")
 RECENT_UNMEASURED_WORDS = N_("non mesurée : relevé juste après le tick ({0})")
 RECENT_NOTHING_WORDS = N_("rien en {0}")
 RECENT_WORDS = N_("{0} pts en {1}, renforcement {2}")
@@ -1647,6 +1673,8 @@ def _window_metric(ctx: _Context, value: Reading) -> Metric:
     « rien ». La fenêtre finit au dernier relevé : sur un relevé vieux (`stale_hours`), elle le dit (« jusqu'au relevé
     d'il y a 2 j »), la déstabilisation d'ici là n'est pas relevée."""
     label = Msg(RECENT_LABEL)
+    if not value.can_compare:
+        return Metric("recent", label, Msg(INCOMPLETE_WORDS if value.incomplete else NO_BASIS_WORDS))
     if value.window_undermining is None:
         return Metric("recent", label, Msg(RECENT_UNMEASURED_WORDS, Ago(value.age_hours)))
     if not value.window_undermining and not value.window_reinforcement:
@@ -1682,7 +1710,9 @@ def _margin_metric(system: PPSystem, value: Reading) -> Metric:
 def _pp_raw(system: PPSystem, value: Reading) -> dict[str, float]:
     """Les valeurs nues des chiffres Powerplay d'une carte : marge et part de la bande, déstabilisation récente,
     compteurs du cycle, projection au tick."""
-    raw = {"margin": float(value.margin), "cycle": float(value.undermining)}
+    raw = {"margin": float(value.margin)}
+    if value.undermining is not None:
+        raw["cycle"] = float(value.undermining)
     if system.progress is not None:
         raw["progress"] = float(system.progress)
     if value.window_undermining is not None:
@@ -1694,7 +1724,7 @@ def _pp_raw(system: PPSystem, value: Reading) -> dict[str, float]:
 
 def _cycle_metric(system: PPSystem, value: Reading) -> Metric:
     """Les compteurs du cycle : renforcement, déstabilisation réelle, et l'érosion du tick à part quand il y en a."""
-    if value.erosion >= 0.5:
+    if value.erosion is not None and value.erosion >= 0.5:
         text = Msg(CYCLE_EROSION_WORDS, Num(system.reinforcement), Num(value.undermining), Num(value.erosion))
     else:
         text = Msg(CYCLE_WORDS, Num(system.reinforcement), Num(value.undermining))
@@ -1717,6 +1747,7 @@ THIN_IF_WORDS = N_("attaqué : marge mince au tick si la déstabilisation contin
 NO_SUPPORT_WORDS = N_("aucun soutien connu : {0} à 20 al ou {1} à 30 al")
 FRESH_WORDS = N_("acquis cette semaine, marge minime")
 THIN_WORDS = N_("marge mince au tick")
+THIN_NOW_WORDS = N_("marge actuelle mince")
 LOSING_WORDS = N_("perd du terrain : déstabilisé plus que renforcé {0} cycles sur {1}")
 SOLE_WORDS = Nn_("soutient seul {0} Exploité(s)", "soutient seul {0} Exploité(s)")
 HOLDS_WORDS = N_("tient : rien d'urgent")
@@ -1810,9 +1841,11 @@ def _defense_card(ctx: _Context, system: PPSystem, faction: str | None) -> Card 
     stale = value.age_hours > rules.strategy.stale_hours
     # sape réelle mesurée dans la fenêtre, sur un relevé frais : la seule qui fasse une menace « À défendre ». Un relevé
     # de plus de `stale_hours` n'y entre jamais, même quand une fenêtre de 72 h le contient (décision 5)
-    attacked = not stale and (value.window_undermining or 0.0) >= rules.strategy.attack_min_cp
+    attacked = (
+        not stale and value.window_undermining is not None and value.window_undermining >= rules.strategy.attack_min_cp
+    )
     # réellement sapé ce cycle, mais sans mesure récente : une chute projetée reste « À vérifier sur place »
-    undermined = value.undermining >= rules.strategy.attack_min_cp
+    undermined = value.undermining is not None and value.undermining >= rules.strategy.attack_min_cp
     unconfirmed = stale or value.window_undermining is None
     fragile_band = rules.strategy.fragile_progress * value.band
     horizon = min(value.hours_left, rules.strategy.projection_horizon_hours)
@@ -1852,7 +1885,7 @@ def _defense_card(ctx: _Context, system: PPSystem, faction: str | None) -> Card 
         headline = Msg(FRESH_WORDS)
     elif value.projected < fragile_band:
         severity, section = "moyenne", "defend_later"
-        headline = Msg(THIN_WORDS)
+        headline = Msg(THIN_WORDS if value.pace is not None else THIN_NOW_WORDS)
     elif weakened is not None:
         severity, section = "moyenne", "defend_later"
         headline = Msg(LOSING_WORDS, weakened[0], weakened[1])
@@ -2043,6 +2076,8 @@ def _attack_card(ctx: _Context, system: PPSystem, faction: str | None, in_range:
     # sape nette à produire d'ici le tick : la marge, moins ce que les autres sapent déjà (compté sur l'horizon
     # seulement : une attaque vient par poussées), plus ce que le défenseur renforce jusqu'au tick
     to_drop = max(0.0, max(0.0, value.margin) + 1.0 - max(0.0, pace) * horizon + max(0.0, -pace) * value.hours_left)
+    # Reaching the floor is not a fall. Without a measured loss rate the last point is still needed.
+    falling = to_drop <= 1.0 and (value.margin < 0 or pace > 0)
     lost = ctx.support.lost_with(system)
     weakened = _weakened(ctx, system, value.band)
     front = in_range or len(lost) >= 2 or targeted or pinned
@@ -2051,7 +2086,7 @@ def _attack_card(ctx: _Context, system: PPSystem, faction: str | None, in_range:
         section, severity = "attack_now", "opportunité"
         if value.margin < 0:
             headline = Msg(ALREADY_BELOW_WORDS)
-        elif to_drop <= 1.0:
+        elif falling:
             headline = Msg(FALLS_NOW_WORDS, Dur(_until_floor_now(value)))
         else:
             headline = Msg(FALLS_FOR_WORDS, Num(to_drop))
@@ -2125,10 +2160,15 @@ def _attack_card(ctx: _Context, system: PPSystem, faction: str | None, in_range:
         _window_metric(ctx, value),
         _cycle_metric(system, value),
     ]
-    merits = to_drop * ctx.merit_rate(system, "undermining")
-    needed = Msg(UNDERMINE_NEED_WORDS, Num(to_drop), Num(merits)) if to_drop > 1 else Msg(UNDERMINE_ENOUGH_WORDS)
-    metrics.append(Metric("undermine", Msg(UNDERMINE_LABEL), needed))
-    raw = {**_pp_raw(system, value), "undermine": float(max(to_drop, 0.0))}
+    raw = _pp_raw(system, value)
+    need_cp = need_merits = None
+    if value.can_compare or value.margin >= 0:
+        merits = to_drop * ctx.merit_rate(system, "undermining")
+        needed = Msg(UNDERMINE_ENOUGH_WORDS) if falling else Msg(UNDERMINE_NEED_WORDS, Num(to_drop), Num(merits))
+        metrics.append(Metric("undermine", Msg(UNDERMINE_LABEL), needed))
+        raw["undermine"] = to_drop
+        if not falling:
+            need_cp, need_merits = to_drop, merits
     ethos = _ethos(rules, prefs.power, "undermining", system.power, skipped)
     actions: list[Any] = [Msg(UNDERMINE_ETHOS_WORDS, Join(ethos), Of(prefs.power)) if ethos else Msg(UNDERMINE_WORDS)]
     if vulnerable:
@@ -2163,8 +2203,8 @@ def _attack_card(ctx: _Context, system: PPSystem, faction: str | None, in_range:
         pinned=pinned,
         power=system.power,
         state=system.state,
-        need_cp=to_drop if to_drop > 1 else None,
-        need_merits=merits if to_drop > 1 else None,
+        need_cp=need_cp,
+        need_merits=need_merits,
         effort_activity="undermining",
     )
     _apply_jurisdiction(card, rules, rule, faction, "undermining", system.power)
@@ -2352,6 +2392,7 @@ class FactionSystem:
     conflicts: list[dict[str, Any]] = field(default_factory=list)
     # les mêmes suites sur la fenêtre plus longue de l'heure du tick (`tick_history_days`) ; vide : `runs`
     tick_runs: dict[str, list[Run]] = field(default_factory=dict)
+    disputed_factions: set[str] = field(default_factory=set)
 
 
 def _faction_systems(
@@ -2457,10 +2498,15 @@ def _faction_systems(
                 if str(row[7]) >= since:
                     system.runs.setdefault(str(row[1]), []).append(run)
     if _table_exists(conn, "conflict_history"):
+        # Include the entire first UTC second in SQL. A fractional stamp sorts
+        # before the same whole second ending in Z. Compare instants below.
+        cutoff = now - timedelta(days=days)
+        first_second = since.removesuffix("Z")
         for chunk in _chunks(marks_list, 500):
             marks = ", ".join("?" for _ in chunk)
-            latest: dict[tuple[int, str, str, str | None], dict[str, Any]] = {}
-            ambiguous: set[tuple[int, str, str, str | None]] = set()
+            # Type belongs to a report. A change of type cannot keep an older report alive.
+            latest: dict[tuple[int, str, str], dict[str, Any]] = {}
+            ambiguous: set[tuple[int, str, str]] = set()
 
             def signature(entry: Mapping[str, Any]) -> tuple[Any, ...]:
                 sides = sorted(
@@ -2474,18 +2520,20 @@ def _faction_systems(
                     ],
                     key=lambda side: side[0],
                 )
-                return (entry["status"], *sides)
+                return (terms.canonical("war_type", entry["war_type"]), entry["status"], *sides)
 
             for row in conn.execute(
                 f"SELECT system_address, war_type, status, faction1, stake1, won_days1, faction2, stake2, won_days2,"
                 f" first_seen_at, last_seen_at FROM conflict_history WHERE system_address IN ({marks})"
                 " AND last_seen_at >= ? ORDER BY last_seen_at",
-                (*chunk, since),
+                (*chunk, first_second),
             ):
                 one, two = sorted((faction_key(str(row[3])), faction_key(str(row[6]))))
-                key = (int(row[0]), one, two, terms.canonical("war_type", row[1]))
+                key = (int(row[0]), one, two)
                 previous = latest.get(key)
                 moment = _parse(row[10])
+                if moment is not None and moment < cutoff:
+                    continue
                 previous_moment = _parse(previous["last_seen_at"]) if previous is not None else None
                 if previous is not None and moment == previous_moment:
                     if signature(dict(row)) != signature(previous):
@@ -2494,11 +2542,14 @@ def _faction_systems(
                     latest[key] = dict(row)
                     ambiguous.discard(key)
             for key, conflict in latest.items():
-                if key in ambiguous:
+                address, one, two = key
+                if address not in out:
                     continue
-                address, _one, _two, _kind = key
-                if address in out:
-                    out[address].conflicts.append(conflict)
+                if key in ambiguous:
+                    if one and two and one != two:
+                        out[address].disputed_factions.update((one, two))
+                    continue
+                out[address].conflicts.append(conflict)
     return out
 
 
@@ -2626,7 +2677,7 @@ class Standing:
 
     @property
     def gap(self) -> float | None:
-        """Avance sur la deuxième si elle contrôle (négative : devancée), sinon retard sur le contrôleur (négatif)."""
+        """Influence of the followed faction minus that of its rival, regardless of who controls the system."""
         influence = self.mine.influence or 0.0
         if self.controlling:
             return influence - (self.second.influence or 0.0) if self.second is not None else None
@@ -2665,8 +2716,11 @@ def _faction_government(systems: Mapping[int, FactionSystem], faction: str) -> s
     for system in systems.values():
         for row in system.rows:
             if same_faction(row.faction, faction) and row.government:
-                counts[row.government] += 1
-    return max(counts, key=lambda key: counts[key]) if counts else None
+                key = terms.canonical("government", row.government) or row.government
+                counts[key] += 1
+    high = max(counts.values(), default=0)
+    leaders = [key for key, count in counts.items() if count == high]
+    return leaders[0] if len(leaders) == 1 else None
 
 
 def _expansion_source_count(systems: Mapping[int, FactionSystem], faction: str, threshold: float) -> int:
@@ -2694,15 +2748,35 @@ CONFLICT_KINDS = ("election", "war", "either")
 EITHER_WORDS = N_("{0} ou {1}")
 
 
-def _conflict_kind(first: str | None, second: str | None) -> str:
-    """Le conflit qui naîtrait entre deux factions, d'après leurs gouvernements : « election » entre deux
-    corporations, « war » sinon, « either » quand l'un manque."""
-    first, second = game_word(first), game_word(second)
-    if first and second and first == second == "Corporate":
+def _conflict_kind(first: str | None, second: str | None, rules: BgsStrategyRules) -> str:
+    """Forecast a possible type without inferring eligibility or a start date."""
+    left, right = terms.canonical("government", first), terms.canonical("government", second)
+    if left is None or right is None:
+        return "either"
+    # A missing classification (including older private rules) or overlapping
+    # families cannot establish a single type.
+    for key in (left, right):
+        if key not in rules.combat_only and sum(key in group for group in rules.election_groups) != 1:
+            return "either"
+    if any(left in group and right in group for group in rules.election_groups):
         return "election"
-    if first and second:
-        return "war"
-    return "either"
+    return "war"
+
+
+def _conflict_forecast(
+    system: FactionSystem, mine: FactionRow, rival: FactionRow, government: str | None, rules: BgsStrategyRules
+) -> str | None:
+    """Keep the influence comparison but never forecast over a received conflict."""
+    for row in (mine, rival):
+        if row.influence is None or row.influence <= rules.conflict_floor:
+            return None
+        if faction_key(row.faction) in system.disputed_factions:
+            return None
+        if any(state in row.active or state in row.pending for state in CONFLICT_STATES):
+            return None
+        if any(conflict_details(entry, row.faction) is not None for entry in system.conflicts):
+            return None
+    return _conflict_kind(mine.government or government, rival.government, rules)
 
 
 def conflict_msg(kind: Any) -> Any:
@@ -2768,80 +2842,148 @@ def _conflict_status(active: bool) -> Msg:
 CONFLICT_WORDS = N_("conflit")
 CONFLICT_HEADLINE_WORDS = N_("{0} contre {1} : {2}–{3} ({4})")
 CONFLICT_REASON_WORDS = Nn_(
-    "{0} {1} contre {2}, {3} jour(s) gagné(s) contre {4} ; premier à quatre jours.",
-    "{0} {1} contre {2}, {3} jour(s) gagné(s) contre {4} ; premier à quatre jours.",
+    "{0} {1} contre {2}, {3} jour gagné contre {4}.",
+    "{0} {1} contre {2}, {3} jours gagnés contre {4}.",
 )
 STAKE_WORDS = N_("En jeu pour {0} : {1}.")
 THEIR_STAKE_WORDS = N_("À gagner : {0}.")
 CONTROLLER_ENGAGED_WORDS = N_("Contrôleur engagé : le contrôle du système est en jeu.")
 AGAINST_CONTROLLER_WORDS = N_("Contre le contrôleur : la victoire donne le contrôle du système à {0}.")
 ELECTION_ACTION = N_("Élection : missions non combattantes, commerce et exploration pour elle, avant le tick local.")
-WAR_ACTION = N_("Guerre : zones de conflit de son côté (deux Low battent une High) ; le reste ne compte plus.")
-WAR_ACTION_UNKNOWN = N_("Guerre : zones de conflit de son côté ; le reste ne compte plus pendant la guerre.")
+WAR_ACTION = N_("Soutiens son camp dans les zones de conflit et les missions de combat associées.")
+PENDING_CONFLICT_ACTION = N_("Prépare-toi et attends la confirmation du début du conflit avant d’agir.")
+VERIFY_CONFLICT_ACTION = N_("Vérifie le type de conflit, sa phase et les deux camps avant d’agir.")
 UNKNOWN_SCORE_WORDS = N_("{0} {1}, score inconnu")
 FROM_STATES_WORDS = N_(
     "{0} {1} d'après ses états : l'adversaire, les enjeux et les jours gagnés arrivent avec l'historique des conflits"
     " (archives EDDN ou prochain saut relayé)."
 )
-RETREAT_WORDS = N_("retraite : {0} d'influence")
+OBSERVED_RETREAT_WORDS = N_("retrait {0} à {1} d’influence")
+RETREAT_WORDS = N_("risque de retrait à {0} d’influence")
 RETREAT_REASON = N_(
-    "Sous {0} une faction non native se retire après six jours ; le cinquième jour actif est celui où il faut tout"
-    " rendre (sauf système d'origine, ou trois factions ou moins)."
+    "Sous {0} d’influence, une faction non native risque un retrait. Vérifie son origine et son état en jeu."
 )
 RETREAT_ACTION = N_("Missions, commerce et exploration pour elle ici, chaque jour avant le tick local.")
 DROP_WORDS = N_("{0} au dernier tick")
 THREATENED_WORDS = N_("contrôle menacé : {0} d'avance sur {1}")
 OUTRUN_WORDS = N_("contrôle encore, mais devancée de {0} par {1}")
-SIGNS_WORDS = N_("{0} : signature d'attaque")
+SIGNS_WORDS = N_("{0} à surveiller")
 MARGIN_ON_WORDS = N_("marge de {0} sur {1}")
 WEEK_DROP_WORDS = N_("{0} en une semaine")
 NEAR_RETREAT_WORDS = N_("proche de la retraite : {0}")
 UNDERMINED_HELD_WORDS = N_("déstabilisation Powerplay en cours dans un système qu'elle contrôle")
-WITHIN_REACH_WORDS = N_("contrôle à portée : {0} derrière {1}")
-COUP_WORDS = N_("{0} sans contrôler : coup possible")
+WITHIN_REACH_WORDS = N_("contrôle à portée, écart de {0} avec {1}")
+COUP_WORDS = N_("À {0} sans contrôler le système, surveiller une possible prise de contrôle")
 EXPANSION_SOURCE_WORDS = N_("source d'expansion possible")
-EXPANSION_NEAR_WORDS = N_("approche 75 %")
+EXPANSION_NEAR_WORDS = N_("Approche du seuil indicatif d’expansion")
 CONTROL_WORDS = N_("contrôle")
 CONTROLLER_WORDS = N_("contrôleur")
 STANDING_WORDS = N_("{0}, {1}")
-LEAD_REASON = N_(
-    "Contrôle avec {0} d'avance sur {1} ; objectif {2} ou plus, avec une faction amie en deuxième place ; conflit"
-    " possible : {3}."
-)
-PASSED_REASON = N_(
-    "{0} la dépasse de {1} sans contrôler : le contrôle ne change que par un conflit, qui peut éclater dès que les deux"
-    " se rejoignent ({2})."
-)
-BEHIND_REASON = N_("{0}, à {1} du contrôleur {2} ; conflit possible : {3}.")
+LEAD_REASON = N_("Contrôle avec {0} d'avance sur {1} ; objectif {2} ou plus, avec une faction amie en deuxième place")
+PASSED_REASON = N_("{0} la dépasse de {1} sans contrôler")
+BEHIND_REASON = N_("{0}, à {1} du contrôleur {2}")
+FORECAST_REASON = N_("{0} ; conflit possible : {1}.")
 LAST_CHANGE_WORDS = N_("Dernier changement : {0} le {1} UTC.")
 WEEK_WORDS = N_("Sur sept jours : {0}.")
-MURDERS_WORDS = N_(
-    "Déstabilisation Powerplay de {0} pts en {1} h : si elle passe par des meurtres, c'est {2} qui perd de l'influence."
+UNDERMINING_CHANGE_WORDS = N_(
+    "La sape Powerplay atteint {0} pts en {1} h. Ce chiffre ne permet pas d’attribuer une baisse d’influence "
+    "à une attaque."
 )
-ABOVE_WORDS = N_("Au-dessus de {0} : source d'expansion (taxe d'environ 15 points).")
-SOURCES_COUNT_WORDS = N_("{0} systèmes sont dans ce cas : l'expansion partira de l'un d'eux, au hasard.")
+ABOVE_WORDS = N_("Emerit signale les départs d’expansion possibles à partir de {0} d’influence.")
+SOURCES_COUNT_WORDS = N_(
+    "L’expansion pourrait partir de l’un de ces {0} systèmes candidats. Aucun départ n’est confirmé."
+)
 PENDING_REASON = N_("En attente : {0}.")
 PUSH_ACTION = N_(
-    "Pousser {0} ici (missions, commerce rentable à ses stations, données d'exploration, primes qu'elle émet) jusqu'à"
-    " rejoindre le contrôleur : le conflit qui suit décide du contrôle."
+    "Soutiens {0} par ses missions, le commerce rentable et l’exploration à ses stations ou les primes "
+    "qu’elle émet. Surveille l’écart avec le contrôleur."
 )
 HELP_ACTION = N_(
     "Aider {0} : ses missions, le commerce rentable et les données d'exploration à ses stations, ses primes ; jamais"
     " de meurtres de ses vaisseaux ni de missions échouées."
 )
-HAND_IN_ACTION = N_("Rendre avant {0} UTC : le tick local tombe entre {0} et {1} UTC.")
+HAND_IN_ACTION = N_("Rends tes missions avant {0} UTC. Fenêtre estimée du tick local de {0} à {1} UTC.")
 INFLUENCE_LABEL = N_("Influence")
-SECOND_LABEL = N_("2e")
+SECOND_LABEL = N_("Rivale")
 CONTROLLER_LABEL = N_("Contrôleur")
 LAST_TICK_LABEL = N_("Dernier tick")
 WEEK_LABEL = N_("7 jours")
 STATES_LABEL = N_("États")
 STATES_PENDING_WORDS = N_("{0} ; en attente : {1}")
-PRORATA_WORDS = N_(
-    "Toutes les autres factions montent au prorata : actions négatives contre elle probables (meurtres, missions"
-    " échouées)."
-)
-ONE_RIVAL_WORDS = N_("Une seule rivale monte ({0}, {1}) : quelqu'un la pousse.")
+SEVERAL_RIVALS_WORDS = N_("Plusieurs rivales gagnent de l’influence. La cause de la baisse reste inconnue.")
+ONE_RIVAL_WORDS = N_("Une seule rivale observée monte ({0}, {1}). La cause reste inconnue.")
+
+
+UNCONFIRMED_PHASE = N_("Conflit à vérifier, score inconnu")
+UNCONFIRMED_REASON = N_("Les relevés ne confirment pas la phase du conflit. Vérifie la situation en jeu.")
+
+
+def _unpaired_states(system: FactionSystem, mine: FactionRow) -> FactionRow:
+    """Withhold disputed conflict phases from the display, preserving all other observations."""
+    ongoing = [key for key in (*mine.active, *mine.pending) if key in CONFLICT_STATES]
+    if not ongoing:
+        return mine
+    disputed = (
+        faction_key(mine.faction) in system.disputed_factions or len(ongoing) != 1 or ongoing[0] in mine.recovering
+    )
+    observed = _parse(mine.observed_at)
+    for report in system.conflicts:
+        if not any(same_faction(mine.faction, report[key]) for key in ("faction1", "faction2")):
+            continue
+        latest = _parse(report["last_seen_at"])
+        if latest is None or observed is None or latest >= observed:
+            disputed = True
+            break
+    if not disputed:
+        return mine
+    return replace(
+        mine,
+        active=[key for key in mine.active if key not in CONFLICT_STATES],
+        pending=[key for key in mine.pending if key not in CONFLICT_STATES],
+    )
+
+
+def _conflict_advice(ctx: _Context, system: FactionSystem, mine: FactionRow, conflict: Mapping[str, Any] | None) -> Msg:
+    """Keep reports visible even when the evidence is too weak to suggest an activity."""
+
+    def recent(moment: datetime) -> bool:
+        return 0 <= (ctx.now - moment).total_seconds() <= ctx.rules.strategy.stale_hours * 3600
+
+    observed = _parse(mine.observed_at)
+    if observed is None or not recent(observed) or faction_key(mine.faction) in system.disputed_factions:
+        return Msg(VERIFY_CONFLICT_ACTION)
+    if conflict is None:
+        if any(state in mine.pending for state in CONFLICT_STATES):
+            return Msg(PENDING_CONFLICT_ACTION)
+        return Msg(VERIFY_CONFLICT_ACTION)
+    paired = _parse(conflict["observed_at"])
+    kind = conflict["war_type"]
+    state = ctx.rules.bgs_goals.conflict_state(kind or "")
+    if state is None or paired is None or not recent(paired):
+        return Msg(VERIFY_CONFLICT_ACTION)
+    peers = [row for row in system.rows if same_faction(row.faction, conflict["rival"])]
+    if len(peers) != 1 or faction_key(peers[0].faction) in system.disputed_factions:
+        return Msg(VERIFY_CONFLICT_ACTION)
+    # A newer state alone cannot establish that the opponent is still the same.
+    rival_observed = _parse(peers[0].observed_at)
+    if rival_observed is None or not recent(rival_observed) or paired < max(observed, rival_observed):
+        return Msg(VERIFY_CONFLICT_ACTION)
+    for row in (mine, peers[0]):
+        phases = [
+            (phase, key)
+            for phase, values in (("pending", row.pending), ("active", row.active))
+            for key in CONFLICT_STATES
+            if key in values
+        ]
+        if phases != [(conflict["status"], state.key)] or state.key in row.recovering:
+            return Msg(VERIFY_CONFLICT_ACTION)
+    if conflict["status"] == "pending":
+        return Msg(PENDING_CONFLICT_ACTION)
+    if kind == "election":
+        return Msg(ELECTION_ACTION)
+    if kind in ("war", "civilwar"):
+        return Msg(WAR_ACTION)
+    return Msg(VERIFY_CONFLICT_ACTION)
 
 
 def _faction_card(
@@ -2858,11 +3000,10 @@ def _faction_card(
         return None
     mine, second, controller = standing.mine, standing.second, standing.controller
     controlling, rank = standing.controlling, standing.rank
+    other_controls = bool((system.controller or "").strip()) and not controlling
     last_change, delta_tick, delta_week = standing.last_change, standing.delta_tick, standing.delta_week
     assert mine.influence is not None
     pinned = system.address in ctx.prefs.target_systems
-    states = set(mine.active)
-    pending = set(mine.pending)
     severity = ""
     section = ""
     headline: Msg | None = None
@@ -2880,9 +3021,7 @@ def _faction_card(
         shown_lost = lost_days if lost_days is not None else Msg(N_("inconnu"))
         stake, their_stake = conflict["stake"], conflict["rival_stake"]
         war = conflict["war_type"]
-        kind: Any = (
-            _war(war) if war else (str(conflict["war_type"]) if conflict.get("war_type") else Msg(CONFLICT_WORDS))
-        )
+        kind: Any = _war(war) if war else Msg(CONFLICT_WORDS)
         status = _conflict_status(conflict.get("status") == "active")
         critical = conflict["severity"] == "critique"
         if not severity or critical:
@@ -2903,21 +3042,35 @@ def _faction_card(
             say_why(Msg(CONTROLLER_ENGAGED_WORDS))
         elif same_faction(opponent, system.controller):
             say_why(Msg(AGAINST_CONTROLLER_WORDS, faction))
-        actions.append(Msg(ELECTION_ACTION if war == "election" else WAR_ACTION))
+        actions.append(_conflict_advice(ctx, system, mine, conflict))
+    # Only filter the presentation. Forecasts still need both factions' original reports.
+    displayed = mine if live else _unpaired_states(system, mine)
+    states, pending = set(displayed.active), set(displayed.pending)
     if not live:
         ongoing = [s for s in CONFLICT_STATES if s in states or s in pending]
-        if ongoing:
+        if displayed is not mine:
+            severity, section = "élevée", "faction_now"
+            headline = Msg(UNCONFIRMED_PHASE)
+            say_why(Msg(UNCONFIRMED_REASON))
+            actions.append(Msg(VERIFY_CONFLICT_ACTION))
+        elif ongoing:
             kind = _war(ongoing[0])
             status = _conflict_status(ongoing[0] in states)
             severity, section = "élevée", "faction_now"
             headline = Msg(UNKNOWN_SCORE_WORDS, kind, status)
             say_why(Msg(FROM_STATES_WORDS, Cap(kind), status))
-            actions.append(Msg(ELECTION_ACTION if ongoing[0] == "Election" else WAR_ACTION_UNKNOWN))
+            actions.append(_conflict_advice(ctx, system, mine, None))
+        elif faction_key(faction) in system.disputed_factions:
+            actions.append(Msg(VERIFY_CONFLICT_ACTION))
     if not severity and (
-        "Retreat" in states or "Retreat" in pending or (not controlling and mine.influence < rules.retreat_threshold)
+        "Retreat" in states or "Retreat" in pending or (other_controls and mine.influence < rules.retreat_threshold)
     ):
         severity, section = "critique", "faction_now"
-        headline = Msg(RETREAT_WORDS, Pct(mine.influence))
+        headline = (
+            Msg(OBSERVED_RETREAT_WORDS, _conflict_status("Retreat" in states), Pct(mine.influence))
+            if "Retreat" in states or "Retreat" in pending
+            else Msg(RETREAT_WORDS, Pct(mine.influence))
+        )
         say_why(Msg(RETREAT_REASON, Pct(rules.retreat_threshold)))
         actions.append(Msg(RETREAT_ACTION))
     if not severity and delta_tick is not None and delta_tick <= -rules.drop_alert + EPSILON and last_change:
@@ -2943,7 +3096,8 @@ def _faction_card(
         pp is not None
         and pp.current
         and pp.age_hours <= ctx.rules.strategy.stale_hours
-        and (pp.window_undermining or 0.0) >= ctx.rules.strategy.attack_min_cp
+        and pp.window_undermining is not None
+        and pp.window_undermining >= ctx.rules.strategy.attack_min_cp
     )
     if not severity:
         if controlling and second is not None and mine.influence - (second.influence or 0.0) < rules.margin_watch:
@@ -2952,7 +3106,7 @@ def _faction_card(
         elif delta_week is not None and delta_week <= -2 * rules.drop_alert + EPSILON:
             severity, section = "moyenne", "faction_later"
             headline = Msg(WEEK_DROP_WORDS, Pts(delta_week))
-        elif not controlling and mine.influence < rules.retreat_warning:
+        elif other_controls and mine.influence < rules.retreat_warning:
             severity, section = "moyenne", "faction_later"
             headline = Msg(NEAR_RETREAT_WORDS, Pct(mine.influence))
         elif controlling and attacked:
@@ -2967,8 +3121,8 @@ def _faction_card(
         ):
             severity, section = "opportunité", "faction_later"
             gap = (controller.influence or 0.0) - mine.influence
-            headline = Msg(WITHIN_REACH_WORDS, Pts(gap), controller.faction)
-        elif not controlling and mine.influence >= rules.coup_threshold:
+            headline = Msg(WITHIN_REACH_WORDS, Pts(gap, signed=False), controller.faction)
+        elif other_controls and mine.influence >= rules.coup_threshold:
             severity, section = "opportunité", "faction_later"
             headline = Msg(COUP_WORDS, Pct(mine.influence))
         elif mine.influence >= rules.expansion_watch:
@@ -2982,25 +3136,28 @@ def _faction_card(
             return None
     assert headline is not None
     # raisons communes
-    if lead is not None and second is not None and lead >= 0:
-        kind = conflict_msg(_conflict_kind(government, second.government))
-        say_why(Msg(LEAD_REASON, Pts(lead), _who(second), Pts(rules.margin_target), kind))
-    elif lead is not None and second is not None:
-        kind = conflict_msg(_conflict_kind(government, second.government))
-        say_why(Msg(PASSED_REASON, _who(second), Pts(-lead, signed=False), kind))
-    elif controller is not None:
-        gap = (controller.influence or 0.0) - mine.influence
-        kind = conflict_msg(_conflict_kind(government, controller.government or system.government))
-        say_why(Msg(BEHIND_REASON, Ordinal(rank), Pts(gap, signed=False), _who(controller), kind))
+    rival = second if controlling else controller
+    if rival is not None:
+        if lead is not None:
+            comparison = (
+                Msg(LEAD_REASON, Pts(lead), _who(rival), Pts(rules.margin_target))
+                if lead >= 0
+                else Msg(PASSED_REASON, _who(rival), Pts(-lead, signed=False))
+            )
+        else:
+            gap = (rival.influence or 0.0) - mine.influence
+            comparison = Msg(BEHIND_REASON, Ordinal(rank), Pts(gap, signed=False), _who(rival))
+        forecast = _conflict_forecast(system, mine, rival, government, rules)
+        say_why(Msg(FORECAST_REASON, comparison, conflict_msg(forecast)) if forecast else Msg(N_("{0}."), comparison))
     if delta_tick is not None and last_change is not None:
         say_why(Msg(LAST_CHANGE_WORDS, Pts(delta_tick), DayTime(last_change[1])))
-        signature = _attack_signature(system, faction, last_change, rules.drop_alert)
+        signature = _rival_changes(system, faction, last_change, rules.drop_alert)
         if signature:
             say_why(signature)
     if delta_week is not None and abs(delta_week) >= rules.drop_alert - EPSILON:
         say_why(Msg(WEEK_WORDS, Pts(delta_week)))
     if attacked and pp is not None:
-        say_why(Msg(MURDERS_WORDS, Num(pp.window_undermining), ctx.prefs.window_hours, faction))
+        say_why(Msg(UNDERMINING_CHANGE_WORDS, Num(pp.window_undermining), ctx.prefs.window_hours))
     if mine.influence >= rules.expansion_threshold:
         parts = [Msg(ABOVE_WORDS, Pct(rules.expansion_threshold, 0))]
         if expansion_sources > 1:
@@ -3040,7 +3197,7 @@ def _faction_card(
     if delta_week is not None:
         metrics.append(Metric("week", Msg(WEEK_LABEL), Pts(delta_week)))
         raw["week"] = float(delta_week)
-    shown_states = [s for s in mine.active if s != "None"]
+    shown_states = [s for s in displayed.active if s != "None"]
     if shown_states or pending:
         shown: Any = (
             Msg(STATES_PENDING_WORDS, States(shown_states), States(pending)) if pending else States(shown_states)
@@ -3074,11 +3231,10 @@ def _faction_card(
     )
 
 
-def _attack_signature(
+def _rival_changes(
     system: FactionSystem, faction: str, change: tuple[datetime, datetime, float, float], alert: float
 ) -> Msg | None:
-    """Forme de la variation au dernier tick : baisse de la faction et hausse de toutes les autres (actions
-    négatives contre elle), ou hausse d'une seule rivale (on la pousse)."""
+    """Describe the measured changes without attributing them to particular actions."""
     before, after = change[0], change[1]
     if change[3] - change[2] > -alert + EPSILON:
         return None
@@ -3095,7 +3251,7 @@ def _attack_signature(
         elif new < old - 1e-6:
             falls += 1
     if len(rises) >= 2 and falls == 0:
-        return Msg(PRORATA_WORDS)
+        return Msg(SEVERAL_RIVALS_WORDS)
     if len(rises) == 1 and rises[0][1] >= alert - EPSILON:
         return Msg(ONE_RIVAL_WORDS, rises[0][0], Pts(rises[0][1]))
     return None
@@ -3159,7 +3315,8 @@ def build(
     # au plus bas par le jeu) ; écartés, illisibles
     decoded = unreadable = 0
     blind: list[str] = []
-    totals = {"reinforcement": 0.0, "undermining": 0.0, "erosion": 0.0}
+    totals: dict[str, float] = defaultdict(float)
+    incomplete = missing_basis = False
     by_state: dict[str, int] = defaultdict(int)
     for system in ctx.systems.values():
         if pp_watch is not None and not pp_watch.includes(ctx, system):
@@ -3173,9 +3330,12 @@ def build(
             unreadable += int(system.progress_status == PROGRESS_UNREADABLE)
             if value is not None and value.current:
                 observed += 1
-                totals["reinforcement"] += system.reinforcement
-                totals["undermining"] += value.undermining
-                totals["erosion"] += value.erosion
+                if system.reinforcement is not None:
+                    totals["reinforcement"] += system.reinforcement
+                if value.undermining is not None:
+                    totals["undermining"] += value.undermining
+                if value.erosion is not None:
+                    totals["erosion"] += value.erosion
                 if value.age_hours <= 24:
                     recent += 1
                 # totaux de toute la puissance, hors rayon ; la capitale ne tombe pas et n'est jamais sapée
@@ -3185,9 +3345,12 @@ def build(
                 # la fenêtre finit au dernier relevé : un relevé de plus de `stale_hours` ne dit rien de la sape
                 # récente, comme pour les cartes (« attaqué » demande un relevé frais)
                 fresh = value.age_hours <= rules.strategy.stale_hours
-                if value.window_undermining is not None and fresh and rules.hq_power(system.name) != system.power:
-                    measured += 1
-                    undermined += int(value.window_undermining >= rules.strategy.attack_min_cp)
+                if fresh and rules.hq_power(system.name) != system.power:
+                    incomplete |= value.incomplete
+                    missing_basis |= not value.incomplete and value.erosion is None
+                    if value.window_undermining is not None:
+                        measured += 1
+                        undermined += int(value.window_undermining >= rules.strategy.attack_min_cp)
                 if system.state != "Stronghold" and (system.progress or 0.0) >= 1.0:
                     rising += 1
             else:
@@ -3282,12 +3445,14 @@ def build(
             "below_floor": below,
             "falling": falling,
             "measured": measured,
+            "incomplete": incomplete,
+            "missing_basis": missing_basis,
             "undermined": undermined,
             "fresh_hours": rules.strategy.stale_hours,  # l'âge au-delà duquel un relevé ne mesure plus la sape récente
             "rising": rising,
-            "reinforcement": round(totals["reinforcement"]),
-            "undermining": round(totals["undermining"]),  # sape réelle, érosion du tick retirée
-            "erosion": round(totals["erosion"]),
+            "reinforcement": round(totals["reinforcement"]) if "reinforcement" in totals or not observed else None,
+            "undermining": round(totals["undermining"]) if "undermining" in totals or not observed else None,
+            "erosion": round(totals["erosion"]) if "erosion" in totals or not observed else None,
             # progressions enroulées sous le plancher : jugées décodées, ou écartées faute de se décoder
             "decoded": decoded,
             "unreadable": unreadable,
@@ -3663,8 +3828,10 @@ def _faction_summary(
         if same_faction(system.controller, faction):
             controlled += 1
         if (
-            not same_faction(system.controller, faction)
-            and (mine.influence or 0.0) < ctx.rules.strategy.bgs.retreat_warning
+            (system.controller or "").strip()
+            and not same_faction(system.controller, faction)
+            and mine.influence is not None
+            and mine.influence < ctx.rules.strategy.bgs.retreat_warning
         ):
             retreat += 1
         for conflict in system.conflicts:
@@ -3810,18 +3977,16 @@ TICK_MARGIN_HELP = N_("La marge projetée au tick si le rythme net tient ; néga
 INFLUENCE_HELP = N_("L'influence de la faction suivie dans le système, au dernier relevé.")
 RANK_HELP = N_("« contrôle » quand elle contrôle le système, sinon son rang parmi ses factions.")
 GAP_HELP = N_(
-    "En points d'influence : son avance sur la deuxième quand elle contrôle (négative : elle est devancée), sinon son"
-    " retard sur la faction qui contrôle."
+    "Influence de la faction suivie moins celle de sa rivale, en points. Un écart positif indique une avance."
 )
 RIVAL_HELP = N_(
-    "La faction en face : la deuxième quand elle contrôle, celle qui contrôle sinon ; son allégeance et son"
-    " gouvernement disent quel conflit naîtrait entre elles."
+    "Si la faction suivie contrôle le système, sa rivale est la plus influente des autres factions. "
+    "Sinon, c’est celle qui contrôle le système. Les deux gouvernements aident à prévoir le type de "
+    "conflit."
 )
 STATES_HELP = N_("Ses états BGS en cours dans le système.")
 PENDING_HELP = N_("Ses états BGS en attente.")
-CONFLICT_HELP = N_(
-    "Son conflit en cours ou en attente dans le système, et son score en jours gagnés (premier à quatre)."
-)
+CONFLICT_HELP = N_("Son conflit en cours ou en attente dans le système et le score connu en jours gagnés.")
 BGS_TICK_HELP = N_(
     "L'heure estimée du tick BGS du système, en UTC, d'après les changements d'influence relevés : rends tes missions"
     " avant le début de la fenêtre."
@@ -3883,7 +4048,8 @@ USEFUL_HELP = N_(
 )
 SECTION_INFLUENCE_HELP = N_("L'influence de la faction suivie dans le système, et son rang.")
 SECOND_HELP = N_(
-    "La deuxième faction quand la faction suivie contrôle, sinon la faction qui contrôle, avec son influence."
+    "La rivale et son influence. Si la faction suivie contrôle le système, la rivale est la plus "
+    "influente des autres factions. Sinon, c’est celle qui contrôle le système."
 )
 SECTION_STATES_HELP = N_("Ses états BGS en cours, puis ceux en attente.")
 
@@ -4029,7 +4195,7 @@ SECTION_COLUMNS = {
         N_("Priorité"),
         N_("Constat"),
         N_("Influence"),
-        N_("Deuxième ou contrôleur"),
+        N_("Rivale"),
         N_("Dernier tick"),
         N_("7 jours"),
         N_("États"),
@@ -4256,13 +4422,15 @@ def change_msg(row: Mapping[str, Any]) -> Any:
 
 
 def _pace_item(value: Reading) -> list[Any]:
+    if not value.can_compare:
+        return _item(Msg(INCOMPLETE_WORDS if value.incomplete else NO_BASIS_WORDS), 0.0)
     if value.pace is None:
         return _item("-", 0.0)
     return _item(Msg(PACE_WORDS[value.pace > 0], Num(abs(value.pace))), value.pace)
 
 
-def _amount_item(value: float) -> list[Any]:
-    return _item(Num(value), value)
+def _amount_item(value: float | None) -> list[Any]:
+    return _item(Num(value), value) if value is not None else _item("-", -1.0)
 
 
 def _power_table(ctx: _Context) -> dict[str, Any]:
@@ -4303,7 +4471,10 @@ def _power_table(ctx: _Context) -> dict[str, Any]:
                         value.window_reinforcement or 0.0,
                     ),
                     _pace_item(value),
-                    _item(_most(value, Signed(value.projected)), value.projected),
+                    # Sort missing forecasts at the ends, keeping known floor breaches first.
+                    _item(_most(value, Signed(value.projected)), value.projected)
+                    if value.can_compare
+                    else _item("-", -sys.float_info.max if value.margin < 0 else sys.float_info.max),
                     _amount_item(value.undermining),
                     _amount_item(value.erosion),
                     _item(_age_short(value.age_hours), value.age_hours),
@@ -4378,7 +4549,8 @@ def _tick_table(ctx: _Context, *, pp_watch: PowerplayWatch | None = None) -> dic
                 order = 1 if mine else 3
             else:
                 continue
-            today, after = _most(value, Pct(system.progress)), _most(value, Pct(end))
+            today = _most(value, Pct(system.progress))
+            after = _most(value, Pct(end)) if value.can_compare else "-"
             pace, age = _pace_item(value), value.age_hours
             undermining, erosion = _amount_item(value.undermining), _amount_item(value.erosion)
             if value.pace is not None:
@@ -4480,9 +4652,9 @@ def faction_rows(
     *,
     controlled_only: bool = False,
 ) -> list[dict[str, Any]]:
-    """Systèmes de la faction suivie dans ton rayon (et tes cibles système) : influence, rang, écart sur la deuxième
-    ou retard sur le contrôleur, variations, états, conflit, tick BGS. Ses contrôles les plus minces d'abord, puis les
-    systèmes où elle est la plus proche du contrôleur."""
+    """Return local and targeted systems with rank, signed influence gap, trends, states, conflict and tick.
+
+    Show the most fragile controlled systems first, then the smallest gaps to the controlling faction."""
     moment = (now or datetime.now(UTC)).astimezone(UTC)
     faction = prefs.faction
     if not faction:
@@ -4524,10 +4696,15 @@ def faction_rows(
                 lost if lost is not None else Msg(N_("inconnu")),
                 opponent,
             )
+        displayed = standing.mine
         if conflict is None:
-            ongoing = [s for s in CONFLICT_STATES if s in standing.mine.active or s in standing.mine.pending]
-            if ongoing:
-                conflict = Msg(SCORE_UNKNOWN_WORDS, _war(ongoing[0]))
+            displayed = _unpaired_states(system, standing.mine)
+            if displayed is not standing.mine:
+                conflict = Msg(UNCONFIRMED_PHASE)
+            else:
+                ongoing = [s for s in CONFLICT_STATES if s in displayed.active or s in displayed.pending]
+                if ongoing:
+                    conflict = Msg(SCORE_UNKNOWN_WORDS, _war(ongoing[0]))
         rows.append(
             {
                 "address": system.address,
@@ -4542,8 +4719,8 @@ def faction_rows(
                 "rival_government": rival.government if rival is not None else None,
                 "delta_tick": standing.delta_tick,
                 "delta_week": standing.delta_week,
-                "active": list(standing.mine.active),
-                "pending": list(standing.mine.pending),
+                "active": list(displayed.active),
+                "pending": list(displayed.pending),
                 "conflict": conflict,
                 "tick": tick_estimate(system),
                 "power": system.power,
@@ -4762,8 +4939,7 @@ def approaches(
                     "per_day": per_day,
                     "eta_days": now_gap / per_day if now_gap > EPSILON and per_day > EPSILON else None,
                     "level": 3 if now_gap <= EPSILON else 2 if now_gap < bgs.margin_alert - EPSILON else 1,
-                    # le conflit qui éclaterait (`CONFLICT_KINDS`), que le message dit dans sa langue (`conflict_msg`)
-                    "conflict": _conflict_kind(government, rival.government),
+                    "conflict": _conflict_forecast(system, standing.mine, rival, government, bgs),
                     "bgs_tick": tick[0] if tick else None,
                     "bgs_tick_margin": round(tick[1], 2) if tick else None,
                     "observed_at": max((row.observed_at for row in system.rows if row.observed_at), default=None),
@@ -5139,7 +5315,7 @@ def _detail_impl(
                     "covered": reading_h.window_covered,
                     "estimated": reading_h.window_estimated,
                     "pace": reading_h.pace,
-                    "projected": reading_h.projected,
+                    "projected": reading_h.projected if reading_h.can_compare else None,
                 }
             )
     cycles = [
@@ -5214,7 +5390,7 @@ def _detail_impl(
         "observed_at": iso_utc(system.observed_at) if system.observed_at else None,
         "pp_source": system.pp_source,
         "reinforcement": system.reinforcement,
-        "reading": asdict(value) if value is not None else None,
+        "reading": value.as_dict() if value is not None else None,
         "band": rules.control.band(system.state),
         "cycle": {"cycle": ctx.cycle, "started_at": iso_utc(ctx.cycle_start), "tick_at": iso_utc(ctx.tick)},
         "windows": windows,
@@ -5250,7 +5426,7 @@ def system_track(ctx: _Context, system: PPSystem, value: Reading | None, since: 
     rules, prefs = ctx.rules, ctx.prefs
     control = rules.control
     current = value is not None and value.current
-    erosion = {ctx.cycle: value.erosion} if current and value is not None else {}
+    erosion = {ctx.cycle: value.erosion} if current and value is not None and value.erosion is not None else {}
     cycles = tracking.load_cycles(ctx.conn, rules, system.address, since, ctx.now, erosion=erosion)
     earned, actions = _timeline(ctx.conn, rules, prefs, system.address, since, ctx.now)
     merits = tracking.merits_from(earned, rules, cycles)
@@ -5461,7 +5637,7 @@ def _gauge(
     majorant (écrite au plus bas, sans relevé du cycle pour la recalculer)."""
     control = ctx.rules.control
     band = control.band(system.state)
-    if value is None or not value.current or not band or system.progress is None:
+    if value is None or not value.current or not band or system.progress is None or not value.can_compare:
         return None, None
     start = system.progress + (system.undermining - system.reinforcement) / band
     gauge = {
@@ -5535,7 +5711,7 @@ def system_gauge(
     value = reading(ctx, system)
     gauge, projection = _gauge(ctx, system, value)
     # tes parts du cycle, comme la fiche (mêmes relevés, même érosion, mêmes gains) : l'estimation en direct en part
-    erosion = {cycle: value.erosion} if value is not None and value.current else {}
+    erosion = {cycle: value.erosion} if value is not None and value.current and value.erosion is not None else {}
     cycles = tracking.load_cycles(conn, rules, system.address, ctx.cycle_start, moment, erosion=erosion)
     earned, _actions = _timeline(conn, rules, prefs, system.address, ctx.cycle_start, moment)
     shares = _cycle_shares(ctx, cycles, tracking.merits_from(earned, rules, cycles), address=system.address)
@@ -5548,7 +5724,7 @@ def system_gauge(
         "reinforcement": system.reinforcement,
         "observed_at": iso_utc(system.observed_at) if system.observed_at else None,
         "pp_source": system.pp_source,
-        "reading": asdict(value) if value is not None else None,
+        "reading": value.as_dict() if value is not None else None,
         "cycle": {"cycle": cycle, "started_at": iso_utc(ctx.cycle_start), "tick_at": iso_utc(ctx.tick)},
         "generated_at": iso_utc(moment),
         "hq": rules.hq_power(system.name) == system.power,
@@ -5675,6 +5851,15 @@ def detail_document(
                     ),
                 )
             )
+            if value.get("counter") is not None and value.get("undermining") is None:
+                raw = Num(value["counter"])
+                facts.append(
+                    Fact(
+                        "raw_undermining",
+                        label(N_("Compteur brut de déstabilisation")),
+                        str(raw) if lang is None else say(raw, lang, code),
+                    )
+                )
         # l'âge du relevé du cycle, à la minute comme dans l'encadré (« il y a 1 h 43 », jamais « il y a 2 h » à côté)
         when = (
             (_age_fine(value.get("age_hours")) if value.get("current") else _age(value.get("age_hours")))
@@ -5793,6 +5978,11 @@ def detail_document(
     sections: list[Section] = card_sections(cards) if lang is None else card_sections(cards, lang, code)
     sections.extend(metrics_sections(cards) if lang is None else metrics_sections(cards, lang=lang, code=code))
     if data.get("windows"):
+        unknown_pace = "?"
+        if value and value.get("incomplete"):
+            unknown_pace = label(INCOMPLETE_WORDS)
+        elif value and value.get("erosion") is None and value.get("projected") is None:
+            unknown_pace = label(NO_BASIS_WORDS)
         section = Section(
             "Déstabilisation et renforcement récents"
             if lang is None
@@ -5813,9 +6003,11 @@ def detail_document(
                     )
                 )
                 if w["pace"] is not None
-                else "?",
+                else unknown_pace,
                 # la projection d'un majorant en est un aussi
-                (
+                "?"
+                if w["projected"] is None
+                else (
                     say(_most(value, Signed(w["projected"])))
                     if lang is None
                     else say(_most(value, Signed(w["projected"])), lang, code)
@@ -5880,7 +6072,11 @@ def detail_document(
                         str(c["cycle"]),
                         c["power"] or "?",
                         _num(c["undermining"]) if lang is None else say(Num(c["undermining"]), lang, code),
-                        _num(c.get("erosion") or 0) if lang is None else say(Num(c.get("erosion") or 0), lang, code),
+                        "?"
+                        if c["undermining"] is None
+                        else (
+                            _num(c.get("erosion") or 0) if lang is None else say(Num(c.get("erosion") or 0), lang, code)
+                        ),
                         _num(c["reinforcement"]) if lang is None else say(Num(c["reinforcement"]), lang, code),
                     ]
                     for c in data["cycles"]

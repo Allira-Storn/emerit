@@ -52,6 +52,22 @@ sources distinguish publication from consultation, official historical evidence
 from community drafts, and reported hypotheses from confirmed observations.
 Missing evidence remains unknown rather than becoming zero or no state.
 
+The conflict, expansion, retreat, takeover and state-response notes cite
+Andrew van der Stock's [BGS guide](https://sinc.science/bgsguide.pdf), the
+Law & Disorder draft dated 29 December 2026. Locations use the printed
+page numbers. The draft date is part of the edition, distinct from a
+final publication date. [Nova Force](https://novaforce.com/guides/bgs/)
+describes factions meeting in influence. Two percentages that round to
+the same number can still represent different values.
+
+The guide's 7% figure refers to each faction's influence. A local warning
+at 55% for a faction without control is separate from the reported coup
+threshold above 60%. Neither establishes a conflict. The reported 75%
+and 2.5% values help identify possible expansion sources and retreat
+risks. The guide gives different accounts of how the source is chosen
+and when effort matters most during retreat. Check the reported phase
+and whether the faction is native to the system.
+
 Saved goals are private local metadata. They are excluded from sharing and seed
 exports. Applying a goal does not request community data, start a job or calculate
 a new ranking. Concurrent edits to different factions merge; an obsolete edit to

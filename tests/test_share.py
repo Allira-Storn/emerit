@@ -322,7 +322,14 @@ def test_reports_carry_the_tick_times(settings: Settings) -> None:
     report = share.bgs_report(view, rows, [], NOW, lang=share.FRENCH)
     titles = [embed["title"] for embed in report["embeds"]]
     assert "Prochains ticks BGS (2 sur 3 systèmes)" in titles
-    assert "tick : début de la fenêtre du tick BGS, en heure UTC" in report["embeds"][1]["description"]
+    description = report["embeds"][1]["description"]
+    assert "Écart avec la rivale en points (+ en avance, − en retard)" in description
+    assert "Début de la fenêtre estimée du tick BGS en UTC" in description
+    from emerit import i18n
+
+    english = share.bgs_report(view, rows, [], NOW, lang=i18n.lang("en", strict=True))["embeds"][1]["description"]
+    assert "Influence gap in points (+ ahead, − behind)" in english
+    assert "Estimated start of the BGS tick window in UTC" in english
     empty = share.ticks_embed([], NOW, total=3)
     assert empty["title"] == "Prochains ticks BGS" and empty["description"].startswith("Aucune heure de tick connue")
     assert strategy.tick_bounds(("00:14", 2.8)) == ("21:26", "03:02")

@@ -9,7 +9,7 @@ from html import escape
 import pytest
 
 from emerit import activities, i18n, sheet, terms
-from emerit.rules import load_rules
+from emerit.rules import load_rules, parse_rules
 from tests import rules_catalogue_oracles as catalogue
 from tests import rules_preamble_oracles as oracle
 from tests import test_rules_yields_language as yields
@@ -71,7 +71,7 @@ def test_complete_preamble_and_all_html_use_captured_language_without_changing_o
     expected = reboot.with_reboot(expected, code, client)
     assert actual == expected
     assert (actual.name, actual.status, actual.facts) == oracle.expected_preamble(code, power)
-    assert tuple(fact.key for fact in actual.facts) == ("power", "scale", "source")
+    assert tuple(fact.key for fact in actual.facts) == ("power", "pledge", "scale", "source")
     assert actual.kind == legacy.kind == ""
     assert actual.facts[0].value == (oracle.TEXT[code]["power_absent"] if power is None else power)
     for before, after in zip(legacy.sections, actual.sections, strict=True):
@@ -131,3 +131,33 @@ def test_owned_preamble_snapshot_keeps_its_title_and_facts_after_global_language
     assert (document.name, document.status, document.facts) == (expected_name, expected_status, expected_facts)
     assert received.title == expected_name and received.html == expected_html
     assert activities.RulesDocumentView.from_document(document, lang=language) == received
+
+
+@pytest.mark.parametrize(
+    "code, expected",
+    [
+        (
+            "fr",
+            "Le délai initial est de 1 jour, puis de 4 jours par changement. Vérifie en jeu.",
+        ),
+        ("en", "The initial cooldown is 1 day. It then lasts 4 days for each change. Check the timer in game."),
+    ],
+)
+def test_pledge_delay_uses_only_the_loaded_rule(settings, code, expected):
+    language = i18n.lang(code, strict=True)
+    rules = parse_rules({"powerplay": {"pledge_cooldown_days": [1, 4]}})
+    assert rules.pledge_cooldown_days == (1, 4)
+    doc = activities.rules_document(
+        replace(load_rules(), pledge_cooldown_days=rules.pledge_cooldown_days), settings, lang=language
+    )
+    assert doc.facts[1].value == expected
+    assert expected in sheet.render_html_doc(doc, lang=language)
+    assert parse_rules({}).pledge_cooldown_days is None
+    old = activities.rules_document(replace(load_rules(), pledge_cooldown_days=None), settings, lang=language)
+    assert [fact.key for fact in old.facts] == ["power", "scale", "source"]
+
+
+@pytest.mark.parametrize("invalid", [True, 3, "3,7", [3], [3, 7, 9], [True, 7], [3, 7.0], [3, 0], [-1, 7]])
+def test_pledge_delay_requires_two_positive_whole_day_counts(invalid):
+    with pytest.raises(ValueError, match="pledge_cooldown_days"):
+        parse_rules({"powerplay": {"pledge_cooldown_days": invalid}})

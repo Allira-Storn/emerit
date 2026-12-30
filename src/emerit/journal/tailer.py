@@ -35,7 +35,7 @@ from emerit.observations import ops_from_journal_event
 from emerit.powerplay import iso_utc, parse_timestamp
 from emerit.records import EventRow
 from emerit.rules import GameRules, load_rules
-from emerit.storage import db, ground_resumptions, repo
+from emerit.storage import db, ground_harvests, ground_resumptions, repo
 from emerit.storage.writer import Writer, WriteReceipt
 
 log = logging.getLogger(__name__)
@@ -66,8 +66,6 @@ CONTEXT_META_KEY = "journal_context"
 RETENTION_META_KEY = "retention_signature"
 RECENT_MARKET_WINDOW = timedelta(minutes=5)
 TAIL_BYTES = 65536  # la fin du journal le plus récent, lue au démarrage pour dater sa dernière ligne
-# A Rhino harvest produces a burst of MiningRefined events. Start a new harvest after a longer gap.
-HARVEST_GAP = timedelta(seconds=10)
 # une lecture de `Status.json` vaut pour un évènement du journal écrit dans la même minute (en direct) ; une récolte
 # relue après coup (journaux rattrapés au démarrage) n'a pas de position
 STATUS_FRESH = timedelta(seconds=60)
@@ -211,7 +209,7 @@ class JournalTailer:
         self._state_loaded = False
         # emplacements d'extraction au sol (D215) : ta position au moment de chaque récolte du Rhino
         self.status = StatusWatcher(settings.journal_dir / STATUS_FILE)
-        self._harvest: tuple[datetime, str] | None = None  # la dernière tonne, le début de la récolte notée (ou « »)
+        self._harvest_open = False
         self._target: tuple[Any, ...] | None = None  # la dernière cible notée près d'un corps (`note_target`)
         # la sortie du Rhino en cours, lue dans les journaux (D229) : son lancement, et si son véhicule mine
         self._sortie: surface_sortie.Ride | None = None
@@ -237,6 +235,7 @@ class JournalTailer:
                 if meta:
                     self.context = JournalContext.from_meta(meta)
                 # une sortie du Rhino en cours quand Emerit s'est arrêté : le lecteur reprend après son lancement
+                self._harvest_open = bool(repo.get_meta(conn, ground_harvests.CURSOR))
                 self._sortie = ground_resumptions.restore(conn, self.rules.rhino.mines)
             finally:
                 conn.close()
@@ -526,7 +525,7 @@ class JournalTailer:
             return 0
         processed = replace(state)
         rows, ops, header, market_events, line_count, latest = self._process(chunk, processed)
-        ops.extend(self._ground_ops(rows))
+        ops.extend(self._ground_ops(path.name, rows))
         new_offset = state.offset + len(chunk)
         batch: list[repo.Op] = [
             (
@@ -606,7 +605,7 @@ class JournalTailer:
                     )
         return pending.consumed
 
-    def _ground_ops(self, rows: list[EventRow]) -> list[repo.Op]:
+    def _ground_ops(self, file_name: str, rows: list[EventRow]) -> list[repo.Op]:
         """Ce qu'un lot dit du sol (D215, D229). Les positions des récoltes du Rhino : la première tonne d'une rafale de
         `MiningRefined` note la position que donne `Status.json`, si elle est du même moment et dans le Rhino sur un
         corps ; les tonnes suivantes de la rafale s'y ajoutent ; une récolte sans position (relue après coup, faite
@@ -630,9 +629,25 @@ class JournalTailer:
                 status, polled = self.status.poll(), True
             return status
 
+        gap = timedelta(seconds=rhino.collection_gap_seconds)
+        last_refined = 0
+        positioned = False
+        burst: list[ground_harvests.Tonne] = []
+
+        def close_harvest(line: int) -> None:
+            if self._harvest_open:
+                ops.append((ground_harvests.close, (file_name, line)))
+                self._harvest_open = False
+
+        def flush() -> None:
+            if burst:
+                ops.append((ground_harvests.record, (file_name, tuple(burst), touched)))
+                burst.clear()
+
         for row in rows:
             event = row.event
             if event in surface_sortie.EVENTS:
+                flush()
                 data = _payload(row.payload) or {}
                 here = reading() if event == "LaunchSRV" else None
                 body = here.body if here and _fresh_at(here, row.timestamp) else None
@@ -642,7 +657,7 @@ class JournalTailer:
                 )
                 self._sortie = ride
                 if previous != ride or event in surface_sortie.ENDS or event in {"LaunchSRV", "LoadGame", "Shutdown"}:
-                    self._harvest = None
+                    close_harvest(row.line_no)
                 if event == "LaunchSRV" and ride:
                     ops.append(
                         (
@@ -661,72 +676,72 @@ class JournalTailer:
                     ops.append((ground_resumptions.resume, (ride.launched_at, row.timestamp, ride.address, ride.body)))
                 continue
             if event == "Screenshot":
+                flush()
                 ops.extend(self._capture_ops(row, reading, touched))
                 continue
             if event != "MiningRefined":
+                continue
+            last_refined = row.line_no
+            here = reading()
+            if here is None or here.vehicle != "srv" or not here.on_surface or not here.body:
+                flush()
+                close_harvest(row.line_no)
                 continue
             try:
                 moment = parse_timestamp(row.timestamp)
             except ValueError:
                 continue
-            previous = self._harvest
-            if previous is not None and timedelta(0) <= moment - previous[0] <= HARVEST_GAP:
-                self._harvest = (moment, previous[1])
-                if previous[1]:
-                    ops.append((repo.add_ground_harvest_tonne, (previous[1],)))
+            data = _payload(row.payload) or {}
+            if (
+                not _fresh(here, moment)
+                or data.get("Body", here.body) != here.body
+                or data.get("BodyName", here.body) != here.body
+            ):
+                flush()
+                close_harvest(row.line_no)
                 continue
-            here = reading()
-            started = ""
-            if here is not None and here.vehicle == "srv" and here.on_surface and _fresh(here, moment):
-                kind = (_payload(row.payload) or {}).get("Type")
-                interval = (
-                    self._sortie.interval(row.commander_scope, row.system_address, here.body) if self._sortie else ()
-                )
-                ops.append(
-                    (
-                        repo.insert_ground_sample,
-                        (
-                            row.timestamp,
-                            "harvest",
-                            row.system_address,
-                            here.body,
-                            here.latitude,
-                            here.longitude,
-                            here.altitude,
-                            here.heading,
-                            here.radius,
-                            here.vehicle,
-                            commodity_symbol(kind) if isinstance(kind, str) and kind else None,
-                            1,
-                            interval,
-                        ),
-                    )
-                )
-                # la première récolte d'une sortie numérotée : son emplacement, créé s'il manque (D229)
-                if interval:
-                    ops.append(
-                        (
-                            repo.ensure_sortie_spot,
-                            (
-                                row.timestamp,
-                                row.system_address,
-                                here.body,
-                                here.latitude,
-                                here.longitude,
-                                interval[0],
-                            ),
-                        )
-                    )
-                started = row.timestamp
-                if row.system_address is not None and here.body:
-                    touched.add((int(row.system_address), str(here.body)))
-            self._harvest = (moment, started)
-        if touched:
-            # les lettres des gisements de ces corps, calculées comme la facette les montre, gardées en base (D232)
+            kind = data.get("Type")
+            ore = commodity_symbol(kind) if isinstance(kind, str) else None
+            interval = ()
+            body_id = row.body_id
+            if self._sortie and self._sortie.accepts(row.commander_scope, row.system_address, here.body):
+                interval = self._sortie.interval(row.commander_scope, row.system_address, here.body)
+                if body_id is None:
+                    body_id = self._sortie.body_id
+                elif self._sortie.body_id is not None and body_id != self._sortie.body_id:
+                    flush()
+                    close_harvest(row.line_no)
+                    continue
+            tonne = ground_harvests.Tonne(
+                row.line_no,
+                row.timestamp,
+                moment,
+                ore or None,
+                row.commander_scope or "",
+                row.system_address,
+                body_id,
+                here,
+                interval,
+                rhino.deposit_radius_m,
+                gap,
+            )
+            if burst and not tonne.follows(burst[-1]):
+                flush()
+            burst.append(tonne)
+            positioned = self._harvest_open = True
+        flush()
+        if last_refined:
+            ops.append((ground_harvests.advance, (file_name, last_refined)))
+        if touched or positioned:
+            # The writer records only new positions or a change to an ambiguous ore.
+            # Extending a homogeneous burst does not require surveying the body again.
             now = iso_utc(self.clock())
-            for address, body in sorted(touched):
-                args = (address, body, rhino.deposit_radius_m, rhino.rig_range_m, now)
-                ops.append((repo.freeze_ground_letters, args))
+
+            def freeze(conn: sqlite3.Connection) -> None:
+                for address, body in sorted(touched):
+                    repo.freeze_ground_letters(conn, address, body, rhino.deposit_radius_m, rhino.rig_range_m, now)
+
+            ops.append((freeze, ()))
         return ops
 
     def _capture_ops(

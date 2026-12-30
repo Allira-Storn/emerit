@@ -465,6 +465,61 @@ def test_duplicate_conflict_uses_true_timestamp_order_across_fractional_precisio
         assert len(found) == 1 and found[0].data["lost_days"] == 2 and found[0].level == 4
 
 
+@pytest.mark.parametrize(("status", "expected"), [("pending", ["election"]), ("recovering", []), ("unknown", [])])
+def test_newer_type_replaces_the_old_report_for_the_same_pair(world, status, expected):
+    later = NOW + timedelta(seconds=1)
+    with db.write_transaction(world):
+        repo.record_faction_history(
+            world,
+            WARZONE,
+            [{"name": VALE, "influence": 0.44}],
+            VALE,
+            [dict(paired(0, 0, status, reverse=True), war_type="election")],
+            iso_utc(later),
+            "synthetic",
+            True,
+        )
+    view = strategy.build(world, RULES, _prefs(world), later)
+    assert [row["war_type"] for row in view["bgs_conflicts"]] == expected
+    assert [alert.data["war_type"] for alert in alerts.conflict_alerts(view)] == expected
+    assert view["faction_summary"]["conflicts"] == 0
+    assert view["faction_summary"]["pending_conflicts"] == len(expected)
+    assert (
+        world.execute(
+            "SELECT COUNT(DISTINCT war_type) FROM conflict_history WHERE system_address=?", (WARZONE,)
+        ).fetchone()[0]
+        == 2
+    )
+
+
+@pytest.mark.parametrize("offset_us", [0, 1, 500000, 500001])
+def test_fractional_conflict_near_the_history_boundary(world, offset_us):
+    put(world, 1, 1, "pending", reverse=True, observed="2026-09-29T12:00:00.500000Z")
+    moment = NOW + timedelta(days=RULES.strategy.bgs.history_days, microseconds=offset_us)
+    view = strategy.build(world, RULES, _prefs(world), moment)
+    expected = ["pending"] if offset_us <= 500000 else []
+    assert [r["status"] for r in view["bgs_conflicts"]] == expected
+
+
+def test_tied_conflict_types_wait_for_a_newer_report(world):
+    with db.write_transaction(world):
+        repo.record_faction_history(
+            world,
+            WARZONE,
+            [{"name": VALE, "influence": 0.44}],
+            VALE,
+            [dict(paired(reverse=True), war_type="election")],
+            iso_utc(NOW),
+            "synthetic",
+            True,
+        )
+    assert strategy.build(world, RULES, _prefs(world), NOW)["bgs_conflicts"] == []
+    later = NOW + timedelta(seconds=1)
+    put(world, at=later)
+    view = strategy.build(world, RULES, _prefs(world), later)
+    assert [row["war_type"] for row in view["bgs_conflicts"]] == ["war"]
+
+
 def test_newer_unknown_phase_with_reversed_sides_does_not_reuse_older_active(world):
     put(world, 0, 2, "unknown", at=NOW + timedelta(seconds=1), reverse=True)
     view = strategy.build(world, RULES, _prefs(world), NOW + timedelta(seconds=1))

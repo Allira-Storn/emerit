@@ -182,13 +182,11 @@ _DIRECTION_LABELS = {
 _SOURCE_STATUSES = {
     "official_historical": N_("Source officielle historique"),
     "community_draft": N_("Guide communautaire provisoire"),
-    "community_original": N_("Guide communautaire reçu auparavant"),
+    "community_original": N_("Guide communautaire"),
 }
 _CLAIM_LIMITS = {
     "BGO-R01": N_(
-        "La dernière réouverture de ce guide a échoué. Une égalité arrondie ne prouve pas "
-        "le déclenchement d’un conflit ; l’éligibilité et la tolérance exacte restent à "
-        "confirmer."
+        "Une égalité après arrondi ne suffit pas à prévoir un conflit. Les conditions exactes restent à confirmer."
     ),
     "BGO-R02": _MESSAGES["BGO-M03"],
     "BGO-R03": N_(

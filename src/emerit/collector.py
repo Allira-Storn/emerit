@@ -9,6 +9,8 @@ import logging
 import signal
 import threading
 import time
+from contextlib import closing
+from types import EllipsisType
 
 from emerit import __version__
 from emerit.app import lock
@@ -17,28 +19,38 @@ from emerit.eddn.listener import EddnListener
 from emerit.journal.events import RETENTION_SIGNATURE
 from emerit.journal.market_snapshot import MarketSnapshotter
 from emerit.journal.tailer import RETENTION_META_KEY, JournalTailer
-from emerit.storage import db, repo, schema
+from emerit.storage import db, repo, usage
 from emerit.storage.writer import Writer
 
 log = logging.getLogger(__name__)
 REPORT_INTERVAL_SECONDS = 60.0
 
 
-def prepare_database(settings: Settings) -> None:
-    settings.data_dir.mkdir(parents=True, exist_ok=True)
-    conn = db.connect(settings.db_path)
-    try:
-        schema.initialize(conn)
-    finally:
-        conn.close()
+def prepare_database(
+    settings: Settings, *, expected_identity: tuple[int, int] | None | EllipsisType = ...
+) -> tuple[int, int]:
+    """Close maintenance before opening the choice transaction on this same file."""
+    path = settings.db_path
+    with closing(db.connect_initialized(path, expected_identity=expected_identity)):
+        identity = usage.database_identity(path)
+        if identity is None:
+            raise usage.DatabaseChanged("The prepared database disappeared")
+        return identity
 
 
 def start_writer(settings: Settings) -> Writer:
     writer = Writer(settings.db_path)
-    writer.start()
-    if not writer.wait_ready(15.0) or writer.startup_error is not None:
-        raise RuntimeError(f"écrivain SQLite indisponible : {writer.startup_error}")
-    return writer
+    try:
+        writer.start()
+        ready = writer.wait_ready(15.0)
+        if isinstance(writer.startup_error, db.MigrationBusy):
+            raise writer.startup_error
+        if not ready or writer.startup_error is not None:
+            raise RuntimeError(f"écrivain SQLite indisponible : {writer.startup_error}")
+        return writer
+    except BaseException:
+        writer.cancel_startup()
+        raise
 
 
 def _install_signal_handlers(stop: threading.Event) -> None:
@@ -78,16 +90,20 @@ def run_collector(
     if enable_journal and not settings.journal_dir.is_dir():
         log.error("dossier des journaux introuvable : %s", settings.journal_dir)
         return 2
-    prepare_database(settings)
-    other = lock.other_collector(settings.data_dir)
-    if other is not None:
-        log.error(
-            "un autre collecteur tourne déjà (PID %s, %s) : arrêtez-le d'abord", other.get("pid"), other.get("role")
-        )
-        return 4
-    lock.write_heartbeat(settings.data_dir, "collect")
-    stop = threading.Event()
-    writer = start_writer(settings)
+    with closing(db.connect_initialized(settings.db_path)):
+        other = lock.other_collector(settings.data_dir)
+        if other is not None:
+            log.error(
+                "un autre collecteur tourne déjà (PID %s, %s) : arrêtez-le d'abord", other.get("pid"), other.get("role")
+            )
+            return 4
+        lock.write_heartbeat(settings.data_dir, "collect")
+        stop = threading.Event()
+        try:
+            writer = start_writer(settings)
+        except BaseException:
+            lock.release(settings.data_dir)
+            raise
     run_ids: dict[str, int] = {}
 
     def begin(conn: object) -> None:
@@ -147,8 +163,8 @@ def run_backfill(settings: Settings) -> int:
     if not settings.journal_dir.is_dir():
         log.error("dossier des journaux introuvable : %s", settings.journal_dir)
         return 2
-    prepare_database(settings)
-    writer = start_writer(settings)
+    with closing(db.connect_initialized(settings.db_path)):
+        writer = start_writer(settings)
     tailer = JournalTailer(settings, writer, None, threading.Event())
     tailer.load_state()
     consumed = tailer.catch_up()
@@ -163,7 +179,6 @@ def run_rescan(settings: Settings) -> int:
     if not settings.journal_dir.is_dir():
         log.error("dossier des journaux introuvable : %s", settings.journal_dir)
         return 2
-    prepare_database(settings)
 
     def count_events() -> int:
         conn = db.connect_readonly(settings.db_path)
@@ -172,8 +187,9 @@ def run_rescan(settings: Settings) -> int:
         finally:
             conn.close()
 
-    before = count_events()
-    writer = start_writer(settings)
+    with closing(db.connect_initialized(settings.db_path)):
+        before = count_events()
+        writer = start_writer(settings)
     tailer = JournalTailer(settings, writer, None, threading.Event())
     tailer.load_state()
     lines, submitted = tailer.rescan()
@@ -194,8 +210,8 @@ def run_rescan(settings: Settings) -> int:
 
 
 def run_market_snapshot(settings: Settings) -> int:
-    prepare_database(settings)
-    writer = start_writer(settings)
+    with closing(db.connect_initialized(settings.db_path)):
+        writer = start_writer(settings)
     snapshotter = MarketSnapshotter(settings.journal_dir, writer)
     captured = snapshotter.capture(trigger="manual")
     writer.barrier(60.0)

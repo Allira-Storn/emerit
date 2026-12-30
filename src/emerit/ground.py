@@ -132,6 +132,27 @@ class Sample:
     tonnes: int
     radius: float | None
     sortie_interval: tuple[str, ...] | None = None
+    ordinal: int = 0
+    commander_scope: str | None = None
+    system_address: int | None = None
+    body_id: int | None = None
+    breakdown: tuple[tuple[str, int], ...] = ()
+
+    @property
+    def key(self) -> str:
+        """Keep old anchors unchanged even when multiple harvests share a timestamp."""
+        return f"{self.at}:{self.ordinal}" if self.ordinal else self.at
+
+    @property
+    def context(self) -> tuple[str | None, int | None, str, int | None]:
+        return self.commander_scope, self.system_address, self.body, self.body_id
+
+    @property
+    def minerals(self) -> tuple[tuple[str, int], ...]:
+        """Only attributed tonnes. An unknown fraction remains in the overall total."""
+        if self.commodity and self.tonnes > 0:
+            return ((self.commodity, self.tonnes),)
+        return self.breakdown
 
 
 @dataclass(slots=True)
@@ -321,14 +342,36 @@ def spot_from_row(row: Mapping[str, Any]) -> Spot:
     )
 
 
+def _mineral_tonnes(raw: Any, total: int) -> tuple[tuple[str, int], ...]:
+    if not raw:
+        return ()
+    try:
+        split = json.loads(raw)
+    except (ValueError, TypeError):
+        return ()
+    if (
+        not isinstance(split, dict)
+        or not all(ore and type(count) is int and count > 0 for ore, count in split.items())
+        or sum(split.values()) > total
+    ):
+        return ()
+    return tuple(split.items())
+
+
 def sample_from_row(row: Mapping[str, Any]) -> Sample:
+    total = int(row.get("tonnes") or 0)
     return Sample(
         at=str(row["at"]),
         body=str(row["body_name"]),
         latitude=float(row["latitude"]),
         longitude=float(row["longitude"]),
         commodity=str(row["commodity"]) if row.get("commodity") else None,
-        tonnes=int(row.get("tonnes") or 0),
+        tonnes=total,
+        ordinal=int(row.get("ordinal") or 0),
+        commander_scope=row.get("commander_scope"),
+        system_address=row.get("system_address"),
+        body_id=row.get("body_id"),
+        breakdown=_mineral_tonnes(row.get("mineral_tonnes"), total),
         sortie_interval=_point_interval(row.get("sortie_interval")),
         radius=float(row["radius"]) if row.get("radius") is not None else None,
     )
@@ -500,6 +543,7 @@ def assign(
             head = group[0]
             if (
                 body_radius
+                and sample.context == head.context
                 and distance_m(sample.latitude, sample.longitude, head.latitude, head.longitude, body_radius) <= reach
             ):
                 group.append(sample)
@@ -515,12 +559,12 @@ class _Drill:
     quand une foreuse y est restée posée (None : elle y est encore)."""
 
     head: Sample
-    collections: list[str]
+    collections: list[Sample]
     until: str | None = None
 
     @property
     def last(self) -> str:
-        return self.collections[-1]
+        return self.collections[-1].at
 
 
 def _drills(
@@ -534,28 +578,30 @@ def _drills(
     foreuses ont été relevées (D231)."""
     drills: list[_Drill] = []
     posed: list[_Drill] = []
-    previous: str | None = None
+    previous: Sample | None = None
     sortie_gap = timedelta(minutes=SORTIE_GAP_MINUTES)
-    for sample in sorted(samples, key=lambda s: s.at):
+    for sample in sorted(samples, key=lambda s: (s.at, s.ordinal)):
         body_radius = sample.radius or radius
         if not body_radius:
             continue
-        if previous is not None and parse_timestamp(sample.at) - parse_timestamp(previous) > sortie_gap:
+        if previous is not None and (
+            previous.context != sample.context or parse_timestamp(sample.at) - parse_timestamp(previous.at) > sortie_gap
+        ):
             for drill in posed:
                 drill.until = drill.last
             posed = []
-        previous = sample.at
+        previous = sample
         best: tuple[float, _Drill] | None = None
         for drill in posed:
             gap = distance_m(sample.latitude, sample.longitude, drill.head.latitude, drill.head.longitude, body_radius)
             if gap <= separation and (best is None or gap < best[0]):
                 best = (gap, drill)
         if best is None:
-            drill = _Drill(sample, [sample.at])
+            drill = _Drill(sample, [sample])
             drills.append(drill)
         else:
             drill = best[1]
-            drill.collections.append(sample.at)
+            drill.collections.append(sample)
         if drill not in posed:
             drill.until = None
             posed.append(drill)
@@ -565,7 +611,7 @@ def _drills(
                 posed.remove(moved)
     if previous is not None:
         for drill in posed:
-            drill.until = previous
+            drill.until = previous.at
     return drills, posed
 
 
@@ -615,7 +661,7 @@ class _RigHistory:
         visits: list[list[Sample]] = []
         previous_time = previous_sortie = None
         gap = timedelta(minutes=SORTIE_GAP_MINUTES)
-        for sample in sorted(samples, key=lambda s: s.at):
+        for sample in sorted(samples, key=lambda s: (s.at, s.ordinal)):
             if not (sample.radius or radius):
                 continue
             moment = parse_timestamp(sample.at)
@@ -625,7 +671,12 @@ class _RigHistory:
                 if owner
                 else None
             )
-            if previous_time is None or moment - previous_time > gap or sortie != previous_sortie:
+            if (
+                previous_time is None
+                or moment - previous_time > gap
+                or sortie != previous_sortie
+                or visits[-1][-1].context != sample.context
+            ):
                 visits.append([])
             visits[-1].append(sample)
             previous_time, previous_sortie = moment, sortie
@@ -650,16 +701,26 @@ def _occupation_peak(
     edges: list[tuple[str, int]] = []
     for drill in drills:
         portions = (
-            groupby(drill.collections, selected.__contains__) if selected is not None else [(True, drill.collections)]
+            groupby(drill.collections, lambda sample: sample.key in selected)
+            if selected is not None
+            else [(True, drill.collections)]
         )
+        # Multiple selected portions can meet at the same native timestamp. Merge their
+        # closed intervals for this physical rig only, keeping ties between different rigs.
+        previous_end: str | None = None
         for included, portion in portions:
             if not included:
                 continue
-            times = list(portion)
-            if len(times) == 1 and end - parse_timestamp(times[0]) > window:
+            readings = list(portion)
+            start, finish = readings[0].at, readings[-1]
+            if len(readings) == 1 and end - parse_timestamp(start) > window:
                 continue
-            until = drill.until if times[-1] == drill.last else times[-1]
-            edges.extend(((times[0], -1), (until or times[-1], 1)))
+            until = (drill.until or finish.at) if finish is drill.collections[-1] else finish.at
+            if previous_end is not None and start <= previous_end:
+                edges[-1] = (max(previous_end, until), 1)
+            else:
+                edges.extend(((start, -1), (until, 1)))
+            previous_end = edges[-1][0]
     cap = max(1, carried)
     busy = peak = 0
     reached: str | None = None
@@ -685,10 +746,10 @@ def harvest_summary(
     première fois (`drill_peak` : `drills`, `drills_at`), la dernière."""
     tonnes: dict[str, int] = {}
     for sample in samples:
-        if sample.commodity:
-            tonnes[sample.commodity] = tonnes.get(sample.commodity, 0) + max(sample.tonnes, 0)
+        for ore, count in sample.minerals:
+            tonnes[ore] = tonnes.get(ore, 0) + count
     drills, drills_at = (
-        history.peak({s.at for s in samples}) if history is not None else drill_peak(samples, radius, carried=carried)
+        history.peak({s.key for s in samples}) if history is not None else drill_peak(samples, radius, carried=carried)
     )
     return {
         "harvests": len(samples),
@@ -729,17 +790,19 @@ def harvest_deposits(
     first harvest. Without a body radius the distance is unknown and the harvests remain in one group.
     """
     groups: list[list[Sample]] = []
-    for sample in sorted(samples, key=lambda s: s.at):
+    for sample in sorted(samples, key=lambda s: (s.at, s.ordinal)):
         body_radius = sample.radius or radius
         best: tuple[float, list[Sample]] | None = None
-        if not body_radius:
-            best = (0.0, groups[0]) if groups else None
-        else:
-            for group in groups:
-                latitude, longitude = centroid(group)
-                gap = distance_m(sample.latitude, sample.longitude, latitude, longitude, body_radius)
-                if gap <= reach and (best is None or gap < best[0]):
-                    best = (gap, group)
+        for group in groups:
+            if sample.context != group[0].context:
+                continue
+            if not body_radius:
+                best = (0.0, group)
+                break
+            latitude, longitude = centroid(group)
+            gap = distance_m(sample.latitude, sample.longitude, latitude, longitude, body_radius)
+            if gap <= reach and (best is None or gap < best[0]):
+                best = (gap, group)
         if best is not None:
             best[1].append(sample)
         else:
@@ -748,12 +811,14 @@ def harvest_deposits(
         pairs = []
         for i, first in enumerate(groups):
             for j in range(i + 1, len(groups)):
+                if first[0].context != groups[j][0].context:
+                    continue
                 body_radius = first[0].radius or radius
                 a, b = centroid(first), centroid(groups[j])
                 gap = distance_m(a[0], a[1], b[0], b[1], body_radius) if body_radius else 0.0
                 pairs.append((gap, i, j))
         for _gap, i, j in sorted(pairs):
-            union = sorted([*groups[i], *groups[j]], key=lambda s: s.at)
+            union = sorted([*groups[i], *groups[j]], key=lambda s: (s.at, s.ordinal))
             if _fits(union, radius, reach):
                 groups[i] = union
                 del groups[j]
@@ -778,11 +843,6 @@ def letter_index(letter: str | None) -> int:
             return -1
         value = value * 26 + ord(char) - ord("A") + 1
     return value - 1
-
-
-def _main_commodity(summary: Mapping[str, Any]) -> str | None:
-    commodities = summary.get("commodities") or []
-    return str(commodities[0][0]) if commodities else None
 
 
 def _same_ore(noted: str | None, harvested: str | None) -> bool:
@@ -834,12 +894,15 @@ def _deposit_entries(
         summary = harvest_summary(group, radius, carried, history=history)
         latitude, longitude = centroid(group)
         body_radius = group[0].radius or radius
-        ore = _main_commodity(summary)
+        # Tonnage is evidence of extraction, not a way to resolve competing deposit identities.
+        ores = {sample.commodity for sample in group}
+        ore = next(iter(ores)) if len(ores) == 1 else None
         best: tuple[float, dict[str, Any]] | None = None
         if body_radius:
             for entry in entries:
                 if (
-                    entry["deposit"] is None
+                    ore is None
+                    or entry["deposit"] is None
                     or entry["deposit"].capture_separate
                     or entry["harvest"] is not None
                     or not _same_ore(entry["commodity"], ore)
@@ -853,7 +916,7 @@ def _deposit_entries(
             noted["harvest"], noted["samples"] = summary, group
             noted["updated_at"] = max(filter(None, (noted["updated_at"], summary["last"])), default=None)
             noted["first_at"] = min(filter(None, (noted["first_at"], group[0].at)))
-            noted["anchors"].append(f"harvest:{group[0].at}")
+            noted["anchors"].append(f"harvest:{group[0].key}")
             continue
         entries.append(
             {
@@ -870,8 +933,8 @@ def _deposit_entries(
                 "updated_at": summary["last"],
                 "first_at": group[0].at,
                 "proposal": None,
-                "key": f"harvest:{group[0].at}",
-                "anchors": [f"harvest:{group[0].at}"],
+                "key": f"harvest:{group[0].key}",
+                "anchors": [f"harvest:{group[0].key}"],
                 "fresh": False,
             }
         )
@@ -1177,7 +1240,7 @@ def body_rows(
                 "harvest": summary,
                 "updated_at": last,
                 "children": _finish(entries, captures, body_radius, deposit_reach),
-                "key": f"loose:{group[0].at}" if group else f"loose:deposit:{kept[0].id}",
+                "key": f"loose:{group[0].key}" if group else f"loose:deposit:{kept[0].id}",
                 "home": LOOSE_HOME,
             }
         )
@@ -1200,7 +1263,7 @@ def working_rigs_by_commodity(
             for sample in child.get("samples") or ():
                 harvests.append(sample)
                 if child["state"] not in STATES and sample.commodity and sample.tonnes > 0:
-                    eligible.setdefault(sample.commodity, set()).add(sample.at)
+                    eligible.setdefault(sample.commodity, set()).add(sample.key)
         history = _RigHistory(harvests, radius, carried, sorties)
         for ore, times in eligible.items():
             count, _ = history.peak(times)

@@ -1057,6 +1057,8 @@ class BgsStrategyRules:
     approach_min_hours: float = 20.0
     # heure du tick BGS d'un système (D156) : lue sur plus d'historique que les tendances
     tick_history_days: int = 30
+    election_groups: tuple[tuple[str, ...], ...] = ()
+    combat_only: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1651,6 +1653,7 @@ class GameRules:
     bgs_goals: BgsGoalRules = field(default_factory=BgsGoalRules)
     criminal_port_governments: tuple[str, ...] = ()
     lawful_port_governments: tuple[str, ...] = ()
+    pledge_cooldown_days: tuple[int, int] | None = None
 
     # --- Powerplay ---------------------------------------------------------------------------------------
 
@@ -2737,7 +2740,23 @@ def _strategy(section: Any) -> StrategyRules:
     base = StrategyRules()
     raw_bgs = section.get("bgs") if isinstance(section.get("bgs"), dict) else {}
     bgs_base = BgsStrategyRules()
+
+    def governments(values: Any) -> tuple[str, ...]:
+        keys = _bgs_strings(values, "[strategy.bgs] governments")
+        if not set(keys).issubset(terms.keys("government")):
+            raise ValueError("[strategy.bgs] expected government keys from the game catalogue")
+        return keys
+
+    groups = raw_bgs.get("election_groups", [])
+    if not isinstance(groups, list):
+        raise ValueError("[strategy.bgs] election_groups must be a list of groups")
+    election_groups = tuple(governments(group) for group in groups)
+    combat_only = governments(raw_bgs.get("combat_only", []))
+    if any(set(combat_only).intersection(group) for group in election_groups):
+        raise ValueError("[strategy.bgs] combat_only cannot belong to an election group")
     bgs = BgsStrategyRules(
+        election_groups=election_groups,
+        combat_only=combat_only,
         **{
             name: _positive(raw_bgs.get(name), float(getattr(bgs_base, name)), f"[strategy.bgs] {name}")
             for name in (
@@ -3159,6 +3178,12 @@ def parse_rules(
     if "goals" in bgs and bgs["goals"] is None:
         raise ValueError("[bgs.goals] must be a table")
     powerplay = data.get("powerplay") if isinstance(data.get("powerplay"), dict) else {}
+    cooldown = None
+    if "pledge_cooldown_days" in powerplay:
+        days = powerplay["pledge_cooldown_days"]
+        if not isinstance(days, list) or len(days) != 2 or any(type(day) is not int or day < 1 for day in days):
+            raise ValueError("powerplay.pledge_cooldown_days requires two positive integers")
+        cooldown = (days[0], days[1])
     hq_raw = powerplay.get("headquarters") if isinstance(powerplay.get("headquarters"), dict) else {}
     headquarters = {str(canonical_power(power)): str(system) for power, system in hq_raw.items()}
     bonuses_raw = powerplay.get("bonuses") if isinstance(powerplay.get("bonuses"), dict) else {}
@@ -3227,6 +3252,7 @@ def parse_rules(
     measured = _measured_priors(priors_data)
     return GameRules(
         schema_version=int(data.get("schema_version", 1)),
+        pledge_cooldown_days=cooldown,
         reference_date=str(data.get("reference_date", "")),
         hostile_states=tuple(
             str(s) for s in powerplay.get("hostile_states") or ("Exploited", "Fortified", "Stronghold")

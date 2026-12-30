@@ -24,16 +24,65 @@ def dump(samples: dict[str, Any]) -> str:
     return json.dumps(samples, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
 
 
+# Only these exact observations and recommendations change in the historical samples.
+_BGS_REVISIONS = (
+    (
+        "Proches de la retraite : 1 · sources d'expansion : 0",
+        "Risques de retrait 1 · sources d’expansion possibles 0",
+    ),
+    (
+        "1 jour(s) gagné(s) contre 3 ; premier à quatre jours.",
+        "1 jour gagné contre 3.",
+    ),
+    (
+        "retraite : 2,0\u202f% d'influence",
+        "risque de retrait à 2,0\u202f% d’influence",
+    ),
+    (
+        "Sous 2,5\u202f% une faction non native se retire après six jours ; le cinquième jour actif est "
+        "celui où il faut tout rendre (sauf système d'origine, ou trois factions ou moins).",
+        "Sous 2,5\u202f% d’influence, une faction non native risque un retrait. Vérifie son origine et son"
+        " état en jeu.",
+    ),
+    (
+        "Déstabilisation Powerplay de 4\u202f800 pts en 24 h : si elle passe par des meurtres, c'est M.A. "
+        "Faction Corp. qui perd de l'influence.",
+        "La sape Powerplay atteint 4\u202f800 pts en 24 h. Ce chiffre ne permet pas d’attribuer une baisse"
+        " d’influence à une attaque.",
+    ),
+    (
+        "Pousser M.A. Faction Corp. ici (missions, commerce rentable à ses stations, données "
+        "d'exploration, primes qu'elle émet) jusqu'à rejoindre le contrôleur : le conflit qui suit "
+        "décide du contrôle.",
+        "Soutiens M.A. Faction Corp. par ses missions, le commerce rentable et l’exploration à ses "
+        "stations ou les primes qu’elle émet. Surveille l’écart avec le contrôleur.",
+    ),
+    (
+        "Guerre : zones de conflit de son côté (deux Low battent une High) ; le reste ne compte plus.",
+        "Vérifie le type de conflit, sa phase et les deux camps avant d’agir.",
+    ),
+    (
+        "Toutes les autres factions montent au prorata : actions négatives contre elle probables "
+        "(meurtres, missions échouées).",
+        "Plusieurs rivales gagnent de l’influence. La cause de la baisse reste inconnue.",
+    ),
+)
+
+
 def with_influence_units(samples: dict[str, Any]) -> dict[str, Any]:
     """Apply the deliberate BGS wording changes to the historical French golden samples."""
     data = json.loads(json.dumps(samples, ensure_ascii=False))
 
-    # The formatted conflict kind is part of the old sentence, so match its fixed surrounding text.
+    # All closing rivals in these historical samples carry the same forecast.
     def update(value: Any) -> Any:
         if isinstance(value, str):
-            value = value.replace(" pts", " pt infl.")
-            value = value.replace("Le contrôle est en jeu : un conflit (", "Contrôle en jeu : conflit (")
-            return value.replace(") éclate quand deux factions se rejoignent.", ") si deux factions se rejoignent.")
+            value = value.replace(" pts", " pt infl.").replace("Conflit proche", "Écart faible")
+            for kind in ("guerre", "élection entre deux factions Corporation, guerre sinon"):
+                value = value.replace(
+                    f"Le contrôle est en jeu : un conflit ({kind}) éclate quand deux factions se rejoignent.",
+                    "À égalité, conflit possible pour le contrôle : guerre.",
+                )
+            return value
         if isinstance(value, list):
             return [update(item) for item in value]
         if isinstance(value, dict):
@@ -51,6 +100,17 @@ def with_influence_units(samples: dict[str, Any]) -> dict[str, Any]:
 
     def annotate_bgs_points(value: Any) -> Any:
         if isinstance(value, str):
+            # Front has a received war. Only the gap remains in its comparison.
+            value = value.replace(
+                "du contrôleur Pirates (Indépendants, Anarchie) ; conflit possible : guerre.",
+                "du contrôleur Pirates (Indépendants, Anarchie).",
+            )
+            value = value.replace(
+                "du contrôleur Tierce (Fédération, Démocratie) ; conflit possible : guerre.",
+                "du contrôleur Tierce (Fédération, Démocratie).",
+            )
+            for before, after in _BGS_REVISIONS:
+                value = value.replace(before, after)
             # This historical synthetic sample uses decimal influence points and integer Powerplay points.
             return re.sub(r"(?<![\d ])([+−-]?\d+,\d) pts\b", r"\1 pt infl.", value)
         if isinstance(value, list):

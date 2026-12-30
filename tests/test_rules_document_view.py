@@ -86,11 +86,16 @@ def test_situations_use_the_loaded_targets_requirements_and_game_terms(interface
         assert by_key["unclassified"][1:] == [lang.tr("Cible non renseignée"), "fieldwork"]
         mining_needs = (
             (
-                lang.tr("anneaux de ton système d’appui"),
+                "un anneau ou un gisement de surface dans ton système d’appui"
+                if interface == "fr"
+                else "a ring or a surface deposit in your Power’s support system",
                 lang.tr("marché du système à acquérir"),
             )
             if section.key.endswith("acquisition")
-            else (lang.tr("des anneaux"), lang.tr("un marché"))
+            else (
+                ("un anneau ou un gisement de surface" if interface == "fr" else "a ring or a surface deposit"),
+                lang.tr("un marché"),
+            )
         )
         assert by_key["sell_mined_resources"][1:] == [
             lang.tr("Type de cible admis"),
@@ -446,6 +451,15 @@ def test_native_activity_conditions_follow_the_open_documents_language(settings,
         assert table.cell_anchors == {(0, 1): activities.payment_anchor(activity.key)}
         fields = {row[0]: row[1] for row in table.rows}
         assert lang.tr("Ce qu'il faut sur place") in fields
+        if activity.key == "sell_mined_resources":
+            expected = (
+                "un anneau ou un gisement de surface, un marché"
+                if interface == "fr"
+                else "a ring or a surface deposit, a market"
+            )
+            assert fields[lang.tr("Ce qu'il faut sur place")] == expected
+            assert expected in sheet.render_text(document, lang=lang)
+            assert expected in sheet.render_html_doc(document, lang=lang)
         for field, actual in (
             ("detail", section.blocks[0][1]),
             ("note", fields.get(lang.tr("Conditions de lieu"))),

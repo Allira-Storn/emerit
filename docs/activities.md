@@ -9,6 +9,13 @@ entries on the local-activities panel. The hostile-agent label remains provision
 selected in Settings › Game profile › Game terms.
 Discord messages use the terms for each channel's chosen language. This page summarises it.
 
+The Rules screen lists the initial three-day cooldown for changing powers and the seven-day
+cooldown for subsequent changes. Both durations come from
+[Frontier's Law & Disorder Update 1, 15 December 2026](https://steamcommunity.com/games/elitedangerous/announcements/detail/672888073616361997).
+Check the timer in game. Emerit does not infer a personal deadline from journals or apply
+the rule to leaving a power without joining another. Older custom rule files that omit
+`powerplay.pledge_cooldown_days` show no estimate.
+
 ## Mining sessions language and recorded facts
 
 The Mining sessions screen keeps its four summaries, tables, column help and
@@ -479,7 +486,8 @@ collection and deposits that last. With six rigs a harvest becomes available rou
 transfer preserves merit eligibility for cargo already in the Rhino. When the transfer empties a full hold, ore
 released by the refinery in that same second can be unpaid. For acquisition, the engine compares buyers in the
 target with both ground deposits and compatible rings in each support. Ground and asteroid options are priced
-separately. The Rhino loop requires no limpet restock.
+separately. The Rules screen lists both options for mined resources. A support system can
+provide a surface site even when it has no rings. The Rhino loop requires no limpet restock.
 
 **A Rhino loop at the size of the ship's hold** (6 October 2026). The working rate of a Rhino loop is the rig count
 for the selected mineral and body multiplied by the rate of one rig at work over your sorties (the theoretical ceiling of a rig relieved in

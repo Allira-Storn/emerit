@@ -219,8 +219,8 @@ def _assert_initial_choice_lot(cfg, monkeypatch, language):
     statements = []
     original = db.connect
 
-    def connect(path):
-        conn = original(path)
+    def connect(path, **kwargs):
+        conn = original(path, **kwargs)
         conn.set_trace_callback(statements.append)
         return conn
 
@@ -309,13 +309,38 @@ def test_own_initial_creation_is_after_the_probe_and_bound_to_its_real_identity(
     assert result.attempt.context.db_identity is not None
 
 
+@pytest.mark.parametrize("replace_file", [False, True])
+def test_initial_creation_refuses_a_lost_file_before_writing_choices(cfg, monkeypatch, replace_file):
+    other = replace(cfg, data_dir=cfg.data_dir.with_name("another profile"))
+    create(other)
+    original = flow.prepare_database
+
+    def prepare(settings, **kwargs):
+        prepared = original(settings, **kwargs)
+        if replace_file:
+            other.db_path.replace(settings.db_path)
+        else:
+            settings.db_path.unlink()
+        return prepared
+
+    monkeypatch.setattr(flow, "prepare_database", prepare)
+    result = save(cfg)
+    assert result.state == "safe_failure" and result.reason == "changed"
+    assert result.commit_state == "not_attempted" and result.attempt is None
+    if replace_file:
+        assert "ui:welcomed" not in read_meta(cfg)
+    else:
+        assert not cfg.db_path.exists()
+
+
 def test_initial_creation_never_adopts_another_journal_context_during_maintenance(cfg, monkeypatch):
     original = flow.prepare_database
     journal = cfg.journal_dir
 
-    def prepare(settings):
-        original(settings)
+    def prepare(settings, **kwargs):
+        prepared = original(settings, **kwargs)
         object.__setattr__(settings, "journal_dir", journal.with_name("changed synthetic journals"))
+        return prepared
 
     monkeypatch.setattr(flow, "prepare_database", prepare)
     try:
@@ -382,9 +407,9 @@ def test_commit_or_cleanup_uncertainty_is_fatal_and_never_claims_an_unsaved_succ
     original = db.connect
     calls = []
 
-    def connect(path):
+    def connect(path, **kwargs):
         calls.append(path)
-        conn = original(path)
+        conn = original(path, **kwargs)
         return conn if len(calls) == 1 else ConnectionFault(conn, **{fault: True})
 
     monkeypatch.setattr(db, "connect", connect)
@@ -407,9 +432,9 @@ def test_maintenance_cleanup_uncertainty_is_fatal_before_the_choice_connection(c
     original = db.connect
     calls = []
 
-    def connect(path):
+    def connect(path, **kwargs):
         calls.append(path)
-        return ConnectionFault(original(path), close=True)
+        return ConnectionFault(original(path, **kwargs), close=True)
 
     monkeypatch.setattr(db, "connect", connect)
     result = save(cfg)

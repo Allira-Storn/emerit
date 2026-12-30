@@ -97,12 +97,12 @@ the rates stay a measurement.
 Synthetic example. A Stronghold starting at 49% of its band incurs (0.49 − 0.25) × 5/24 × 1,000,000 = 50,000 erosion
 points. If the counter stays there, real undermining is zero.
 
-Emerit therefore reads the post-tick progress from any reading of the cycle (progress + (undermining −
+Emerit therefore reads the post-tick progress from a complete reading of the cycle (progress + (undermining −
 reinforcement) ÷ band), removes the erosion from the counter of every reading, and computes the window, the pace,
 the projection and the previous cycles on **real undermining** only. The erosion is shown apart ("tick erosion") and
-is never called undermining nor an attack. It is constant over the cycle, so it is read on the cycle's last reading
-whose progress reads (read, decoded or recomputed, see below), never on one without a readable progress, which would
-misclassify erosion as undermining. Across 54 system-cycles in cycles 2957–2959 that error amounted to 56,966
+is never called undermining nor an attack. Erosion stays constant throughout the cycle. Emerit estimates it
+from the latest complete pair with readable progress (read, decoded or recomputed, see below). Treating
+erosion as undermining across 54 system-cycles in cycles 2957–2959 added 56,966
 points. Erosion is capped at the observed undermining total.
 
 The window ends at the system's **last reading**, not at the present: the 6, 24 or 72 hours before that reading,
@@ -113,6 +113,26 @@ previous calculation changed 132–173 rates. A window reaching back to the tick
 cycle's average and says so ("au rythme du cycle"). A reading older than `stale_hours` (24 h) no longer measures
 recent undermining: its window says so ("jusqu'au relevé d'il y a 2 j"), and the power tile counts fresh readings
 only ("aucun relevé de moins de 24 h").
+
+When reinforcement is missing, a complete pair with readable progress from the same cycle can still
+establish erosion. Without one, the sheet shows the dated raw undermining counter separately. A positive
+raw value cannot establish how much came from other players. The net value stays unknown in totals,
+charts, past cycles and personal comparisons. A measured zero still gives zero real undermining.
+
+A defence window uses only observations that report both counters together. A measured zero counts.
+If either counter is missing at the start of the window, Emerit uses the surrounding complete pairs
+within that cycle under the usual interpolation rule. For example, two readings at 100,000 undermining
+points with a missing counter between them give zero recent undermining. The estimate marker applies
+if either counter required interpolation.
+
+If the latest reading lacks either counter, the Strategy screen marks it as incomplete. The sheet still
+shows the known position and each measured counter at its own time. The gauge omits the breakdown
+when the cycle start cannot be reconstructed. There is no measured window,
+pace or projection for that reading. A position already below the floor remains critical. A complete
+reading too close to the tick has a separate explanation. Personal comparisons use the last measurement
+of their own counter. A past cycle ending with an incomplete pair is left out of the deficit calculation.
+At exactly 0% an opposing system is still on its floor. With no measured pace the card shows the net
+point still needed to cross it.
 
 The counter at the start of a window (6, 24 or 72 h) or of a Recap period is the last reading before it when that
 reading is less than `sample_gap_minutes` older (60, `[powerplay.control]`: the history keeps one sample an hour)
@@ -278,9 +298,43 @@ choice keeps the same internal key as earlier versions.
   (`[powerplay.control] conflict_min_powers`, Ian Doncaster's reference card); another power alone past it "a passé le
   seuil de conflit".
 - **The followed faction**: BGS emergencies (control lost or threatened, wars being lost, retreat), what to
-  consolidate (thin controls) and what to conquer (systems where it is close to the controller, with the influence
-  gap and the kind of conflict that would follow — an election between two factions of the same government, a war
-  otherwise).
+  consolidate (thin controls) and where it is close to taking control. Expand the reasons on a card to
+  see the influence gap and the possible conflict type.
+
+The forecast uses the government groups in the [strategy rules](../src/emerit/data/game_rules.toml).
+An election is possible within the social group (Communism, Confederacy, Cooperative, Democracy),
+within the autocratic group (Dictatorship, Feudal, Patronage, Prison Colony), or between two
+Corporate factions. When both governments are unambiguous, different groups suggest war,
+as does any pairing with Anarchy, including two Anarchy factions.
+Theocracy can belong to either the social or the autocratic group. Emerit shows both possibilities
+for ambiguous, missing or unclassified governments and when older custom rules lack the groups.
+
+This estimate follows Andrew van der Stock’s BGS guide, draft 4.0 of 29 December 2026, printed
+page 69, tables 13 and 14, and the [Nova Force BGS guide](https://novaforce.com/guides/bgs/).
+The groups cannot establish eligibility, distinguish war from civil war or predict a start date.
+Emerit withholds the forecast when either influence is missing or at or below the local
+conflict floor. It also withholds it during a reported conflict involving either faction.
+A reading at the floor does not settle whether a conflict can occur.
+The card keeps the gap and reports the observed phase for the followed faction. A forecast alone
+never prompts election or combat instructions.
+
+A pending conflict calls for preparation. Before suggesting a combat
+or election activity, the card checks the conflict type, both active
+factions and the age of all three readings. If any of these checks
+fails, it asks you to verify the conflict. If a simultaneous or newer
+recovery report contradicts a faction state, the card and the faction
+summary ask you to check the phase. Other states and the historical
+observations are preserved. Reported scores remain
+visible even when the outcome is uncertain. [Frontier's explanation
+of conflict scoring](https://store.steampowered.com/news/posts/?appids=359320&enddate=1568319342&feed=steam_community_announcements)
+describes early finishes and a daily score separate from influence.
+
+The retreat counter requires a known low influence value and an
+identified controller other than the followed faction. The card distinguishes risk from a reported
+pending or active retreat. Several systems can be possible expansion
+sources at once. A rise in another faction's influence or a burst of
+Powerplay undermining cannot explain a fall in influence on its own.
+See the [sources and limits of BGS goals](bgs-goals.md).
 
 A card reads in seven lines: its priority as a chip in the severity's colour, ★ or ☆ and
 the name, ⧉ (copy the name) and "★ ▾" (the system's menu: open the sheet, copy, target, share the card), the
@@ -740,8 +794,8 @@ terminal, `emerit strategy --json`, the system sheet's document, the alert memor
 "recent", "at_tick"…; "effort", your merit rate, never leaves) and silence a target reason by its kind
 ("squad_target", "perso_target", "pinned"), never by the displayed word, which would no longer match once rendered in
 English. The "Au tick" rows carry their codes (`change_key`: lost, down, up, acquired; `to_state`, `leader`, `power`,
-`state_key`), and the rival of a BGS approach its allegiance and government, with the conflict as a key ("election",
-"war", "either"): the report and the alerts say them in their language. Strategy thus speaks English in the English
+`state_key`), and the rival of a BGS approach its allegiance and government, with an optional forecast key
+("election", "war" or "either"). The report and alerts use their own language. Strategy thus speaks English in the English
 interface, and the "Game terms" setting finally applies to the cards: the French
 interface with the English client's terms says "sous son plancher : descend en Exploited au tick". The sentences never
 put an article before a game term ("conflit possible : guerre", was "un conflit serait une guerre"; "Aucun soutien
@@ -865,12 +919,20 @@ an immediate message.
   alert for the same rival before the chosen quiet period unless the level rises. These alerts and the observed
   influence change in the Recap screen use `inf. pts` (`pt infl.` in French): a change of 3.1 points means the
   influence percentages differ by 3.1. Mission influence steps and Powerplay control points are separate quantities.
+  A small gap describes influence alone. An existing conflict or contradictory reports
+  about either faction suppress the forecast without suppressing the measured gap.
+  When the followed faction controls the system, the alert gives a shared forecast once if it applies
+  to every rival. Otherwise each forecast appears alongside its rival. The forecast does not change
+  which rivals qualify, their order or the time between alerts.
 - **BGS conflict alert**: the separate **The faction's pending or ongoing conflicts** option covers a pending or
   ongoing war, civil war or election involving the BGS channel's faction. It requires an explicit conflict
   observation naming both factions; a faction state alone is not enough. It does not require a narrowing influence
   gap. The score is shown as days won by the channel's faction and its opponent, in that order. Missing scores stay
   unknown rather than becoming zeroes; 0–2 is not a final defeat. The observation time is not the conflict's start
   time, and old or unknown observation times remain visible.
+  Only the latest report for a pair of factions in that system qualifies,
+  even if its conflict type has changed. Contradictions at the same time
+  need a newer report. The underlying observations remain in history.
   The conflict uses the same severity assessment as its Strategy card. An observed move from pending to under way,
   or an increase to critical severity, can trigger a further alert. A score change within the same phase and
   severity, such as 0–2 to 0–3, follows the selected BGS reminder interval rather than sending on every point.

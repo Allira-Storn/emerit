@@ -1904,17 +1904,26 @@ def _universe(
     if "planetary" in methods:
         # A personal deposit or harvest can identify a body before its FSS signal.
         # Read the sparse observation tables once, before joining eligible systems.
-        observed_sites = """
+        sample_filter, sample_params = repo.ground_evidence_filter(conn, sessions=False)
+        session_filter, session_params = repo.ground_evidence_filter(conn, sessions=True)
+        mixed_ore = ""
+        if conn.execute("PRAGMA user_version").fetchone()[0] >= 82:
+            mixed_ore = (
+                " OR EXISTS (SELECT 1 FROM json_each("
+                "CASE WHEN json_valid(mineral_tonnes) THEN mineral_tonnes END)"
+                " WHERE type='integer' AND value>0)"
+            )
+        observed_sites = f"""
             WITH sites(system_address, body_name) AS (
                 SELECT system_address, body_name FROM ground_samples
-                 WHERE reason = 'harvest' AND tonnes > 0 AND commodity != ''
+                 WHERE reason = 'harvest' AND tonnes > 0 AND (commodity != ''{mixed_ore}) AND {sample_filter}
                 UNION SELECT system_address, body_name FROM ground_deposits WHERE commodity != ''
                 UNION SELECT g.system_address, g.body_name FROM ground_spots g,
                     json_each(CASE WHEN json_valid(g.deposits) THEN g.deposits ELSE '[]' END) d
                  WHERE d.type = 'object' AND json_extract(d.value, '$.commodity') != ''
-                UNION SELECT m.system_address, m.body_name FROM mining_sessions m,
-                    json_each(CASE WHEN json_valid(m.refined) THEN m.refined ELSE '{}' END) r
-                 WHERE m.vehicle IS NOT NULL AND m.tons > 0 AND r.value > 0
+                UNION SELECT system_address, body_name FROM mining_sessions,
+                    json_each(CASE WHEN json_valid(refined) THEN refined ELSE '{{}}' END) r
+                 WHERE vehicle IS NOT NULL AND tons > 0 AND r.value > 0 AND {session_filter}
             )
             SELECT DISTINCT sites.system_address, s.name FROM sites
             JOIN systems s ON s.system_address = sites.system_address
@@ -1945,7 +1954,7 @@ def _universe(
             rows = conn.execute("SELECT DISTINCT system_address, star_system FROM bodies WHERE mining_locations > 0")
         for row in rows:
             systems.setdefault(int(row[0]), row[1])
-        for row in conn.execute(observed_sites, site_params):
+        for row in conn.execute(observed_sites, (*sample_params, *session_params, *site_params)):
             systems.setdefault(int(row[0]), row[1])
     for row in conn.execute(
         "SELECT DISTINCT system_address, star_system FROM signal_sightings WHERE signal_class LIKE 'res%'"
@@ -2595,13 +2604,21 @@ def _prospect_summary(
     return _joined(prose.text(N_(" ; ")), parts) or None
 
 
-def _ground_refined(conn: sqlite3.Connection, address: int) -> dict[str, dict[str, int]]:
+def _ground_refined(
+    conn: sqlite3.Connection, address: int, memo: dict[Any, Any] | None = None
+) -> dict[str, dict[str, int]]:
     """Ce que tes sorties du Rhino ont raffiné sur chaque corps du système (nom en minuscules -> marchandise -> tonnes),
     essais compris : une marchandise trouvée sur un corps y est présente, quel que soit le rythme de la sortie."""
     out: dict[str, dict[str, int]] = {}
+    if memo is None:
+        memo = {}
+    if "ground_session_filter" not in memo:
+        memo["ground_session_filter"] = repo.ground_evidence_filter(conn, sessions=True)
+    admitted, parameters = memo["ground_session_filter"]
     for row in conn.execute(
-        "SELECT body_name, refined FROM mining_sessions WHERE system_address = ? AND vehicle IS NOT NULL AND tons > 0",
-        (address,),
+        "SELECT body_name, refined FROM mining_sessions WHERE system_address = ? AND vehicle IS NOT NULL AND tons > 0"
+        f" AND {admitted}",
+        (address, *parameters),
     ):
         try:
             refined = json.loads(row["refined"] or "{}")
@@ -2643,8 +2660,10 @@ def ground_seen_by_body(conn: sqlite3.Connection, address: int) -> dict[str, set
     for body, noted in _ground_noted(repo.ground_spots(conn, address), repo.ground_deposits(conn, address)).items():
         out.setdefault(body, set()).update(noted)
     for row in repo.ground_samples(conn, address):
-        if row["reason"] == "harvest" and row["tonnes"] and row["commodity"]:
-            out.setdefault(str(row["body_name"]).strip().lower(), set()).add(str(row["commodity"]))
+        if row["reason"] == "harvest":
+            sample = ground.sample_from_row(dict(row))
+            for ore, _ in sample.minerals:
+                out.setdefault(sample.body.strip().lower(), set()).add(ore)
     return out
 
 
@@ -2688,7 +2707,7 @@ def _ground_rigs(
                 deposit_reach=rules.rhino.deposit_radius_m,
                 sortie_reach=rules.rhino.rig_range_m,
             )
-            observed = {sample.commodity: 0 for sample in harvests if sample.commodity and sample.tonnes > 0}
+            observed = {ore: 0 for sample in harvests for ore, _ in sample.minerals}
             observed.update(ground.working_rigs_by_commodity(rows, radius, rules.rhino.max_rigs, visits))
             counts[body.strip().lower()] = observed
     if memo is not None:
@@ -2707,7 +2726,7 @@ def _bodies(
     que tes sorties du Rhino y ont raffiné (`refined`) et les minerais que tu as notés à leurs emplacements
     (`noted`)."""
     out: list[dict[str, Any]] = []
-    refined = _ground_refined(conn, address)
+    refined = _ground_refined(conn, address, memo)
     spots, deposits = repo.ground_spots(conn, address), repo.ground_deposits(conn, address)
     noted = _ground_noted(spots, deposits)
     counts = _ground_rigs(conn, address, rules, spots, deposits, memo) if rules is not None else {}

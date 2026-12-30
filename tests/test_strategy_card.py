@@ -279,7 +279,7 @@ def test_each_card_shows_every_figure_its_effort_first_advice_and_warnings(
                     assert widget.more_button.text() == lang.ntr(*card_view.MORE_REASONS_WORDS, count).format(count)
                     listed = [line for line in _text(widget.reasons_label).split("\n") if line]
                     assert listed == [_flat(f"· {say(reason.text, ui, code)}") for reason in others]
-                    assert widget.more_button.toolTip().count("· ") == count
+                    assert [_flat(line) for line in widget.more_button.toolTip().splitlines()] == listed
                     assert not widget.reasons_label.isVisibleTo(widget)
                     widget.set_unfolded(True)
                     assert widget.reasons_label.isVisibleTo(widget)

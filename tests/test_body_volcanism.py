@@ -208,8 +208,11 @@ def test_v80_migration_preserves_counts_without_inventing_dates(monkeypatch):
                 " VALUES(?,1,?,4,?,'journal')",
                 (ADDRESS, BODY, SCAN),
             )
-        schema.initialize(conn)
+        with monkeypatch.context() as patch:
+            patch.setattr(schema, "SCHEMA_VERSION", 81)
+            schema.initialize(conn)
         schema.migrate_v81(conn)
+        schema.initialize(conn)
         assert conn.execute(
             "SELECT mining_locations,mining_locations_at,mining_locations_source,body_description_at FROM bodies"
         ).fetchone() == (4, None, None, None)

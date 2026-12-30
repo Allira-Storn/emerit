@@ -4,11 +4,13 @@
 """Identity is captured only from synthetic raw journals and committed per file."""
 
 import json
+import math
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from emerit import fleet
+from emerit import candidates, fleet, ground
 from emerit.journal.events import RETAINED_EVENTS
 from emerit.journal.status import SurfaceStatus
 from emerit.journal.tailer import JournalTailer
@@ -295,9 +297,7 @@ def test_an_extra_harvest_ton_is_applied_once_after_rollback(settings, monkeypat
         assert [row[0] for row in conn.execute("SELECT tonnes FROM ground_samples")] == [2]
 
 
-def test_queue_refusal_keeps_original_ground_ops_and_defers_feed_until_acceptance(settings, monkeypatch):
-    journal(settings, "Journal.synthetic.01.log", [("MiningRefined", {"Type": "iridium", "SystemAddress": 123})])
-    writer = writer_for(settings)
+def refuse_next_submission(writer, monkeypatch):
     original = writer.submit_many_receipt
     refused = [False]
 
@@ -310,6 +310,12 @@ def test_queue_refusal_keeps_original_ground_ops_and_defers_feed_until_acceptanc
         return original(*args, **kwargs)
 
     monkeypatch.setattr(writer, "submit_many_receipt", refuse_once)
+
+
+def test_queue_refusal_keeps_original_ground_ops_and_defers_feed_until_acceptance(settings, monkeypatch):
+    journal(settings, "Journal.synthetic.01.log", [("MiningRefined", {"Type": "iridium", "SystemAddress": 123})])
+    writer = writer_for(settings)
+    refuse_next_submission(writer, monkeypatch)
     tailer, submitted, committed = ground_reader(settings, writer)
     assert tailer.run_once() == 0 and submitted == committed == []
 
@@ -365,3 +371,292 @@ def test_two_files_compose_harvest_only_after_the_original_predecessor_commits(s
         assert [row[0] for row in conn.execute("SELECT tonnes FROM ground_samples")] == [2]
         assert conn.execute("SELECT count(*) FROM journal_events").fetchone()[0] == 2
         assert all(row[0] > 0 for row in conn.execute("SELECT offset_bytes FROM journal_files"))
+
+
+def refined(ore, second=0, system=123):
+    return "MiningRefined", {
+        "timestamp": (NOW + timedelta(seconds=second)).isoformat(),
+        "Type": ore,
+        "SystemAddress": system,
+    }
+
+
+def harvests(settings, system=123):
+    with closing(db.connect_readonly(settings.db_path)) as conn:
+        return [
+            ground.sample_from_row(dict(row))
+            for row in repo.ground_samples(conn, system, all_scopes=True)
+            if row["reason"] == "harvest"
+        ]
+
+
+@pytest.mark.parametrize(
+    ("ores", "expected"),
+    [
+        (["iridium", "$Iridium_Name;", "IRIDIUM"], {"iridium": 3}),
+        (["iridium", "monazite", "iridium"], {"iridium": 2, "monazite": 1}),
+        (["iridium", None, ""], {"iridium": 1}),
+        ([None, "monazite", 7], {"monazite": 1}),
+        ([None, " ", 7], {}),
+    ],
+    ids=["homogeneous", "mixed", "unknown-after", "unknown-first", "unknown-only"],
+)
+@pytest.mark.parametrize("step", [0, 1], ids=["same-time", "successive"])
+def test_surface_burst_attributes_each_tonne_to_its_own_mineral(settings, ores, expected, step):
+    journal(settings, "Journal.synthetic.01.log", [refined(ore, index * step) for index, ore in enumerate(ores)])
+    writer = writer_for(settings)
+    try:
+        tailer, _, _ = ground_reader(settings, writer)
+        assert tailer.run_once() == len(ores) and writer.barrier(10)
+        assert tailer.run_once() == 0
+    finally:
+        writer.stop()
+    samples = harvests(settings)
+    summary = ground.harvest_summary(samples, None)
+    assert summary["tonnes"] == len(ores)
+    assert dict(summary["commodities"]) == expected
+    assert summary["harvests"] == summary["drills"] == 1
+    assert samples[0].at == NOW.isoformat() == summary["drills_at"]
+    rows = ground.body_rows([], samples)
+    assert ground.seen_commodities(rows) == set(expected)
+    if sum(expected.values()) == len(ores) and len(expected) == 1:
+        assert ground.working_rigs_by_commodity(rows, None, 4) == {"iridium": 1}
+    else:
+        assert not ground.working_rigs_by_commodity(rows, None, 4)
+        assert rows[0]["children"][0]["commodity"] is None
+
+
+@pytest.mark.parametrize("boundary", ["commander", "body", "system"])
+@pytest.mark.parametrize("step", [0, 1], ids=["same-time", "successive"])
+def test_surface_burst_cannot_span_an_observation_boundary(settings, boundary, step):
+    name = "Journal.synthetic.01.log"
+    journal(settings, name, [("Commander", {"FID": "F_FIRST", "timestamp": NOW.isoformat()}), refined("iridium")])
+    writer = writer_for(settings)
+    try:
+        tailer, _, _ = ground_reader(settings, writer)
+        assert tailer.run_once() == 2 and writer.barrier(10)
+        assert tailer.run_once() == 0
+        second = 456 if boundary == "system" else 123
+        body = "Synthetic 2" if boundary == "body" else "Synthetic 1"
+        tailer.status.poll = lambda: SurfaceStatus(NOW.isoformat(), body, 11.0, 21.0, 0.0, 0.0, 1000000.0, "srv")
+        events = [refined("iridium", step, second)]
+        if boundary == "commander":
+            events.insert(0, ("Commander", {"FID": "F_SECOND", "timestamp": NOW.isoformat()}))
+        journal(settings, name, events, append=True)
+        assert tailer.run_once() == len(events) and writer.barrier(10)
+    finally:
+        writer.stop()
+    samples = harvests(settings) + harvests(settings, 456)
+    assert sorted((s.at, s.body, s.latitude, s.tonnes) for s in samples) == [
+        (NOW.isoformat(), "Synthetic 1", 10.0, 1),
+        ((NOW + timedelta(seconds=step)).isoformat(), body, 11.0, 1),
+    ]
+    if boundary == "system":
+        assert len(harvests(settings, 456)) == 1
+
+
+@pytest.mark.parametrize("resume", ["live", "refused", "rollback", "restart"])
+@pytest.mark.parametrize("next_ore", ["iridium", "monazite"])
+def test_surface_burst_keeps_minerals_once_across_committed_chunks(settings, monkeypatch, resume, next_ore):
+    name = "Journal.synthetic.01.log"
+    journal(settings, name, [refined("iridium")])
+    writer = writer_for(settings)
+    try:
+        tailer, _, _ = ground_reader(settings, writer)
+        assert tailer.run_once() == 1 and writer.barrier(10)
+        assert tailer.run_once() == 0
+        if resume == "restart":
+            tailer, _, _ = ground_reader(settings, writer)
+        journal(settings, name, [refined(next_ore), refined(next_ore, 1)], append=True)
+        if resume == "refused":
+            refuse_next_submission(writer, monkeypatch)
+            assert tailer.run_once() == 0
+        elif resume == "rollback":
+            fail_next_ingest(monkeypatch)
+            assert tailer.run_once() == 2 and writer.barrier(10)
+        if resume in {"refused", "rollback"}:
+            assert ground.harvest_summary(harvests(settings), None)["commodities"] == [("iridium", 1)]
+            tailer.status.poll = lambda: pytest.fail("Retry must keep the original position")
+        assert tailer.run_once() == 2 and writer.barrier(10)
+        assert tailer.run_once() == 0
+        tailer.rescan()
+        assert tailer.wait_rescan(10)
+    finally:
+        writer.stop()
+    samples = harvests(settings)
+    summary = ground.harvest_summary(samples, None)
+    assert summary["tonnes"] == 3
+    assert dict(summary["commodities"]) == ({"iridium": 3} if next_ore == "iridium" else {"monazite": 2, "iridium": 1})
+    assert {sample.at for sample in samples} == {NOW.isoformat()}
+    assert len(samples) == 1
+
+
+def test_shared_native_time_and_coordinates_do_not_mix_commanders_or_reuse_letters(settings):
+    name = "Journal.synthetic.01.log"
+    rows = []
+    for owner, ore in [("F_FIRST", "iridium"), ("F_SECOND", "monazite")]:
+        rows.extend([("LoadGame", {"FID": owner, "timestamp": NOW.isoformat()}), refined(ore)])
+    journal(settings, name, rows)
+    writer = writer_for(settings)
+    try:
+        tailer, _, _ = ground_reader(settings, writer)
+        assert tailer.run_once() == len(rows) and writer.barrier(10)
+    finally:
+        writer.stop()
+    first, second = harvests(settings)
+    assert first.commander_scope and second.commander_scope and first.commander_scope != second.commander_scope
+    assert first.at == second.at == NOW.isoformat() and first.key != second.key
+    assert first.minerals == (("iridium", 1),) and second.minerals == (("monazite", 1),)
+    with closing(db.connect_readonly(settings.db_path)) as conn:
+        assert [row["commodity"] for row in repo.ground_samples(conn, 123)] == ["monazite"]
+        assert candidates.ground_seen_by_body(conn, 123) == {"synthetic 1": {"monazite"}}
+        letters = repo.ground_letters(conn, 123)
+        assert {row["anchor"] for row in letters} == {f"harvest:{first.key}", f"harvest:{second.key}"}
+        assert len({row["letter"] for row in letters}) == 2
+
+
+def test_resumed_ride_without_launch_rejects_a_foreign_body_id(settings):
+    journal(
+        settings,
+        "Journal.synthetic.01.log",
+        [
+            ("LoadGame", {"Ship": "mev_rhino", "FID": "F_FIRST"}),
+            ("Location", {"InSRV": True, "Docked": False, "SystemAddress": 123, "Body": "Synthetic 1", "BodyID": 1}),
+            ("MiningRefined", dict(refined("monazite", 3)[1], BodyID=2)),
+            refined("iridium", 4),
+        ],
+    )
+    writer = writer_for(settings)
+    try:
+        tailer, _, _ = ground_reader(settings, writer)
+        assert tailer.run_once() == 4 and writer.barrier(10)
+        assert tailer._sortie and tailer._sortie.active and tailer._sortie.launched_at is None
+    finally:
+        writer.stop()
+    assert [(s.body_id, s.commodity, s.tonnes) for s in harvests(settings)] == [(1, "iridium", 1)]
+
+
+def test_distinct_body_identifiers_and_explicit_status_conflicts_in_one_batch(settings):
+    events = [
+        ("MiningRefined", dict(refined(ore)[1], BodyID=body_id)) for body_id, ore in [(1, "iridium"), (2, "monazite")]
+    ]
+    events.append(("MiningRefined", dict(refined("gold")[1], Body="Synthetic 2")))
+    journal(settings, "Journal.synthetic.01.log", events)
+    writer = writer_for(settings)
+    try:
+        tailer, _, _ = ground_reader(settings, writer)
+        assert tailer.run_once() == len(events) and writer.barrier(10)
+    finally:
+        writer.stop()
+    samples = harvests(settings)
+    assert [(s.body_id, s.commodity, s.tonnes) for s in samples] == [(1, "iridium", 1), (2, "monazite", 1)]
+    assert len(ground.harvest_deposits(samples, None)) == 2
+
+
+def test_rewind_then_append_counts_only_new_native_lines(settings):
+    name = "Journal.synthetic.01.log"
+    journal(
+        settings,
+        name,
+        [("LoadGame", {"FID": "F_FIRST", "timestamp": NOW.isoformat()}), refined("iridium"), refined("monazite")],
+    )
+    writer = writer_for(settings)
+    try:
+        tailer, _, _ = ground_reader(settings, writer)
+        assert tailer.run_once() == 3 and writer.barrier(10)
+
+        def rewind(conn):
+            conn.execute("UPDATE journal_files SET offset_bytes=0, line_count=0")
+
+        assert writer.submit_receipt(rewind).accepted and writer.barrier(10)
+        journal(settings, name, [refined("iridium")], append=True)
+        tailer, _, _ = ground_reader(settings, writer)
+        assert tailer.run_once() == 4 and writer.barrier(10)
+    finally:
+        writer.stop()
+    (sample,) = harvests(settings)
+    assert sample.tonnes == 3 and dict(sample.minerals) == {"iridium": 2, "monazite": 1}
+
+
+def test_one_write_per_chunk_no_resurvey_for_homogeneous_continuation(settings, monkeypatch):
+    from unittest.mock import Mock
+
+    from emerit.storage import ground_harvests
+
+    name = "Journal.synthetic.01.log"
+    journal(settings, name, [refined("iridium")] * 100)
+    writer = writer_for(settings)
+    try:
+        record = Mock(wraps=ground_harvests.record)
+        freeze = Mock(wraps=repo.freeze_ground_letters)
+        monkeypatch.setattr(ground_harvests, "record", record)
+        monkeypatch.setattr(repo, "freeze_ground_letters", freeze)
+        tailer, _, _ = ground_reader(settings, writer)
+        assert tailer.run_once() == 100 and writer.barrier(10) and tailer.run_once() == 0
+        journal(settings, name, [refined("iridium")] * 100, append=True)
+        assert tailer.run_once() == 100 and writer.barrier(10)
+        assert record.call_count == 2 and freeze.call_count == 1
+    finally:
+        writer.stop()
+    assert harvests(settings)[0].tonnes == 200
+
+
+def test_late_rollback_reverts_mixed_tonnes_cursor_letters_and_native_line(settings, monkeypatch):
+    from emerit.journal import tailer as module
+    from emerit.storage import ground_harvests
+
+    name = "Journal.synthetic.01.log"
+    journal(settings, name, [refined("iridium"), refined("monazite")])
+    writer = writer_for(settings)
+    try:
+        reader, _, _ = ground_reader(settings, writer)
+        original = module._check_import_cursor
+        attempted = []
+
+        def fail_late(conn, marker):
+            if not attempted:
+                attempted.append(conn.execute("SELECT tonnes FROM ground_samples").fetchone()[0])
+                raise ValueError("synthetic interrupt after harvest")
+            original(conn, marker)
+
+        monkeypatch.setattr(module, "_check_import_cursor", fail_late)
+        assert reader.run_once() == 2 and writer.barrier(10)
+        assert attempted == [2]
+        with closing(db.connect_readonly(settings.db_path)) as conn:
+            assert repo.get_meta(conn, ground_harvests.CURSOR) is None
+            for table in ("ground_samples", "ground_letters", "journal_files"):
+                assert not conn.execute(f"SELECT 1 FROM {table}").fetchall()
+        assert reader.run_once() == 2 and writer.barrier(10)
+    finally:
+        writer.stop()
+    (sample,) = harvests(settings)
+    assert sample.tonnes == 2 and dict(sample.minerals) == {"iridium": 1, "monazite": 1}
+
+
+@pytest.mark.parametrize("restart", [False, True])
+@pytest.mark.parametrize("drift, expected", [(5, 1), (350, 2)])
+def test_burst_position_across_chunks_uses_deposit_range(settings, restart, drift, expected):
+    name = "Journal.synthetic.01.log"
+    journal(settings, name, [refined("iridium")])
+    writer = writer_for(settings)
+    try:
+        reader, _, _ = ground_reader(settings, writer)
+        assert reader.run_once() == 1 and writer.barrier(10) and reader.run_once() == 0
+        if restart:
+            reader, _, _ = ground_reader(settings, writer)
+        second = (NOW + timedelta(seconds=2)).isoformat()
+        reader.status.poll = lambda: SurfaceStatus(
+            second, "Synthetic 1", 10 + math.degrees(drift / 1000000), 20, 0, 0, 1000000, "srv"
+        )
+        journal(settings, name, [refined("monazite", 2)], append=True)
+        assert reader.run_once() == 1 and writer.barrier(10)
+    finally:
+        writer.stop()
+    samples = harvests(settings)
+    assert len(samples) == expected
+    assert samples[0].latitude == 10 and samples[0].at == NOW.isoformat()
+    if expected == 2:
+        assert samples[1].at == second and samples[1].commodity == "monazite"
+        assert samples[0].commodity == "iridium"
+    else:
+        assert dict(samples[0].minerals) == {"iridium": 1, "monazite": 1}

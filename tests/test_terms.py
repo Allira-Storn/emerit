@@ -902,7 +902,7 @@ def test_discord_changes_only_by_the_corrected_words(tmp_path: Path, monkeypatch
         assert strategy._war_type(state) == after and before != after
     # les états BGS d'une liste restent dans l'anglais du jeu : « États : War » ne change pas
     assert '"name": "États", "value": "War"' in golden and terms.term("bgs_state", "War", "fr") == "War"
-    # l'approche de plusieurs systèmes contrôlés nommait le gouvernement au pluriel d'un mot faux
+    # The historical message used a single government rule even for unrelated rivalries.
     alerts = [
         {
             "address": 1,
@@ -922,7 +922,35 @@ def test_discord_changes_only_by_the_corrected_words(tmp_path: Path, monkeypatch
         for rival in ("Rivale", "Tierce")
     ]
     text = json.dumps(share.approach_alert(alerts, lang=share.FRENCH), ensure_ascii=False)
-    assert "élection entre deux factions Corporation, guerre sinon" in text and "Corporatiste" not in text
+    assert text.count("À égalité, conflit possible pour le contrôle : guerre.") == 1
+    assert "Corporation" not in text and "Corporatiste" not in text
+
+
+@pytest.mark.parametrize("code", ["fr", "en"])
+def test_grouped_forecasts_stay_with_their_own_rival(code):
+    lang = i18n.lang(code, strict=True)
+    base = dict(
+        address=1,
+        name="Maison",
+        faction="VALE",
+        gap=0.02,
+        gap_before=0.08,
+        days=2.0,
+        level=2,
+        controlling=True,
+        influence=0.4,
+        rival_influence=0.38,
+    )
+    pairs = [("Alpha", "war"), ("Beta", "election"), ("Gamma", "either"), ("Delta", None)]
+    alerts = [dict(base, rival=name, rival_label=name, conflict=kind) for name, kind in pairs]
+    (embed,) = share.approach_alert(alerts, lang=lang)["embeds"]
+    lines = embed["description"].splitlines()
+    war, election = (terms.term("war_type", kind, code) for kind in ("war", "election"))
+    for name, kind in pairs:
+        (line,) = [line for line in lines if line.startswith(f"• {name} ")]
+        assert (war in line) == (kind in ("war", "either"))
+        assert (election in line) == (kind in ("election", "either"))
+    assert not any(war in line or election in line for line in lines if not line.startswith("•"))
 
 
 # --- 6. contrôle statique -------------------------------------------------------------------------------------------

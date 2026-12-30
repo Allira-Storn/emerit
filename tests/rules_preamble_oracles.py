@@ -13,6 +13,8 @@ TEXT = {
         "title": "Règles des mérites",
         "power_label": "Ta puissance",
         "power_absent": "non renseignée",
+        "pledge_label": "Changement de puissance",
+        "pledge": "Le délai initial est de 3 jours, puis de 7 jours par changement. Vérifie en jeu.",
         "scale_label": "Mérites et points de contrôle",
         "scale": (
             "Les mérites sont tes gains personnels. Les points de contrôle contribuent à l’effort de ta puissance"
@@ -26,6 +28,8 @@ TEXT = {
         "title": "Merit rules",
         "power_label": "Your power",
         "power_absent": "not specified",
+        "pledge_label": "Changing powers",
+        "pledge": "The initial cooldown is 3 days. It then lasts 7 days for each change. Check the timer in game.",
         "scale_label": "Merits and control points",
         "scale": (
             "Merits are your personal rewards. Control points contribute to your power's efforts in a system;"
@@ -47,13 +51,14 @@ LEGACY = {
 
 
 def expected_preamble(code, power, *, legacy=False):
-    """Return the declared name, empty status and all three ordered facts."""
+    """Return the declared name, empty status and all ordered facts."""
     text = LEGACY if legacy else TEXT[code]
     return (
         text["title"],
         "",
         [
             Fact("power", text["power_label"], power or text["power_absent"]),
+            *([] if legacy else [Fact("pledge", text["pledge_label"], text["pledge"])]),
             Fact("scale", text["scale_label"], text["scale"]),
             Fact("source", text["source_label"], text["source"]),
         ],

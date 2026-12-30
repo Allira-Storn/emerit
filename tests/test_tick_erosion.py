@@ -13,6 +13,7 @@ b1-7, deux Exploités réellement déstabilisés dont le relevé a deux jours.
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -26,7 +27,7 @@ from emerit.collector import prepare_database
 from emerit.config import Settings
 from emerit.powerplay import cycle_id, iso_utc
 from emerit.rules import ControlRules
-from emerit.storage import db
+from emerit.storage import db, repo
 from tests.strategy_text import french
 from tests.test_strategy import ALD, BASE, RULES, START, _cards, _sample, _system
 
@@ -41,7 +42,9 @@ def _at(hours: float) -> str:
     return iso_utc(START + timedelta(hours=hours))
 
 
-def _past(conn: sqlite3.Connection, address: int, moment: datetime, progress: float, r: int, u: int) -> None:
+def _past(
+    conn: sqlite3.Connection, address: int, moment: datetime, progress: float, r: int | None, u: int | None
+) -> None:
     """Le dernier relevé d'un cycle passé, avec son état et sa progression : l'érosion s'y lit comme au cycle courant."""
     conn.execute(
         "INSERT INTO pp_observations (system_address, observed_at, source, event, controlling_power, powerplay_state,"
@@ -108,6 +111,333 @@ def _names(view: dict[str, Any], section: str) -> list[str]:
 
 def _all_names(view: dict[str, Any]) -> set[str]:
     return {card["name"] for entry in view["sections"] for card in entry["cards"]}
+
+
+@pytest.mark.parametrize("state", ["Exploited", "Fortified", "Stronghold"])
+@pytest.mark.parametrize("progress", [0.2, -0.01])
+def test_defense_window_uses_only_complete_pairs(settings: Settings, state: str, progress: float) -> None:
+    prepare_database(settings)
+    conn = db.connect(settings.db_path)
+    now = START + timedelta(hours=26)
+    try:
+        for reinforcement in (0, 20_000):
+            for middle in (
+                None,
+                (reinforcement, 100_000),
+                (None, 100_000),
+                (reinforcement, None),
+                (None, None),
+                (0, 0),
+            ):
+                conn.execute("BEGIN IMMEDIATE")
+                _system(
+                    conn,
+                    HIP,
+                    "Test",
+                    0.0,
+                    power=ALD,
+                    state=state,
+                    progress=progress,
+                    reinforcement=reinforcement,
+                    undermining=100_000,
+                    observed=_at(26),
+                )
+                _sample(conn, HIP, _at(1), reinforcement, 100_000)
+                if middle is not None:
+                    _sample(conn, HIP, _at(2), *middle)
+                prefs = _prefs(conn, window_hours=24)
+                data = strategy.detail(conn, RULES, prefs, HIP, now)
+                value = data["reading"]
+                measured_zero = middle == (0, 0)
+                assert value["window_undermining"] == (value["undermining"] if measured_zero else 0)
+                assert value["window_reinforcement"] == (reinforcement if measured_zero else 0)
+                if state == "Stronghold" and progress > 0 and not reinforcement:
+                    assert round(value["undermining"]) == 89_583
+                view = strategy.build(conn, RULES, prefs, now)
+                prepared = alerts.defense_alerts(view, alerts.PowerplayAuto(alerts=True))
+                assert bool(prepared) == (progress < 0 or measured_zero)
+                conn.rollback()
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("progress", [0.2, -0.01])
+@pytest.mark.parametrize("reinforcement,undermining", [(0, None), (None, 100_000), (None, None)])
+def test_partial_latest_reading_preserves_position_but_cannot_confirm_an_attack(
+    settings: Settings, progress: float, reinforcement: int | None, undermining: int | None
+) -> None:
+    prepare_database(settings)
+    conn = db.connect(settings.db_path)
+    now = START + timedelta(hours=26)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        _sample(conn, HIP, _at(2), 0, 0)
+        _system(
+            conn,
+            HIP,
+            "Test",
+            0.0,
+            power=ALD,
+            state="Stronghold",
+            progress=progress,
+            reinforcement=reinforcement,
+            undermining=undermining,
+            observed=_at(26),
+        )
+        conn.commit()
+        prefs = _prefs(conn, window_hours=24)
+        view = strategy.build(conn, RULES, prefs, now)
+        data = strategy.detail(conn, RULES, prefs, HIP, now)
+        assert data["observed_at"] == _at(26) and data["progress"] == progress
+        assert data["reinforcement"] == reinforcement
+        assert data["reading"]["current"] and data["reading"]["pace"] is None
+        assert data["track"]["projection"] is None
+        assert all(w["undermining"] is w["reinforcement"] is w["projected"] is None for w in data["windows"])
+        summary = view["power_summary"]
+        assert summary["measured"] == summary["undermined"] == 0
+        assert "incomplets" in strategy.undermined_text(summary, 24)
+        assert "incomplete" in strategy.undermined_text(summary, 24, i18n.lang("en"))
+        assert bool(alerts.defense_alerts(view, alerts.PowerplayAuto(alerts=True))) == (progress < 0)
+        if progress < 0:
+            card = _cards(view, "defend_now")["Test"]
+            assert card["severity"] == "critique" and "recent" not in card["raw"]
+        cells = french(strategy.table(conn, RULES, prefs, "power", now))["rows"][0]["cells"]
+        assert [cell[0] for cell in cells[4:8]] == ["-", "-", "relevé incomplet", "-"]
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("basis", ["none", "separate", "previous", "current"])
+def test_real_undermining_requires_a_cycle_anchor(settings: Settings, basis: str) -> None:
+    prepare_database(settings)
+    conn = db.connect(settings.db_path)
+    now = START + timedelta(hours=26)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        _past(conn, HIP, START - timedelta(hours=1), 0.522083, 0, 77_917)
+        if basis in ("separate", "previous"):
+            _past(conn, HIP, START + timedelta(hours=1), 0.522083, 0, 77_917 if basis == "previous" else None)
+        _system(
+            conn,
+            HIP,
+            "Test",
+            0.0,
+            power=ALD,
+            state="Stronghold",
+            progress=0.522083,
+            reinforcement=0 if basis == "current" else None,
+            undermining=77_917,
+            observed=_at(26),
+        )
+        conn.commit()
+        prefs = _prefs(conn)
+        view = strategy.build(conn, RULES, prefs, now)
+        data = strategy.detail(conn, RULES, prefs, HIP, now)
+        value, summary = data["reading"], view["power_summary"]
+        point = data["track"]["cycles"][-1]["points"][-1]
+        assert point["at"] == _at(26) and point["counter"] == 77_917
+        assert data["pp_series"][-1]["undermining"] == 77_917
+        if basis in ("previous", "current"):
+            assert value["erosion"] == pytest.approx(72_917, abs=1)
+            assert point["undermining"] == value["undermining"] == pytest.approx(5_000, abs=1)
+            assert summary["undermining"] == 5_000
+        else:
+            assert value["erosion"] is value["undermining"] is None
+            assert summary["erosion"] is summary["undermining"] is None
+            assert point["undermining"] is None
+            assert "77 917" in sheet.fact_value(data["document"], "raw_undermining")
+        if basis != "current":
+            assert value["pace"] is value["window_undermining"] is None
+            assert not alerts.defense_alerts(view, alerts.PowerplayAuto(alerts=True))
+    finally:
+        conn.close()
+
+
+def test_bounded_pair_after_a_partial_reading_keeps_the_floor_but_has_no_projection(settings: Settings) -> None:
+    prepare_database(settings)
+    conn = db.connect(settings.db_path)
+    now = START + timedelta(hours=26)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        _past(conn, HIP, START + timedelta(hours=1), -0.1625, None, 77_917)
+        _system(
+            conn,
+            HIP,
+            "Test",
+            0.0,
+            power=ALD,
+            state="Stronghold",
+            progress=-0.1625,
+            reinforcement=1,
+            undermining=100_020,
+            observed=_at(26),
+        )
+        conn.commit()
+        prefs = _prefs(conn)
+        view = strategy.build(conn, RULES, prefs, now)
+        data = strategy.detail(conn, RULES, prefs, HIP, now)
+        reading = data["reading"]
+        assert reading["bound"] and not reading["incomplete"]
+        assert reading["erosion"] is reading["pace"] is reading["projected"] is None
+        assert reading["counter"] == 100_020 and reading["undermining"] is None
+        assert all(w["projected"] is None for w in data["windows"])
+        card = french(_cards(view, "defend_now"))["Test"]
+        assert card["severity"] == "critique" and "at_tick" not in card["raw"]
+        assert alerts.defense_alerts(view, alerts.PowerplayAuto(alerts=True))
+        reason = "aucune référence pour l'érosion"
+        assert dict(card["metrics"])["Déstabilisation récente"] == reason
+        assert reason in strategy.undermined_text(view["power_summary"], 24)
+        for kind, position, projection in (("power", 2, 7), ("tick", 4, 5)):
+            cells = french(strategy.table(conn, RULES, prefs, kind, now))["rows"][0]["cells"]
+            assert cells[position][0].startswith("au plus −")
+            assert cells[6][0] == reason and cells[projection][0] == "-"
+        recent = next(section for section in data["document"].sections if section.key == "recent")
+        assert all(row[3:] == [reason, "?"] for row in recent.blocks[0][1].rows)
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("missing_first", [False, True])
+def test_power_table_sorts_missing_and_measured_projections(settings: Settings, missing_first: bool) -> None:
+    prepare_database(settings)
+    conn = db.connect(settings.db_path)
+    now = START + timedelta(hours=26)
+    try:
+        below, zero, positive, unknown = (HIP, GAUTS, CRUCIS, DOUBLE) if missing_first else (DOUBLE, HIP, GAUTS, CRUCIS)
+        conn.execute("BEGIN IMMEDIATE")
+        _past(conn, below, START + timedelta(hours=1), -0.1625, None, 77_917)
+        systems = [
+            (below, "Below", -0.1625, 1, 100_020),
+            (unknown, "Partial", 0.1, 0, None),
+            (positive, "Positive", 0.2, 0, 0),
+            (zero, "Zero", 0.0, 0, 0),
+        ]
+        for address, name, progress, r, u in systems if missing_first else reversed(systems):
+            _system(
+                conn,
+                address,
+                name,
+                0.0,
+                power=ALD,
+                state="Stronghold",
+                progress=progress,
+                reinforcement=r,
+                undermining=u,
+                observed=_at(26),
+            )
+        conn.commit()
+        prefs = _prefs(conn)
+        rows = french(strategy.table(conn, RULES, prefs, "power", now))["rows"]
+        assert [row["address"] for row in rows] == [below, zero, positive, unknown]
+        projections = [row["cells"][7] for row in rows]
+        assert all(math.isfinite(key) for _, key in projections)
+        assert projections[0][0] == projections[3][0] == "-"
+        assert projections[1][0] != "-" and projections[1][1] == 0 < projections[2][1]
+        descending = sorted(rows, key=lambda row: row["cells"][7][1], reverse=True)
+        assert descending == rows[::-1]
+        view = strategy.build(conn, RULES, prefs, now)
+        assert "at_tick" not in _cards(view, "defend_now")["Below"]["raw"]
+        assert [a.address for a in alerts.defense_alerts(view, alerts.PowerplayAuto(alerts=True))] == [below]
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("undermining", [None, 0])
+def test_fragile_margin_only_mentions_the_tick_with_a_projection(settings: Settings, undermining: int | None) -> None:
+    prepare_database(settings)
+    conn = db.connect(settings.db_path)
+    try:
+        _system(
+            conn,
+            HIP,
+            "Test",
+            0.0,
+            power=ALD,
+            state="Stronghold",
+            progress=0.01,
+            reinforcement=0,
+            undermining=undermining,
+            observed=_at(26),
+        )
+        view = strategy.build(conn, RULES, _prefs(conn), START + timedelta(hours=26))
+        card = french(_cards(view, "defend_later"))["Test"]
+        assert card["severity"] == "moyenne" and card["raw"]["margin"] > 0
+        assert card["headline"] == ("marge actuelle mince" if undermining is None else "marge mince au tick")
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("progress", [0.0, -0.01])
+def test_hostile_floor_does_not_imply_an_ongoing_attack(settings: Settings, progress: float) -> None:
+    from tests.test_tracking import LYR
+
+    prepare_database(settings)
+    conn = db.connect(settings.db_path)
+    try:
+        _system(
+            conn,
+            HIP,
+            "Test",
+            0.0,
+            power=LYR,
+            state="Exploited",
+            progress=progress,
+            reinforcement=None,
+            undermining=0,
+            observed=_at(26),
+        )
+        now = START + timedelta(hours=26)
+        conn.execute("BEGIN IMMEDIATE")
+        repo.set_strategy_target(conn, "perso", str(HIP), "Test", _at(5), system_address=HIP)
+        conn.commit()
+        prefs = _prefs(conn)
+        view = strategy.build(conn, RULES, prefs, now)
+        card = french(_cards(view, "attack_now"))["Test"]
+        section = french(strategy.section_table(view, "attack_now"))["rows"][0]["cells"]
+        target = french(strategy.table(conn, RULES, prefs, "targets", now, view=view))["rows"][0]["cells"]
+        assert "au rythme actuel" not in card["headline"]
+        assert "suffit" not in dict(card["metrics"]).get("À déstabiliser", "")
+        if progress < 0:
+            assert card["headline"].startswith("déjà sous son plancher")
+            assert "undermine" not in card["raw"]
+            assert card["need_cp"] is card["need_merits"] is None
+            assert section[7][0] == section[8][0] == target[6][0] == "-"
+        else:
+            assert card["raw"]["margin"] == 0 and card["raw"]["undermine"] == 1
+            assert dict(card["metrics"])["À déstabiliser"].startswith("1 ")
+            assert card["need_cp"] == section[7][1] == target[6][1] == 1
+            assert card["need_merits"] == section[8][1] > 0
+            assert target[6][0] == dict(card["metrics"])["À déstabiliser"].replace(" nets", "")
+    finally:
+        conn.close()
+
+
+def test_reinforcement_alone_can_require_interpolation(settings: Settings) -> None:
+    prepare_database(settings)
+    conn = db.connect(settings.db_path)
+    try:
+        _sample(conn, HIP, _at(1), 0, 100_000)
+        _sample(conn, HIP, _at(20), None, 100_000)
+        _system(
+            conn,
+            HIP,
+            "Test",
+            0.0,
+            power=ALD,
+            state="Stronghold",
+            progress=0.2,
+            reinforcement=25_000,
+            undermining=100_000,
+            observed=_at(26),
+        )
+        data = strategy.detail(conn, RULES, _prefs(conn, window_hours=6), HIP, START + timedelta(hours=26))
+        value = data["reading"]
+        assert value["window_undermining"] == 0
+        assert value["window_reinforcement"] == pytest.approx(6_000)
+        assert value["window_estimated"]
+        assert next(w for w in data["windows"] if w["hours"] == 6)["estimated"]
+    finally:
+        conn.close()
 
 
 def test_the_rules_file_carries_the_measured_erosion_rates() -> None:

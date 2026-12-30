@@ -132,6 +132,161 @@ def released_ownership(monkeypatch):
     return released
 
 
+@pytest.mark.parametrize("stage", ["timeout", "interrupted", "initializing", "ready"])
+def test_failed_collector_start_retires_its_writer(settings, monkeypatch, stage):
+    from contextlib import closing
+
+    from emerit import collector, fleet
+    from emerit.app import lock
+    from emerit.storage import db, repo, usage
+    from emerit.storage.writer import Writer
+
+    collector.prepare_database(settings)
+    attempting, resume = threading.Event(), threading.Event()
+    started = []
+    initialized = []
+    execute = db._Connection.execute
+    wait_ready = Writer.wait_ready
+    initialize = fleet.initialize_dataset
+
+    def observe_begin(conn, sql, *args, **kwargs):
+        if stage != "initializing" and isinstance(threading.current_thread(), Writer) and sql == "BEGIN IMMEDIATE":
+            attempting.set()
+        return execute(conn, sql, *args, **kwargs)
+
+    def observe_init(conn):
+        initialized.append(True)
+        initialize(conn)
+        if stage == "initializing":
+            repo.set_meta(conn, "unpublished", "yes")
+            attempting.set()
+            assert resume.wait(5)
+
+    def end_wait(writer, timeout):
+        started.append(writer)
+        assert timeout == 15.0 and attempting.wait(5)
+        if stage == "ready":
+            # SQLite won the race just as the caller timed out.
+            assert wait_ready(writer, 5) and writer.startup_error is None
+        if stage == "interrupted":
+            lock.write_heartbeat(settings.data_dir, "app", pid=1234567)
+            raise KeyboardInterrupt
+        return False
+
+    monkeypatch.setattr(db._Connection, "execute", observe_begin)
+    monkeypatch.setattr(fleet, "initialize_dataset", observe_init)
+    monkeypatch.setattr(Writer, "wait_ready", end_wait)
+    try:
+        with closing(db.connect(settings.db_path)) as blocker:
+            if stage in {"timeout", "interrupted"}:
+                blocker.execute("BEGIN IMMEDIATE")
+            with pytest.raises(KeyboardInterrupt if stage == "interrupted" else RuntimeError) as failure:
+                collector.run_collector(settings, duration=0, enable_journal=False, enable_eddn=False)
+        resume.set()
+        (writer,) = started
+        writer.join(5)
+        assert not writer.is_alive()
+        assert initialized == ([True] if stage in {"initializing", "ready"} else [])
+        if stage != "ready":
+            from concurrent.futures import CancelledError
+
+            assert isinstance(writer.startup_error, CancelledError)
+        with closing(db.connect_readonly(settings.db_path)) as reader:
+            assert repo.get_meta(reader, "unpublished") is None
+        heartbeat = lock.read_heartbeat(settings.data_dir)
+        if stage == "interrupted":
+            assert heartbeat["pid"] == 1234567
+        else:
+            assert heartbeat is None
+        # The exception and its frames are still live.
+        with usage.Lease(settings.db_path, exclusive=True, timeout=0):
+            assert failure.value is not None
+    finally:
+        resume.set()
+        for writer in started:
+            writer.stop(5)
+
+
+@pytest.mark.parametrize("name", ["emerit-jobs", "emerit-heartbeat"])
+@pytest.mark.parametrize("stage", ["before", "registered", "after"])
+def test_failed_worker_launch_finishes_engine_shutdown(settings, monkeypatch, released_ownership, name, stage):
+    from emerit.app import lock
+    from emerit.storage import usage
+
+    engine = AppEngine(settings, enable_journal=False, enable_eddn=False)
+    failure = RuntimeError("no worker") if stage == "before" else KeyboardInterrupt()
+    start = threading.Thread.start
+    active = threading.enumerate
+    launched = []
+    replaced = name == "emerit-jobs" and stage == "registered"
+    pulse = threading.Event()
+    if replaced:
+        # Force the heartbeat to wake during deferred shutdown, after another owner took over.
+        wakes = []
+
+        def wait_for_replacement(timeout):
+            if wakes or not pulse.wait(5):
+                return True
+            wakes.append(timeout)
+            return False
+
+        monkeypatch.setattr(engine._heartbeat_stop, "wait", wait_for_replacement)
+
+    def start_only():
+        engine.collecting = True
+        lock.write_heartbeat(settings.data_dir, "app")
+        with engine._job_lock:
+            engine._connection()
+        if name == "emerit-heartbeat" or replaced:
+            engine._start_collection()
+        if name == "emerit-jobs":
+            engine.scheduler.start()
+
+    def interrupt(worker):
+        if worker.name != name:
+            return start(worker)
+        launched.append(worker)
+        if stage == "after":
+            start(worker)
+            lock.write_heartbeat(settings.data_dir, "collect", pid=1234567)
+        elif stage == "registered":
+            monkeypatch.setattr(threading, "enumerate", lambda: [*active(), worker])
+        raise failure
+
+    monkeypatch.setattr(engine, "_start_prepared", start_only)
+    monkeypatch.setattr(threading.Thread, "start", interrupt)
+    with pytest.raises(type(failure)) as caught:
+        engine.start()
+    assert caught.value is failure
+    (worker,) = launched
+    if stage == "registered":
+        try:
+            assert not released_ownership.is_set()
+            assert lock.read_heartbeat(settings.data_dir) is not None
+            assert engine._job_lock.acquire(blocking=False)
+            engine._job_lock.release()
+            if replaced:
+                lock.write_heartbeat(settings.data_dir, "collect", pid=1234567)
+                pulse.set()
+                engine._heartbeat_thread.join(5)
+                assert not engine._heartbeat_thread.is_alive() and wakes == [engine_module.HEARTBEAT_SECONDS]
+        finally:
+            pulse.set()
+            start(worker)
+    assert not getattr(failure, "__notes__", ())
+    assert released_ownership.wait(5)
+    assert (worker.ident is None) == (stage == "before")
+    assert not worker.is_alive() and engine._job_conn is None
+    engine.stop()
+    heartbeat = lock.read_heartbeat(settings.data_dir)
+    if stage == "after" or replaced:
+        assert heartbeat["pid"] == 1234567
+    else:
+        assert heartbeat is None
+    with usage.Lease(settings.db_path, exclusive=True, timeout=0):
+        assert engine.writer is None
+
+
 def test_timed_out_job_keeps_collection_ownership_until_its_writer_is_closed(settings, monkeypatch, released_ownership):
     from contextlib import closing
 

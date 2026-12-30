@@ -20,7 +20,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from emerit import __version__, seed  # noqa: E402
 from emerit.app import first_launch, welcome_qt  # noqa: E402
 from emerit.collector import prepare_database  # noqa: E402
-from emerit.storage import db, repo  # noqa: E402
+from emerit.storage import db, repo, schema, usage  # noqa: E402
 
 NOW = datetime(2026, 10, 20, 10, tzinfo=UTC)
 
@@ -133,6 +133,76 @@ def test_squadron_absence_is_an_explicit_choice_at_first_launch(settings, app, s
     finally:
         session.close()
         dialog.deleteLater()
+
+
+def test_save_upgrades_a_free_v81_profile_then_holds_shared_usage_until_handoff(settings, app, monkeypatch):
+    from contextlib import closing
+
+    settings = replace(settings, seed_url="")
+    with closing(db.connect(settings.db_path)) as previous:
+        with monkeypatch.context() as patch:
+            patch.setattr(schema, "SCHEMA_VERSION", 81)
+            schema.initialize(previous)
+        session, dialog = dialog_for(settings)
+        try:
+            dialog.faction_edit.setText("Example Squadron")
+            dialog._next()
+            dialog._next()
+            drain(app, dialog)
+            dialog._save()
+            drain(app, dialog)
+            assert session.lease is None and session.outcome is None
+            assert not dialog._fatal and dialog.start_button.isEnabled()
+            assert dialog._status_spec[0] == db.MigrationBusy.template
+            assert previous.execute("PRAGMA user_version").fetchone()[0] == 81
+            assert repo.get_meta(previous, "ui:welcomed") is None
+            previous.close()
+            dialog._save()
+            drain(app, dialog)
+            finish_ready_here(dialog, session)
+            assert session.outcome.kind == "saved"
+            assert session.lease is not None and not session.lease.closed
+            with pytest.raises(usage.LeaseBusy):
+                usage.Lease(settings.db_path, exclusive=True, timeout=0)
+            with closing(db.connect_initialized(settings.db_path)) as engine:
+                assert engine.execute("PRAGMA user_version").fetchone()[0] == 82
+                assert repo.get_meta(engine, "squadron:faction") == "Example Squadron"
+                session.close()
+                with pytest.raises(usage.LeaseBusy):
+                    usage.Lease(settings.db_path, exclusive=True, timeout=0)
+        finally:
+            session.close()
+            dialog.deleteLater()
+    with usage.Lease(settings.db_path, exclusive=True, timeout=0):
+        pass
+
+
+@pytest.mark.parametrize("stage", ["welcome", "engine"])
+def test_interrupted_handoff_releases_the_session_while_the_exception_is_live(settings, app, monkeypatch, stage):
+    from emerit.app import qt
+
+    settings = replace(settings, offline_mode=True, jobs_enabled=False, seed_url="")
+    prepare_database(settings)
+    interrupt = KeyboardInterrupt()
+
+    def received(value, *, session):
+        session.lease = usage.Lease(value.db_path)
+        if stage == "welcome":
+            raise interrupt
+        return first_launch.FlowOutcome("saved", effective_settings=value)
+
+    def interrupted(self):
+        with pytest.raises(usage.LeaseBusy):
+            usage.Lease(settings.db_path, exclusive=True, timeout=0)
+        raise interrupt
+
+    monkeypatch.setattr(welcome_qt, "run_first_launch", received)
+    monkeypatch.setattr(qt.AppEngine, "start", interrupted)
+    with pytest.raises(KeyboardInterrupt) as caught:
+        qt.run_ui(settings, enable_journal=False, enable_eddn=False)
+    assert caught.value is interrupt and interrupt.__traceback__ is not None
+    with usage.Lease(settings.db_path, exclusive=True, timeout=0):
+        pass
 
 
 def test_start_commits_the_whole_choice_before_returning_saved(settings, app):

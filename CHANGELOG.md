@@ -5,6 +5,36 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Before updating**, close other copies of Emerit and stop any data collection
+  still running. Emerit 1.7.1 opens version 82 databases and upgrades older
+  profiles on first launch. If another copy is using an older profile, close it
+  and try again. Emerit 1.7.0 cannot reopen an upgraded profile.
+- If startup is interrupted, Emerit stops unfinished background tasks and
+  releases their database connections so you can try again.
+- Surface harvests now count each mineral separately, including when several tonnes
+  arrive in the same second. Switching commanders keeps new harvests separate.
+  Earlier records keep their original totals.
+- The Rules screen shows the initial three-day cooldown for changing powers
+  and the seven-day cooldown for subsequent changes.
+- On the Strategy screen, missing Powerplay counters no longer look like
+  measured zeroes or create false attack alerts. If the weekly tick's
+  erosion cannot be estimated, the system sheet shows the raw counter
+  and marks actual undermining as unknown. Systems below their floor
+  still take priority.
+- Faction cards now show the influence gap even when the controlling faction
+  has less influence than its rival. A positive gap in the Strategy table and
+  weekly report means the faction you follow is ahead.
+- Strategy cards and BGS alerts now use government groups to estimate
+  the likely type of conflict for each rival. Reported conflicts take
+  precedence. Conflicting observations prompt a check in game.
+- Faction advice checks the phase and both sides before recommending
+  combat or election activities. It distinguishes retreat warnings
+  from reported retreats and identifies possible expansion sources.
+  Missing influence readings no longer increase the retreat risk count.
+- The Rules screen now lists surface deposits alongside rings for mining.
+  For acquisition, it distinguishes the mining site in a support system
+  from the market in the target system.
+
 ## [1.7.0] - 2026-12-20
 
 - In the personal Recap preview, **Publish** starts today’s Discord report. Until local midnight,

@@ -279,7 +279,21 @@ can date the pending snapshot. After publication, observation-triggered ranking
 requests share a minimum delay of ten minutes or the configured ranking interval,
 whichever is shorter. A change to a player's settings can request an earlier run.
 Shutdown interrupts evaluation at SQLite and spool checkpoints. The collector
-keeps its heartbeat until all remaining writers and scheduled work finish.
+keeps its heartbeat until the writers it has admitted and all scheduled work finish.
+
+At startup the collector waits up to 15 seconds for its SQLite writer. If that
+wait expires or is interrupted, the collector cancels the writer before giving
+it any work. A call already inside SQLite can still take time to return. The
+writer checks for cancellation after taking the write lock and before committing
+initialization. It closes its own connection even if it signalled readiness just
+as the caller gave up.
+
+If startup fails while the scheduler or heartbeat thread is starting, the
+application skips the join only when it can confirm that the thread never
+started. For a registered thread still waiting to run, the existing shutdown
+worker waits for entry and completion outside the window thread. During shutdown
+the heartbeat checks the recorded owner before renewing. This check and the
+write are separate operations.
 
 Publication still uses one immediate transaction. It checks the current inputs and the
 previous head under the write lock, then decodes the native spool in batches of up to

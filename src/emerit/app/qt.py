@@ -8608,7 +8608,7 @@ def run_ui(
         startup = welcome_qt.FirstLaunchSession(settings, journal_choice_allowed=chosen_journal_dir)
         try:
             startup_outcome = welcome_qt.run_first_launch(settings, session=startup)
-        except Exception:  # noqa: BLE001 - release only this startup's resources
+        except BaseException:  # Release this startup's resources even on interruption.
             startup.close()
             raise
         opening = getattr(startup_outcome, "opening", None)
@@ -8655,9 +8655,11 @@ def run_ui(
         raise
     try:
         engine.start()
-    except Exception as exc:  # noqa: BLE001 - sans console, l'erreur doit être montrée
+    except BaseException as exc:
         if startup is not None:
             startup.close()
+        if not isinstance(exc, Exception):
+            raise
         log.exception("démarrage impossible")
         if smoke is None:
             QMessageBox.critical(None, tr("Emerit"), tr("Démarrage impossible :") + chr(10) * 2 + i18n.reason(exc))

@@ -25,7 +25,7 @@ from emerit.catalog import (
     is_stronghold_carrier_name,
 )
 
-SCHEMA_VERSION = 81
+SCHEMA_VERSION = 82
 FACTION_LOOKUP_VERSION = 64
 CANDIDATE_SORT_INDEX_VERSION = 54
 SHIP_SORT_INDEX_VERSION = 56
@@ -2383,6 +2383,59 @@ def migrate_v81(conn: sqlite3.Connection) -> None:
         conn.execute("PRAGMA user_version=81")
 
 
+def migrate_v82(conn: sqlite3.Connection) -> None:
+    """Preserve native timestamps and old letters. Ordinal zero is the historical sample."""
+    from emerit.storage import ranking_revisions
+    from emerit.storage.db import write_transaction
+
+    with write_transaction(conn):
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version not in (81, 82):
+            raise RuntimeError(f"Unexpected schema version for migration 82: {version}")
+        columns = {r[1]: r[5] for r in conn.execute("PRAGMA table_info(ground_samples)")}
+        if "ordinal" not in columns:
+            conn.execute(
+                "CREATE TABLE ground_samples_v82 ("
+                "at TEXT NOT NULL, reason TEXT NOT NULL, system_address INTEGER, body_name TEXT NOT NULL,"
+                "latitude REAL NOT NULL, longitude REAL NOT NULL, altitude REAL, heading REAL, radius REAL,"
+                "vehicle TEXT, commodity TEXT, tonnes INTEGER NOT NULL DEFAULT 0, sortie_interval TEXT,"
+                "ordinal INTEGER NOT NULL DEFAULT 0 CHECK(ordinal>=0), commander_scope TEXT, body_id INTEGER,"
+                "mineral_tonnes TEXT, PRIMARY KEY(at,reason,ordinal))"
+            )
+            fields = (
+                "at,reason,system_address,body_name,latitude,longitude,altitude,heading,radius,vehicle,"
+                "commodity,tonnes,sortie_interval"
+            )
+            conn.execute(f"INSERT INTO ground_samples_v82({fields}) SELECT {fields} FROM ground_samples")
+            conn.execute("DROP TABLE ground_samples")
+            conn.execute("ALTER TABLE ground_samples_v82 RENAME TO ground_samples")
+        elif {name: key for name, key in columns.items() if key} != {"at": 1, "reason": 2, "ordinal": 3} or not {
+            "commander_scope",
+            "body_id",
+            "mineral_tonnes",
+        } <= columns.keys():
+            raise RuntimeError("Incompatible surface samples in migration 82")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_ground_samples_body ON ground_samples(system_address,body_name,at)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_ground_samples_identity ON ground_samples("
+            "system_address,body_name COLLATE NOCASE,commander_scope,body_id)"
+            " WHERE body_id IS NOT NULL AND reason='harvest'"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_ground_sessions_identity ON mining_sessions("
+            "system_address,body_name COLLATE NOCASE,body_id)"
+            " WHERE body_id IS NOT NULL AND vehicle IS NOT NULL AND tons>0"
+        )
+        # Dropping the old table also removes the three shared input triggers.
+        ranking_revisions.install(conn)
+        if "ground_line" not in {r[1] for r in conn.execute("PRAGMA table_info(journal_files)")}:
+            conn.execute("ALTER TABLE journal_files ADD COLUMN ground_line INTEGER NOT NULL DEFAULT 0")
+            conn.execute("UPDATE journal_files SET ground_line=line_count")
+        conn.execute("PRAGMA user_version=82")
+
+
 Migration = str | Callable[[sqlite3.Connection], None]
 
 MIGRATIONS: dict[int, Migration] = {
@@ -2467,6 +2520,7 @@ MIGRATIONS: dict[int, Migration] = {
     79: migrate_v79,
     80: migrate_v80,
     81: migrate_v81,
+    82: migrate_v82,
 }
 
 STATS_COLUMNS: tuple[str, ...] = (
@@ -2491,7 +2545,33 @@ def apply_migration(conn: sqlite3.Connection, target: int) -> None:
         step(conn)
     else:
         conn.executescript(step)
-    if target not in (53, 54, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77):
+    if target not in (
+        53,
+        54,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        82,
+    ):
         conn.execute(f"PRAGMA user_version = {target}")
 
 

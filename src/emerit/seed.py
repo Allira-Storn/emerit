@@ -510,9 +510,8 @@ def offer_wanted(path: Path) -> bool:
 def decline(settings: Settings) -> None:
     """Remember that the player starts without the seed: the offer is not repeated at the next launch."""
     settings.data_dir.mkdir(parents=True, exist_ok=True)
-    conn = db.connect(settings.db_path)
+    conn = db.connect_initialized(settings.db_path)
     try:
-        schema.initialize(conn)
         conn.execute("BEGIN IMMEDIATE")
         try:
             repo.set_meta(conn, DECLINED_META_KEY, now_iso())

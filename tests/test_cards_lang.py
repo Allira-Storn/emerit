@@ -388,6 +388,47 @@ ARTICLE_BEFORE_TERM = re.compile(
 )
 
 
+@pytest.mark.parametrize("code", ["fr", "en"])
+def test_ambiguous_forecast_fits_in_the_cards_reasons(settings, monkeypatch, code):
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+
+    from emerit.app.strategy_board import Board
+    from emerit.app.strategy_qt import CardWidget
+    from tests.test_strategy import DETAILS
+
+    app = QApplication.instance() or QApplication([])
+    i18n.install(code)
+    terms.install(code)
+    monkeypatch.setitem(DETAILS, "Rivale", ("Empire", "Theocracy"))
+    conn = _universe(settings)
+    try:
+        _history(conn)
+        card = _cards(strategy.build(conn, RULES, _prefs(conn), NOW), "faction_now")["Maison"]
+    finally:
+        conn.close()
+    expected = "élection ou guerre" if code == "fr" else "election or war"
+    for width in (944, 1920):
+        board = Board("now", make_card=CardWidget, see_all=lambda key: None, title=lambda key: "BGS")
+        try:
+            board.resize(width, 850)
+            board.show()
+            board.show_sections([{"key": "faction_now", "cards": [card]}])
+            app.processEvents()
+            widget = board.section_boxes["faction_now"].findChild(CardWidget)
+            label = widget.reasons_label
+            assert not label.isVisible() and expected in widget.more_button.toolTip()
+            widget.more_button.click()
+            app.processEvents()
+            assert label.isVisible() and expected in label.text()
+            assert label.height() >= label.heightForWidth(label.width()) > 0
+            widget.more_button.click()
+            assert not label.isVisible()
+        finally:
+            board.close()
+            board.deleteLater()
+
+
 def test_the_french_window_says_the_english_clients_terms_without_an_article(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -419,10 +460,9 @@ def test_the_french_window_says_the_english_clients_terms_without_an_article(
     assert no_support.render(FRENCH, "en") == (
         "Aucun soutien connu, ni Fortified à 20 al ni Stronghold à 30 al : il redevient inoccupé au tick."
     )
-    assert (
-        ARTICLE_BEFORE_TERM.findall(str(Msg(strategy.LEAD_REASON, "+3", "X", "+15", strategy.conflict_msg("war"))))
-        == []
-    )
+    lead = Msg(strategy.LEAD_REASON, "+3", "X", "+15")
+    forecast = Msg(strategy.FORECAST_REASON, lead, strategy.conflict_msg("war"))
+    assert ARTICLE_BEFORE_TERM.findall(forecast.render(FRENCH, "en")) == []
     # la fenêtre française avec ces termes : la carte les montre
     from emerit.app.strategy_qt import CardWidget
 

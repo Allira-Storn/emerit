@@ -128,12 +128,12 @@ DEFENSE_METRICS = ("margin", "recent", "at_tick", "reinforce")
 FOOTER = N_("Emerit · données EDDN, publiques")
 AUTO_FOOTER = N_("Emerit · données EDDN, publiques · envoi automatique")
 SEVERITY_ORDER = {"critique": 0, "élevée": 1, "moyenne": 2, "opportunité": 3, "info": 4}
-# alertes (D154) : pourquoi un message part, et la gravité d'une approche (1 : sous le seuil, 2 : conflit proche,
+# alertes (D154) : pourquoi un message part, et la gravité d'une approche (1 : sous le seuil, 2 : écart faible,
 # 3 : la rivale est passée devant)
 REASON_LABELS = {"nouvelle": N_("nouvelle alerte"), "aggravation": N_("s'aggrave"), "rappel": N_("rappel")}
 WORSE_WORDS = N_("s'aggrave (était {0})")
 DEFENSE_LEVELS = {1: "élevée", 2: "critique"}  # la gravité d'une défense, par la clé de sa carte
-APPROACH_LEVELS = {1: N_("Se rapproche"), 2: N_("Conflit proche"), 3: N_("Passée devant")}
+APPROACH_LEVELS = {1: N_("Se rapproche"), 2: N_("Écart faible"), 3: N_("Passée devant")}
 APPROACH_COLORS = {1: SEVERITY_COLORS["moyenne"], 2: SEVERITY_COLORS["élevée"], 3: SEVERITY_COLORS["critique"]}
 DETAILED_ALERTS = 9  # encadrés détaillés par message ; au-delà, un dixième les nomme
 TICK_ICONS = {0: "▼", 1: "▲", 2: "✖", 3: "▲", 4: "✚", 5: "✚"}
@@ -156,7 +156,7 @@ ACQUISITIONS_LINE = N_("Acquisitions en jeu : {0} · acquises si l'avance tient 
 FOCUS_POWERS = N_("Puissances visées : {0}")
 SQUAD_TITLE = N_("{0} Cibles de l'escadron ({1})")
 FACTION_COUNTS = N_("{0} systèmes · **{1} contrôlés** · {2} conflit(s) en cours ({3}–{4} jours) · {5} en attente")
-FACTION_RISKS = N_("Proches de la retraite : {0} · sources d'expansion : {1}")
+FACTION_RISKS = N_("Risques de retrait {0} · sources d’expansion possibles {1}")
 BGS_URGENT = N_("Urgences BGS ({0})")
 BGS_LATER = N_("À consolider, à conquérir ({0})")
 DAYS = N_("{0} j")
@@ -589,7 +589,7 @@ def _faction_lines(summary: Mapping[str, Any], lang: Lang) -> list[str]:
         )
         return [
             f"**{systems}** · {conflicts}",
-            lang.tr(N_("Sources d’expansion : {0}")).format(summary["expansion_sources"]),
+            lang.tr(N_("Sources d’expansion possibles {0}")).format(summary["expansion_sources"]),
         ]
     return [
         lang.tr(FACTION_COUNTS).format(
@@ -1042,7 +1042,9 @@ def _approach_embed(group: Sequence[Mapping[str, Any]], now: datetime, lang: Lan
     if change is not None:
         head += lang.tr(N_(", {0} en {1}")).format(_gap(float(change), lang), days)
     lines = [f"**{_approach_level(level, lang)}**" + (f" · {tag}" if tag else ""), head]
-    for alert in group[:6]:
+    forecasts = [alert.get("conflict") if alert.get("controlling") else None for alert in group]
+    shared = all(kind == forecasts[0] for kind in forecasts)
+    for alert, forecast in zip(group[:6], forecasts, strict=False):
         gap = float(alert["gap"])
         moved = alert.get("rival_change")
         line = f"• {say(alert['rival_label'], lang)} {lang.pct(alert['rival_influence'])}"
@@ -1054,17 +1056,15 @@ def _approach_embed(group: Sequence[Mapping[str, Any]], now: datetime, lang: Lan
         line += lang.tr(N_(" : {0}")).format(_where(gap, lang))
         if alert.get("eta_days"):
             line += lang.tr(N_(", à égalité dans ≈ {0} au même rythme")).format(_days(float(alert["eta_days"]), lang))
+        if forecast and not shared:
+            line += lang.tr(N_(" · conflit possible : {0}")).format(say(strategy.conflict_msg(forecast), lang))
         lines.append(line)
     if len(group) > 6:
         extra = len(group) - 6
         lines.append(lang.ntr(*Nn_("• et {0} autre(s)", "• et {0} autre(s)"), extra).format(extra))
-    if first.get("controlling"):
-        corporate = terms.term("government", "Corporate", lang.code)
-        if len(group) == 1:
-            kind = say(strategy.conflict_msg(first["conflict"]), lang)
-        else:
-            kind = lang.tr(N_("élection entre deux factions {0}, guerre sinon")).format(corporate)
-        lines.append(lang.tr(N_("Contrôle en jeu : conflit ({0}) si deux factions se rejoignent.")).format(kind))
+    if shared and forecasts[0]:
+        kind = say(strategy.conflict_msg(forecasts[0]), lang)
+        lines.append(lang.tr(N_("À égalité, conflit possible pour le contrôle : {0}.")).format(kind))
     fields: list[dict[str, Any]] = []
     if first.get("factions"):
         fields.append(
@@ -1337,8 +1337,8 @@ def _report_trimmed(original: Sequence[Mapping[str, Any]], retained: Sequence[Ma
 
 # l'en-tête du tableau des systèmes d'une faction, colonne par colonne, et sa légende, dans la langue du message
 TABLE_LEGEND = N_(
-    "\n*› contrôlé · écart : avance sur la deuxième, ou retard sur le contrôleur · 7 j : variation · tick : début de la"
-    " fenêtre du tick BGS, en heure UTC du jeu (la liste suivante la donne à ton heure)*"
+    "\n*› système contrôlé · Écart avec la rivale en points (+ en avance, − en retard) · Variation sur 7 "
+    "j · Début de la fenêtre estimée du tick BGS en UTC (heure locale dans la liste suivante)*"
 )
 TABLE_GAP = N_("Écart")
 TABLE_WEEK = N_("7 j")

@@ -249,15 +249,27 @@ def test_empty_ship_at_login_keeps_ore_still_carried_by_the_rhino(settings: Sett
     assert sale["loop_s"] is None and sale["merits"] == _law(12, 340_000)
 
 
-def test_physical_sortie_counts_setup_and_return_once_across_reconnect(settings: Settings) -> None:
+def _reconnected_sortie(settings: Settings, initial: str | None, resumed: str | None) -> None:
     events = _arrival(0) + [_ev(540, "LaunchSRV", SRVType="mev_rhino")]
+    if initial is None:
+        events[0].pop("FID")
+    else:
+        events[0]["FID"] = initial
     for at in (900, 1077, 1254):
         events += _collection(at)
-    events += _resume_in_rhino()
+    login, location = _resume_in_rhino()
+    if resumed is not None:
+        login["FID"] = resumed
+    events += [login, location]
     # A short last segment still witnesses the physical return.
     events += _collection(1850) + [_ev(1996, "DockSRV", SRVType="mev_rhino")]
     sessions, _ = _derive(settings, events)
     assert [s["rigs"] for s in sessions] == [2, None]
+
+
+@pytest.mark.parametrize("profile", ["F1", None], ids=["identified", "anonymous"])
+def test_physical_sortie_counts_setup_and_return_once_across_reconnect(settings: Settings, profile) -> None:
+    _reconnected_sortie(settings, profile, profile)
     conn = db.connect(settings.db_path)
     try:
         local = trials.summarize(conn, SUPPORT, vehicle=True)
@@ -266,6 +278,18 @@ def test_physical_sortie_counts_setup_and_return_once_across_reconnect(settings:
         assert local.vehicle_sessions == local.rhino.sorties == 1
         assert local.rhino.setup_seconds == 360 and local.rhino.end_seconds == 135
         assert local.sortie_rate_per_rig is None
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("profile", [None, "F2"], ids=["unknown", "different"])
+def test_reconnect_cannot_inherit_another_commanders_measurement(settings: Settings, profile) -> None:
+    _reconnected_sortie(settings, "F1", profile)
+    conn = db.connect(settings.db_path)
+    try:
+        local = trials.summarize(conn, SUPPORT, vehicle=True)
+        assert local.rhino is score.calibrate(conn, RULES).rhino is None
+        assert local.rig_tons == local.vehicle_sessions == 0
     finally:
         conn.close()
 

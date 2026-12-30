@@ -230,7 +230,12 @@ def test_packaged_data_retains_qualifications_and_legacy_policy() -> None:
     book = rules.bgs_goals
     assert len(book.modes) == 6 and len(book.states) == 22 and len(book.actions) == 14
     assert len(book.claims) == 11  # Nine initial claims and two explicitly sourced response claims.
-    assert book.claim("BGO-R01").read_on == "2026-10-11"
+    assert book.claim("BGO-R01").read_on == "2026-12-30"
+    for rule in ("BGO-R02", "BGO-R03", "BGO-R07", "BGO-R08", "BGO-R09", "BGO-R11"):
+        claim = book.claim(rule)
+        assert claim.source_id == "SINC2027" and claim.status == "community_draft"
+        assert "2027 v4.0 draft (2026-12-29), printed page" in claim.locator
+        assert claim.read_on == "2026-12-30" and not claim.confirmed
     assert book.claim("BGO-R02").value == 0.07 and not book.claim("BGO-R02").confirmed
     assert book.claim("BGO-R07").value == 0.75 and not book.claim("BGO-R07").confirmed
     assert book.claim("BGO-R08").value == 0.025 and not book.claim("BGO-R08").confirmed

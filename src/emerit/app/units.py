@@ -70,11 +70,11 @@ CONTROL_TEMPLATES = {
     N_("Progression {0} : {1} du seuil de {2} pts."): N_("Progression {0} : {1} du seuil de {2} PC."),
     N_("{0} ({1} pts)"): N_("{0} ({1} PC)"),
     N_(
-        "Déstabilisation Powerplay de {0} pts en {1} h : si elle passe par des meurtres, c'est "
-        "{2} qui perd de l'influence."
+        "La sape Powerplay atteint {0} pts en {1} h. Ce chiffre ne permet pas "
+        "d’attribuer une baisse d’influence à une attaque."
     ): N_(
-        "Déstabilisation Powerplay de {0} PC en {1} h : si elle passe par des meurtres, c'est {2}"
-        " qui perd de l'influence."
+        "La sape Powerplay atteint {0} PC en {1} h. Ce chiffre ne permet pas "
+        "d’attribuer une baisse d’influence à une attaque."
     ),
     N_("{0} pts/h de déstabilisation"): N_("{0} PC/h de déstabilisation"),
     N_("{0} pts/h de renforcement"): N_("{0} PC/h de renforcement"),

@@ -528,7 +528,7 @@ def test_actual_incoming_schema_is_checked_even_without_a_manifest(settings, tmp
     assert not settings.db_path.exists()
 
 
-@pytest.mark.parametrize("version", [1, 50, 52, schema.SCHEMA_VERSION])
+@pytest.mark.parametrize("version", [1, 50, 52, 81, schema.SCHEMA_VERSION])
 def test_canonical_old_and_current_schema_install_and_keep_sqlite_autoindices(settings, tmp_path, monkeypatch, version):
     path = tmp_path / "canonical.sqlite"
     conn = sqlite3.connect(path, isolation_level=None)

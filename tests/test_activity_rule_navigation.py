@@ -130,6 +130,11 @@ def test_return_after_jump_reopens_original_sheet_locally(window, app, monkeypat
     assert window.consulted._guide_target() == (context.address, context.system_name)
     assert window.consulted.facet() == "todo" and not window.consulted.guide_allows_enrichment()
     app.processEvents()
+    # Let the initial fleet refresh finish before substituting the test document.
+    # Otherwise its timer can replace the synthetic row with the real activity list.
+    window.coalesce.stop()
+    window.flush_pending()
+    app.processEvents()
     # A partial repaint can precede the final copy of the original row.
     source = window.consulted
     view = source.facet_texts["todo"]
