@@ -27,6 +27,14 @@ def dump(samples: dict[str, Any]) -> str:
 # Only these exact observations and recommendations change in the historical samples.
 _BGS_REVISIONS = (
     (
+        "*› contrôlé · écart : avance sur la deuxième, ou retard sur le contrôleur · 7 j : variation · tick : début de la"
+        " fenêtre du tick BGS, en heure UTC du jeu (la liste suivante la donne à ton heure)*",
+        "*› système contrôlé · Écart avec la rivale en points (+ en avance, − en retard) · Variation sur 7 "
+        "j · Début de la fenêtre estimée du tick BGS en UTC (heure locale dans la liste suivante)*",
+    ),
+    ("contrôle à portée : +7,0 pts derrière Autre", "contrôle à portée, écart de 7,0 pts avec Autre"),
+    ("contrôleur · 2e Rivale", "contrôleur · Rivale Rivale"),
+    (
         "Proches de la retraite : 1 · sources d'expansion : 0",
         "Risques de retrait 1 · sources d’expansion possibles 0",
     ),
@@ -140,6 +148,12 @@ def with_influence_units(samples: dict[str, Any]) -> dict[str, Any]:
                 result["name"] = "Factions · influence (%) / variation au tick (pt infl.)"
             return result
         return value
+
+    # The rival's display name is also "Rivale" in the synthetic Maison card.
+    if "card.faction_now.Maison" in data:
+        rival = data["card.faction_now.Maison"]["embeds"][0]["fields"][1]
+        assert rival["name"] == "2e"
+        rival["name"] = "Rivale"
 
     data = add_table_legend(data)
     if "approach.systems" in data:
